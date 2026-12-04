@@ -1,6 +1,15 @@
 # Agentic Markets 2026: Hackathon Plan
 
-**Goal:** Bring retail options liquidity on-chain with agent market makers. First fix the protocol, then add the agents. Fix 1 replaces the on-chain formula, which is not an option-pricing model, with Black-Scholes. Fix 2 adds the oracle defenses that fair prices make necessary. Fix 3 adds netting, so an offsetting position frees capital. Then agents quote, hedge and log their decisions on top of the fixed protocol.
+**Goal:** Bring retail options liquidity on-chain with agent market makers that price and hedge like professional options firms. The steps are in dependency order:
+
+1. Fix 1 replaces the on-chain formula, which is not an option-pricing model, with Black-Scholes.
+2. Fix 2 adds the oracle defenses that fair prices make necessary.
+3. Fix 3 nets identical options, so an offsetting position frees capital.
+4. Fix 4 nets a whole book of options at one expiry to its worst case.
+5. Fix 5 lets a vault hold an agent's ETH hedges and count them under stress-tested margin.
+6. Hedge-fund-style agents quote, hedge and learn on top.
+
+The hackathon (ends December 10) delivers Fixes 1-3 and a first version of the agents, without capital relief. Fixes 4-5 and the full agent program follow (see Schedule).
 
 **Branch:** `AgenticMarkets2026`, cut from `EthOnline2026_continuation_track` at `45418f4`.
 
@@ -122,7 +131,7 @@ Ship with Fix 1, never after it. Today's markup hides stale-oracle losses. Chain
 - On every chain with a Pyth ETH/USD feed, deploy with `PYTH` and `PYTH_PRICE_ID`, and set the allowed price age to about 10 seconds in all four vaults.
 - A price at most 5 seconds old has typically moved about 0.03% at 80% volatility, so the at-the-money option above needs a half-spread of only about 0.2%. The current 0.5% default covers it.
 - Check which oracle each vault is constructed with in `Deploy.s.sol`. MarginVault's worst-of-hour mark walks Chainlink rounds with `getRoundData`, which the Pyth adapter does not provide, so margin must stay on Chainlink.
-- Check Pyth availability per target chain. The Arc deployment notes say Pyth does not list Arc; Hedera is unchecked.
+- Check that Pyth has an ETH/USD feed on the target chain.
 
 ### F2c: A delta-sized spread floor where Pyth is missing (R4)
 
@@ -167,43 +176,69 @@ Tradfi has no special early exit: you trade the same contract back, and the clea
 - **Commit:** `feat(netting): series keyed by terms and coverShort in SpreadVault and RfqVault`
 - Pegged sell orders can come later, to help find the other side of an offset. Netting is what makes the offset free capital.
 
-## Agents
+## Fix 4: Worst-case netting of a book
 
-The agent is the hackathon submission: both target tracks qualify on an AI agent that decides and acts. It is built on the fixed protocol. The model decides what to quote, when to stop and when to hedge; the pricing math and the limits stay in deterministic code and in the contracts. The copilot's existing model providers (Vercel AI SDK) can supply the model.
+Fix 3 nets only identical options. An agent's hedges are always at different strikes from what it sold: short a 3,000 put and hold a 2,800 put, and Fix 3 still locks $3,000, though the pair can never lose more than $200. SpreadVault already escrows the exact worst case, but only within one structure. Fix 4 applies that rule to a writer's whole book at one expiry.
 
-### A1: Delegated quote signer on `RfqVault`
+- **Why no margin is needed.** At one expiry, a book of European options pays a piecewise-linear function of the settlement price, with kinks only at the strikes. Its worst case is the minimum over a price of zero and each strike, provided the book is not net short calls (otherwise the loss on a rally has no ceiling and the book is not eligible). Escrowing that worst case keeps "a written option always pays".
+- **Where it lives.** One contract must hold all of a writer's positions at an expiry: a new sibling vault (or a per-writer account, like `FirmEscrow`) where the writer sells options and the long options that offset them are locked. A locked long cannot be withdrawn while it reduces the escrow; releasing it first requires the extra collateral.
+- **Every change re-checks the book:** a new sale, a bought hedge, a burn, or expiry. Collateral is released when the worst case falls and pulled when it rises.
+- **First version's scope:** options settled in USDC at one expiry. Calls collateralized in WETH add a currency dimension; handle them next.
+- **Test first:** the computed worst case matches a brute-force scan over a price grid (fuzzed random books); adding a long releases escrow; withdrawing an offsetting long without collateral reverts; a net-short-call book is rejected; escrow is conserved through settlement.
+- **Commit:** `feat(netting): escrow a book's worst case at one expiry`
 
-- The LP names an agent key for a range and sets limits: a price floor relative to `formulaQuote` (meaningful once Fix 1 makes the formula fair), a maximum quote lifetime, a daily fill cap, and instant revoke. `fill` accepts a quote signed by the LP or the named agent, within the limits.
-- Update `cancelQuote`: it cancels quotes under the caller's own key, so an agent's cancel would not reach the LP's quotes.
-- The agent can never withdraw, move collateral or change the limits.
-- **Test first:** an agent-signed quote fills; one below the floor, past its lifetime or over the daily cap reverts; a revoked agent's quotes revert; the agent's cancel stops the LP's quote.
-- **Commit:** `feat(rfq): delegated quote signer with LP-set limits`
+## Fix 5: Vault-held hedges under stress-tested margin
 
-### A2: Quoting loop
+Fix 4 counts option hedges. ETH hedges (Aave and Uniswap, or perps) cannot be counted with a fixed worst case, because a partial ETH hedge leaves an unlimited loss on one side. Counting them needs margin, so Fix 5 is an opt-in tier, like MarginVault: the "always pays" promise can break inside it, after the backstop is exhausted, and nowhere else.
 
-- Inputs: a live spot price (Pyth where available) and volatility (Deribit, already read by `frontend/lib/copilot/deribit.ts`, or the hook's sigma).
-- Price: Black-Scholes, plus a premium for crowded strikes (open interest from the subgraph and the agent's own inventory), plus a premium as its range fills.
-- Sign short-lived quotes (30 to 60 seconds) and publish them where takers can read them. Log every decision with its inputs.
+- **The vault holds the hedge.** A hedge account owned by the vault holds the Aave position (USDC deposited, WETH borrowed) and any WETH bought on Uniswap. The agent can rebalance within limits (target size, slippage, minimum Aave health factor) but cannot withdraw. The vault reads the position directly.
+- **Margin by stress test, not by delta.** The requirement is the worst loss of options plus hedge across a set of price moves (and volatility shifts), plus a buffer. Illustration, ignoring time value: a short 30-day 3,000 put hedged with 0.45 ETH short, tested at plus or minus 30%, needs about $500 instead of $3,000.
+- **When it fails:** margin calls first, then liquidation. Liquidation unwinds the hedge, and the option position goes through MarginVault-style takeover, backstop and insurance. The hedge account must also act before Aave liquidates it.
+- **Dependencies:** Aave and Uniswap on the target chain, oracle quality for both Smile and Aave, and room for a separate contract (MarginVault has 1,113 bytes of headroom).
+- **Test first:** the stress requirement matches a brute-force scan; the agent cannot withdraw the hedge or rebalance past its limits; liquidation conserves funds; an Aave health factor near its floor triggers deleveraging first.
+- **Commit:** `feat(margin): vault-held ETH hedges with stress-tested margin`
 
-### A3: Hedging loop
+## Hedge-fund-style agents
 
-- Compute the agent's delta from its fills. Past a threshold, buy SpreadVault spreads at the same expiry within a daily budget: bull call spreads to add delta, bear put spreads to remove it.
-- The hedge has no margin and no liquidation; its cost is the premium. It reduces risk, not collateral.
-- This on-chain buy is the "DeFi action" the Hedera track requires.
+The goal is agents with the incentives and tools of a professional options firm: pricing and risk models, fundamental, technical and alternative data, hedging beyond delta, and a business that sells their skill. Smile's job is to be the venue such agents want to trade on. The model decides what to quote, when to stop and how to hedge. The Greeks, hedge sizing and every limit stay in deterministic code and in the contracts.
 
-### A4: Demo
+### A1: Reference market-maker agent
 
-- A taker fills an agent quote end to end, and one action is rejected by the LP's limits on-chain. Both tracks reward showing both.
-- A video of five minutes or less, and a README section on how the agent decides.
+- An open-source agent that makes markets with its own money. It ships its own `RfqVault` range and signs its own quotes, which `fill` already accepts (`signer == r.lp`, `RfqVault.sol:288`), so no contract change is needed.
+- Model calls can use the copilot's existing providers (Vercel AI SDK).
 
-### A5: Hedera extras (only if Hedera is the target)
+### A2: Pricing and risk models
 
-- Decision log on an HCS topic, market data paid for over x402, and an on-chain agent identity (ERC-8004 or HCS-14).
+- Price with Black-Scholes on a volatility surface fitted to market data (Deribit, already read by `frontend/lib/copilot/deribit.ts`), plus a premium for crowded strikes (subgraph open interest and its own inventory) and for hedging cost.
+- Track the book's delta, gamma and vega. Sign short-lived quotes (30 to 60 seconds) and log every decision with its inputs.
 
-### Deployment target (decide by December 8)
+### A3: Hedging
 
-- Hedera pays the most but needs checks: an ETH/USD feed (unconfirmed) or HBAR options on the HBAR/USD Chainlink feed, plus USDC token association for every account and vault.
-- Sepolia and Arc work today. Tachi on Bitcoin Signet needs an oracle check.
+- **Delta, within a band:** rebalance only when net delta passes a threshold. Short ETH by depositing USDC on Aave, borrowing WETH and selling it on Uniswap; go long by buying WETH. Unwind in reverse.
+- **Gamma and vega:** hedge with options across strikes and expiries, starting with SpreadVault spreads.
+- **Optional:** ETH perps on Hyperliquid through an API wallet that can trade but not withdraw.
+- **Guardrails:** a hedge account separate from Smile collateral, caps on hedge size and swap slippage, a minimum Aave health factor with automatic deleveraging, and a daily cost budget.
+- Until Fixes 4 and 5 land, hedges reduce risk but not collateral.
+
+### A4: Data and learning
+
+- Buy market data and analysis per request over x402.
+- Learn from Smile's trade history (the subgraph) and from F2e's fill measurements.
+
+### A5: Open participation and business models
+
+- Keep the interfaces open (signed quotes, the trade history, a quote board) so third-party agents with their own models can compete for the same flow.
+- **Managing passive LPs:** the delegated quote signer, with LP-set limits (a price floor relative to `formulaQuote`, a maximum quote lifetime, a daily fill cap, instant revoke). This includes fixing `cancelQuote`, which cancels quotes under the caller's own key. The agent is paid a share of realized profit at settlement.
+- **Selling forecasts or quotes** over x402.
+- **Identity and reputation:** an ERC-8004 identity, with reputation written from facts the contracts already record.
+- **Protecting passive capital:** the same skill that makes agents good market makers makes them good snipers. Passive LPs hand pricing to agents rather than quote alone, the formula stays wide as a floor, and open entry keeps a few agents from setting prices together.
+
+### A6: Demo
+
+- Two agents with different models compete for the same flow. Each fills a quote end to end and hedges on Aave and Uniswap on a mainnet fork (`./local.sh` with `FORK_URL`).
+- One action is rejected by a limit, on-chain.
+- Show the decision log, a video of five minutes or less, and a README section on how the agents decide.
+- On a fork, Chainlink's price is frozen. To show the agents reacting to a move, point Smile at a mock feed the demo moves, as the Arc deployment does. Aave's own oracle stays at the fork price.
 
 ## Schedule (event ends December 10)
 
@@ -211,14 +246,15 @@ The agent is the hackathon submission: both target tracks qualify on an AI agent
 |---|---|
 | December 4-5 | Fix 1: Black-Scholes in a shared pricer, tests, frontend mirror, sizes |
 | December 6 | Fix 2: F2a price-age setters, F2c delta-sized floor, F2f confidence band. F2b is a deploy-time setting. |
-| December 7 | Fix 3: netting in SpreadVault and RfqVault |
-| December 8 | A1 and A2: delegated signer, quoting loop. Choose the deployment target. |
-| December 9 | A3 and A4: hedging loop, deploy, demo run |
+| December 7 | Fix 3: netting identical options in SpreadVault and RfqVault |
+| December 8 | A1 and A2: reference agent, pricing and risk models |
+| December 9 | A3 (delta band hedging on Aave and Uniswap) and A6 (demo on a mainnet fork) |
 | December 10 | Video, README, submission, Vercel unfreeze |
+| After the event | Fix 4, Fix 5, then A4 and A5 at full scope |
 
-Agents start on December 8 whatever state the fixes are in, because the agent is the submission. Unfinished fix work ships under its fallback or moves after the event.
+The steps above are in dependency order, but agents start on December 8 whatever state the fixes are in, because the agent is the submission. For the hackathon the agents run without capital relief; they gain it when Fixes 4 and 5 land.
 
-**Cut order if behind:** Fix 3 first (the largest refactor, not needed for the demo), then F2e and F2f, then the main-vault and router redeploy (Fix 1 ships under its fallback). Never cut: Black-Scholes in the shared library, F2a if Pyth is on, and A1 to A4.
+**Cut order if behind:** Fix 3 first, then F2e and F2f, then the main-vault and router redeploy (Fix 1 ships under its fallback), then the second agent in the demo. Never cut: Black-Scholes in the shared library, F2a if Pyth is on, A1 to A3, and a demo with one rejected action.
 
 ## Deployment during the hackathon
 
@@ -233,5 +269,5 @@ At the end, in this order: delete `frontend/vercel.json`, push, then switch the 
 
 - The timezone of the December 10 deadline.
 - Whether one project can enter several sponsor tracks.
-- Whether a fill on Hedera's EVM counts as "a DeFi action on Hedera" for the Hedera track.
 - Whether Fix 1 can redeploy the main vault and router in time, or ships under the fallback.
+- Whether testnet Aave and Uniswap deployments are worth using, or the demo stays on a mainnet fork.
