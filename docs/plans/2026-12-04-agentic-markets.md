@@ -101,12 +101,47 @@ Under Black-Scholes, sigma means implied volatility. Today's default (`DEFAULT_S
 
 ## Fix 2: Oracle pick-off defenses
 
-Today's markup hides stale-oracle losses: a 0.5% stale move is worth about $7.50 on an at-the-money option (0.5 delta x 0.5% x 3,000), against a formula price about $400 above fair. After Fix 1 that cushion is gone, so the LP's edge must come from deliberate defenses:
+Ship with Fix 1, never after it. Today's markup hides stale-oracle losses. Chainlink updates only after a 0.5% move, so a quote can be up to 0.5% stale with no on-chain signal. On a 30-day at-the-money option (Black-Scholes delta 0.55) that is worth about $8 to a fast trader, against a formula price about $400 above fair. After Fix 1 the cushion is gone, so the LP's edge must come from deliberate defenses. Pick-offs cannot be blocked outright, because contract rules are public (L5); they can only be made unprofitable.
 
-1. Quote from the existing Pyth adapter (`src/oracles/PythSpotAdapter.sol`) with a maximum price age of a few seconds. A looser bound lets a taker submit whichever recent price suits them.
-2. Set the base spread to at least delta x Chainlink's 0.5% deviation threshold x spot (R4).
-3. Keep per-block caps (R1) and size impact (R2).
-4. Record, for every fill, how the price moved one, five and thirty minutes later (R8), to show whether flow is still one-sided.
+### What is set today
+
+- **Spreads:** `Deploy.s.sol` calls `setPricingDefaults(50, 25, 0.001e18)` on the main vault, SpreadVault, RfqVault and MarginVault (lines 61, 82, 108, 280): a 0.5% half-spread, plus 0.25% per hour of oracle age (capped at 20%), plus size impact.
+- **Pyth:** already wired as an option. Setting `PYTH` and `PYTH_PRICE_ID` at deploy (`Deploy.s.sol:225-233`) puts `PythSpotAdapter` in front of the quoting oracle. The taker posts a signed Pyth update in their own transaction and trades against a price about 400 ms old. Settlement stays on Chainlink, whose round history makes expiry settlement verifiable.
+- **Allowed price age:** `maxSpotStaleness` defaults to 1 hour in every vault and is copied into each range when the range is created. Only the main vault can change it (`setMaxSpotStaleness`, `AquaCollateralVault.sol:192`). SpreadVault (`:94`), RfqVault (`:99`) and MarginVault (`:142`) hard-code 1 hour.
+
+**The hole:** with Pyth on, the taker chooses which signed update to post. Under a 1-hour bound they can pick the most favorable price from up to an hour of history, which is worse than Chainlink. The adapter's own comment calls this bound the security parameter of a pull oracle.
+
+### F2a: Tight price age in every vault
+
+- Add an owner-only `setMaxSpotStaleness` to SpreadVault, RfqVault and MarginVault, matching the main vault. It applies to ranges created afterwards, as today. MarginVault has 1,113 bytes of headroom, enough for a setter.
+- **Test first:** `test_setMaxSpotStaleness_onlyOwner` per vault; `test_newRange_snapshotsStaleness`; with a mock Pyth feed, a quote against an 11-second-old price reverts at a 10-second bound and a fresh one passes.
+- **Commit:** `feat(oracle): settable max price age in the sibling vaults`
+
+### F2b: Turn Pyth on where it exists
+
+- On every chain with a Pyth ETH/USD feed, deploy with `PYTH` and `PYTH_PRICE_ID`, and set the allowed price age to about 10 seconds in all four vaults.
+- A price at most 5 seconds old has typically moved about 0.03% at 80% volatility, so the at-the-money option above needs a half-spread of only about 0.2%. The current 0.5% default covers it.
+- Check which oracle each vault is constructed with in `Deploy.s.sol`. MarginVault's worst-of-hour mark walks Chainlink rounds with `getRoundData`, which the Pyth adapter does not provide, so margin must stay on Chainlink.
+- Check Pyth availability per target chain. The Arc deployment notes say Pyth does not list Arc; Hedera is unchecked.
+
+### F2c: A delta-sized spread floor where Pyth is missing (R4)
+
+- Without Pyth the floor is half-spread >= delta x 0.5% x spot / price: about 3% for the at-the-money option above, less for far strikes and spreads.
+- Fix 1's Black-Scholes code computes delta (N(d1)) anyway, so the pricer can apply `max(base spread, delta x deviation x spot)` per option instead of one flat number. This belongs in the shared pricer if Fix 1 uses one.
+- **Test first:** `test_spreadFloor_coversDeviationMove`: for a grid of strikes, Ask minus fair value >= delta x 0.5% x spot.
+- **Commit:** `feat(pricing): delta-sized spread floor for feeds without fresh prices`
+
+### F2d: Keep the existing protections
+
+Keep the per-block notional caps (R1), size impact (R2) and the staleness slope (R3). No change needed.
+
+### F2e: Measure (R8)
+
+- An off-chain job: for every fill in the subgraph's `Fill` entities, record the fair price 1, 5 and 30 minutes later.
+- Fills that keep losing value soon after are the sign of pick-offs. Widen the spread or tighten the price age.
+- The agent's decision log can use the same numbers.
+
+**Verify:** `forge test`; on Anvil with a mock Pyth feed, a stale update reverts and a fresh one quotes.
 
 ## Candidates after Fixes 1 and 2 (not yet decided)
 
