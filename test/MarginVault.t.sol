@@ -4,6 +4,7 @@ pragma solidity 0.8.30;
 import "forge-std/Test.sol";
 import { ERC20 } from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import { IERC20 } from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import { Math } from "@openzeppelin/contracts/utils/math/Math.sol";
 
 import { Aqua } from "@1inch/aqua/src/Aqua.sol";
 
@@ -177,6 +178,33 @@ contract MarginVaultTest is Test {
     }
 
     // ── B3 ───────────────────────────────────────────────────────────────────
+
+    /// @dev Put 20% out of the money near expiry: Black-Scholes is 0 in WAD,
+    /// so the writer is paid the SmileMath Ask floor (1 bp of spot + 1 wei
+    /// per unit) times the 50 bp half-spread, plus the fee on top, and the
+    /// buyer cannot lock initial margin for free. Quoted at 1 hour; bought
+    /// at 3 hours, MarginVault's MIN_TIME_TO_EXPIRY (it sells nothing
+    /// shorter), where the value is still 0.
+    function test_quote_shortDatedFarOtm_paysAskFloor() public {
+        uint256 authId = _openAndShip(CAPACITY, false);
+        uint256 unitAsk = Math.ceilDiv((3125e18 / 1e4 + 1) * (1e4 + 50), 1e4);
+        uint256 want = Math.ceilDiv(Math.ceilDiv(unitAsk * 10e18, 1e18), 1e12);
+
+        vm.warp(expiry - 1 hours);
+        oracle.setAnswer(3125e8);
+        (uint256 lpPremium, uint256 fee) = mv.quote(authId, 2500e18, 10e18);
+        assertEq(lpPremium, want, "10 puts at the floor");
+        assertGe(lpPremium, 3_125_000, "at least 1 bp of spot per unit");
+        assertGt(fee, 0);
+
+        vm.warp(expiry - mv.MIN_TIME_TO_EXPIRY());
+        oracle.setAnswer(3125e8);
+        (lpPremium, fee) = mv.quote(authId, 2500e18, 10e18);
+        assertEq(lpPremium, want, "still the floor at 3 hours");
+        vm.prank(buyer);
+        (, uint256 paid) = mv.buy(authId, 2500e18, 10e18, type(uint256).max);
+        assertEq(paid, lpPremium + fee);
+    }
 
     function test_buy_pullsOnlyInitialMargin() public {
         uint256 authId = _openAndShip(CAPACITY, false);

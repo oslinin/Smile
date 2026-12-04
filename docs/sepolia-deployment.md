@@ -9,6 +9,14 @@ subgraph `smile-sepolia` indexes ([subgraph/README.md](../subgraph/README.md)).
 It supersedes the older Sepolia addresses the README listed before the
 event (that vault predated LP ranges and never emitted an event).
 
+**Pricing formula.** These contracts predate the Black-Scholes pricing
+(README, Mathematical Specification §2) and still charge intrinsic +
+S·σ·√T·min(S,K)/max(S,K). The frontend quotes this chain with that formula
+(`DEPLOYED_PRICING` in `frontend/config/wagmi.ts`). A redeploy from the
+current tree must update the addresses there and remove this chain from
+`DEPLOYED_PRICING`, or the app will quote the old formula against
+Black-Scholes contracts.
+
 ## What's real here
 
 - **USDC** is Circle's Sepolia USDC, **WETH** the canonical Sepolia WETH,

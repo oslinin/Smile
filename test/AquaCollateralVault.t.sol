@@ -289,6 +289,30 @@ contract AquaCollateralVaultTest is Test {
         assertEq(locked, expectedCollateral);
     }
 
+    /// @dev 1 hour to expiry, 20% out of the money, on both main-vault paths
+    /// (calls through the SwapVM instruction, puts through _putQuote). The
+    /// Black-Scholes value is 0 in WAD; the buyer pays the SmileMath Ask
+    /// floor, 1 bp of spot per unit (+1 wei, ceil to USDC), so locking a
+    /// unit of LP collateral is not free.
+    function test_buy_shortDatedFarOtm_paysAskFloor() public {
+        uint256 callAuth = _authorizeCall(5e18);
+        uint256 putAuth = _authorizePut(10_000e6);
+        vm.warp(expiry - 1 hours);
+
+        oracle.setAnswer(2900e8); // call K = 3,500 is 20.7% above spot
+        vm.prank(buyer);
+        (, uint256 callPaid) = vault.buy(callAuth, 3500e18, 2e18, type(uint256).max);
+        assertEq(callPaid, 580_001, "2 calls: 2 x $0.29 + rounding");
+
+        oracle.setAnswer(3125e8); // put K = 2,500 is 20% below spot
+        (uint256 lpPremium, uint256 fee) = vault.putQuote(putAuth, 2500e18, 2e18);
+        assertEq(lpPremium, 625_001, "2 puts: 2 x $0.3125 + rounding");
+        assertEq(fee, 0);
+        vm.prank(buyer);
+        (, uint256 putPaid) = vault.buy(putAuth, 2500e18, 2e18, type(uint256).max);
+        assertEq(putPaid, lpPremium);
+    }
+
     function test_buyPut_capacityEnforcedByAqua() public {
         uint256 authId = _authorizePut(2000e6); // less than one 2800-strike put
 

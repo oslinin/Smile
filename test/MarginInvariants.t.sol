@@ -103,11 +103,13 @@ contract MarginInvariantsTest is Test {
         assertEq(spot1, spot0, "the mark reads the oracle only");
     }
 
-    /// @dev EIP-170 guards: the main vault is byte-for-byte the size it was
-    /// before this plan (nothing in it changed), and MarginVault fits
+    /// @dev EIP-170 guards: the main vault is pinned to its measured size, so
+    /// any change to it is deliberate (24,364 before Fix 1; 23,884 after Fix 1
+    /// moved the premium math and the smile's ln(K/S) into the linked
+    /// BlackScholes library and added the Ask floor), and MarginVault fits
     /// without an auctioneer split.
     function test_bytecodeGuards() public view {
-        assertEq(address(vault).code.length, 24_364, "AquaCollateralVault untouched");
+        assertEq(address(vault).code.length, 23_884, "AquaCollateralVault size pinned (Fix 1)");
         assertLt(address(mv).code.length, 24_576, "MarginVault under the EIP-170 limit");
         assertLt(address(backstop).code.length, 24_576);
     }

@@ -203,6 +203,58 @@ contract SpreadVaultTest is Test {
         assertGt(libFee, 0, "fee path actually exercised");
     }
 
+    /// @dev 1 hour to expiry, 20% out of the money, through the shared
+    /// library (SpreadVault, RfqVault, MarginVault) with the half-spread,
+    /// staleness slope, size impact and fee all live. Black-Scholes is 0 in
+    /// WAD on both legs, so the Ask is the SmileMath floor (1 bp of spot +
+    /// 1 wei) times the half-spread, the Bid is 0, and the main vault's
+    /// put quote still agrees with the library to the wei.
+    function test_quote_shortDatedFarOtm_askFloorMatchesVault() public {
+        vm.prank(lp);
+        uint256 authId = vault.authorizeRange(2500e18, 3500e18, expiry, 100_000e6, address(usdc), address(usdc), false);
+        vm.warp(expiry - 1 hours - 20 minutes);
+        oracle.setAnswer(3125e8);
+        vm.warp(expiry - 1 hours); // 20 minutes of oracle age: half-spread 50 + 25 * 1200 / 3600 = 58 bps
+
+        (,,,,,,,,,,, uint8 premiumDecimals,, int256 beta, uint16 spotStaleness, uint32 feeBps,) =
+            vault.authorizations(authId);
+        (uint16 baseSpreadBps, uint16 stalenessSpreadBpsPerHour, uint64 impactPerUnit,,,,) = vault.pricingOf(authId);
+        (uint256 spotWad, uint256 ageSec) = SmilePremiumLib.readSpot(IPriceOracle(address(oracle)), spotStaleness);
+        assertEq(ageSec, 20 minutes);
+        SmilePremiumLib.Terms memory t = SmilePremiumLib.Terms({
+            spotWad: spotWad,
+            ageSec: ageSec,
+            strike: 2500e18, // put, 20% below spot
+            expiry: expiry,
+            sigmaSource: address(0),
+            beta: beta,
+            sigmaMulBps: 0,
+            baseSpreadBps: baseSpreadBps,
+            stalenessSpreadBpsPerHour: stalenessSpreadBpsPerHour,
+            impactPerUnit: impactPerUnit,
+            isCall: false
+        });
+
+        uint256 unitAsk = Math.ceilDiv((3125e18 / 1e4 + 1) * (1e4 + 58), 1e4);
+        uint256 wantLp = Math.ceilDiv(unitAsk, 1e12); // 1 unit, ceil to 6 decimals
+
+        (uint256 libPremium, uint256 libFee) = SmilePremiumLib.quote(t, 1e18, true, premiumDecimals, feeBps);
+        (uint256 vaultPremium, uint256 vaultFee) = vault.putQuote(authId, 2500e18, 1e18);
+        assertEq(libPremium, wantLp, "put Ask = floor x half-spread");
+        assertEq(libPremium, vaultPremium, "library Ask == vault.putQuote, to the wei");
+        assertEq(libFee, vaultFee);
+        assertGt(libFee, 0, "fee applies on top of the floor");
+        (uint256 bid,) = SmilePremiumLib.quote(t, 1e18, false, premiumDecimals, feeBps);
+        assertEq(bid, 0, "put Bid = 0");
+
+        t.isCall = true;
+        t.strike = 3750e18; // call, 20% above spot
+        (libPremium,) = SmilePremiumLib.quote(t, 1e18, true, premiumDecimals, feeBps);
+        assertEq(libPremium, wantLp, "call Ask = the same floor");
+        (bid,) = SmilePremiumLib.quote(t, 1e18, false, premiumDecimals, feeBps);
+        assertEq(bid, 0, "call Bid = 0");
+    }
+
     function test_quote_spreadIsAskMinusBid() public {
         uint256 authId = _openAndShipCall(ESCROW_WETH);
         vm.warp(block.timestamp + 20 minutes);

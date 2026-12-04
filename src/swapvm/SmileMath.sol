@@ -1,14 +1,25 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
+import { BlackScholes } from "./BlackScholes.sol";
+
 /// @notice Fixed-point option-premium math shared by the on-chain quoting
 /// facade (`OptionPricingEngine`) and the custom SwapVM instruction
 /// (`OptionPremiumInstruction`), so both paths price identically.
 ///
-/// Model: premium = intrinsic + time-value, where time-value scales with a
-/// parametric volatility smile  σ_strike = σ_global · (1 + α · ln(K/S)²).
+/// Model: premium = Black-Scholes value at a strike-dependent implied vol
+/// from a parametric volatility smile  σ_strike = σ_global · (1 + α · ln(K/S)²).
 library SmileMath {
     uint256 internal constant WAD = 1e18;
+
+    /// Ask floor: 1 bp of spot per option unit (spot / 10_000; $0.30 at
+    /// S = 3,000), the same minimum Deribit lists ETH options at (0.0001
+    /// ETH). Black-Scholes values a short-dated far out-of-the-money option
+    /// at ~0, and without a floor its Ask is 1 wei: 100 options locking 100
+    /// units of LP collateral would cost $0.000001. The floor makes locking
+    /// collateral cost at least 1 bp of spot per unit, every spread and fee
+    /// in bps then applies on top of it, and every pricing path inherits it.
+    uint256 internal constant MIN_ASK_SPOT_DIVISOR = 10_000;
 
     error LnNonPositive();
 
@@ -46,9 +57,15 @@ library SmileMath {
         return (sigma * uint256(multiplier)) / WAD;
     }
 
-    /// @notice Parametric premium per 1e18 option units, in WAD USD.
-    /// time-value = spot · σ_strike · sqrt(T/365d) · moneyness-damping
+    /// @notice Premium per 1e18 option units, in WAD USD: the Black-Scholes
+    /// value (r = 0, T = timeToExpiry / 365 days) at σ_strike, so σ is an
+    /// implied volatility. Never below intrinsic value; intrinsic at T = 0.
+    /// The math lives in the linked {BlackScholes} library (one external
+    /// call), which keeps it out of every caller's bytecode.
     /// Asymmetric rounding: BUY adds 1 wei (Ask), SELL keeps floor (Bid).
+    /// Ask floor: the Ask is at least spot / MIN_ASK_SPOT_DIVISOR per unit
+    /// (see the constant), so a near-worthless option cannot lock a unit of
+    /// collateral for free. The Bid has no floor and can be 0.
     /// @param isCall true prices a call (intrinsic = S−K), false a put (K−S).
     function premium(
         uint256 spot,
@@ -58,36 +75,26 @@ library SmileMath {
         bool isCall,
         bool isBuy
     ) internal pure returns (uint256) {
-        uint256 intrinsic;
-        if (isCall) {
-            intrinsic = spot > strike ? spot - strike : 0;
-        } else {
-            intrinsic = strike > spot ? strike - spot : 0;
-        }
-        uint256 sqrtT = sqrtWad((timeToExpiry * WAD) / 365 days);
-        uint256 timeValue = (spot * sigmaStrike) / WAD;
-        timeValue = (timeValue * sqrtT) / WAD;
-        // Moneyness damping: time value peaks at-the-money, falls off for OTM/deep-ITM.
-        // factor = min(S,K)/max(S,K)  ∈ (0,1], equals 1 when S==K.
-        uint256 moneyFactor = spot < strike
-            ? (spot * WAD) / strike
-            : (strike * WAD) / spot;
-        timeValue = (timeValue * moneyFactor) / WAD;
-        uint256 raw = intrinsic + timeValue;
-        // BUY rounds up → Ask; SELL rounds down → Bid. Same strike, consistent spread.
-        return isBuy ? raw + 1 : raw;
+        (uint256 raw,) = BlackScholes.price(spot, strike, timeToExpiry, sigmaStrike, isCall);
+        // SELL keeps the floor → Bid.
+        if (!isBuy) return raw;
+        // BUY: lifted to the Ask floor, then rounded up 1 wei → Ask.
+        uint256 minAsk = spot / MIN_ASK_SPOT_DIVISOR;
+        return (raw > minAsk ? raw : minAsk) + 1;
     }
 
-    /// @dev Natural log via Padé-like series: ln(x) ≈ 2·u·(1 + u²/3 + u⁴/5)
-    /// where u = (x-1)/(x+1). Accurate to ~0.5% for K/S in [0.5, 2.0].
+    /// @dev Natural log ln(x / 1e18) in WAD, accurate to ~1e-18 for any
+    /// x > 0 ({BlackScholes.ln}: range-reduced atanh series, reached through
+    /// the linked library like `price`, so no caller inlines it).
+    /// Exactness matters here: under Black-Scholes a wing option's price is
+    /// steep in σ, so an error in ln(K/S) moves it by many times as much.
+    /// The truncated series this replaced, 2(u + u²/3 + u⁴/5), had the
+    /// wrong powers: at the default smile it put σ 2.7% low at K/S = 0.7
+    /// and 14% low at K/S = 0.5, which moved 7-day wing prices 10-20% off
+    /// the frontend's exact Math.log.
     function lnWad(int256 x) internal pure returns (int256) {
         require(x > 0, LnNonPositive());
-        int256 iWAD = int256(WAD);
-        int256 u = ((x - iWAD) * iWAD) / (x + iWAD);
-        int256 u2 = (u * u) / iWAD;
-        int256 u4 = (u2 * u2) / iWAD;
-        // 2u(1 + u²/3 + u⁴/5)
-        return 2 * (u + u2 / 3 + u4 / 5);
+        return BlackScholes.lnWad(uint256(x));
     }
 
     /// @dev Integer sqrt returning WAD-scaled result given a WAD-scaled input.

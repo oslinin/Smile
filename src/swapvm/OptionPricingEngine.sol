@@ -47,7 +47,7 @@ contract OptionPricingEngine {
         return SmileMath.smileVol(spot, strike, sigmaGlobal, alpha);
     }
 
-    /// @notice Parametric call premium: intrinsic + time-value.
+    /// @notice Black-Scholes call premium at `sigmaStrike` (SmileMath.premium).
     function computePremium(
         uint256 spot,
         uint256 strike,

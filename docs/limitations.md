@@ -410,21 +410,21 @@ reproduce with `forge test --match-contract GasProbeTest -vv`):
 | Operation | Gas |
 |---|---|
 | First `buy()` at a (strike, expiry) — lazily deploys the series' ERC-20 | ~1,040,000 |
-| Repeat `buy()` in an existing series — full pricing + swap + mint | ~198,000 |
+| Repeat `buy()` in an existing series — full pricing + swap + mint | ~199,000 |
 | `close()` sellback at Bid | ~140–240k |
 | `redeem()` / `reclaimCollateral()` after settlement | ~46–98k |
 
 The instinctive reading — "computing option premiums on-chain is too
-expensive" — is wrong here, and measurably so. The pricing arithmetic
-(`lnWad` Padé series, one integer `sqrtWad`, the staleness spread, two
-size-impact iterations) is a rounding error inside the 198k repeat-fill
-cost, which is in the range of an ordinary Uniswap v3 swap; the design
-already avoids `exp`/`N(d₁)` entirely (Overview §Mathematical Specification;
-the price of that shortcut is that σ is not a Black-Scholes IV — a measured
-real Black-Scholes costs ~5k gas more per evaluation, see Overview §2).
-What actually dominates is **series bootstrapping**: ~840k of the first
-fill is the one-time deployment of that series' plain-ERC-20 OptionToken —
-contract-creation bytes, not math. Moving the calculation off-chain would
+expensive" — is wrong here, and measurably so. The pricing is full
+Black-Scholes (Overview, Mathematical Specification §2): `ln`, `exp` and an
+Abramowitz-Stegun `N(d₁)`/`N(d₂)` in the linked `BlackScholes` library,
+about 14–16.5k gas per evaluation including the smile's exact ln(K/S), plus
+the staleness spread and two size-impact iterations. That is a small part
+of the ~199k repeat-fill cost, which is in the range of an ordinary Uniswap
+v3 swap, and it replaced a cruder formula that spent ~9.4k and was not a
+real Black-Scholes price. What actually dominates is **series
+bootstrapping**: ~840k of the first fill is the one-time deployment of
+that series' plain-ERC-20 OptionToken — contract-creation bytes, not math. Moving the calculation off-chain would
 therefore save almost nothing while paying L10's full price.
 
 The real consequence: small first trades in a fresh series are

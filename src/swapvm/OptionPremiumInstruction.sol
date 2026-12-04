@@ -96,6 +96,8 @@ contract OptionPremiumInstruction {
     error OptionPremiumStrikeOutOfRange(uint256 strike, uint256 strikeMin, uint256 strikeMax);
     error OptionPremiumBadOraclePrice(int256 answer);
     error OptionPremiumStaleOraclePrice(uint256 updatedAt, uint256 maxStaleness, uint256 nowTimestamp);
+    /// Reverse exact-out (fixed premium out) on an option whose Bid is 0.
+    error OptionPremiumZeroBid();
 
     /// @dev Fallback σ when no sigma source is wired (80% IV).
     uint256 internal constant DEFAULT_SIGMA = 0.8e18;
@@ -196,9 +198,15 @@ contract OptionPremiumInstruction {
             } else {
                 // Holder wants fixed premium out; units in round UP at Bid.
                 require(ctx.swap.amountIn == 0, OptionPremiumRecomputeDetected());
+                // A worthless option (Bid 0: Black-Scholes floors to 0 far
+                // out of the money near expiry) cannot pay out any premium.
                 uint256 outWad = SmileMath.scaleToWad(ctx.swap.amountOut, terms.premiumDecimals);
-                uint256 units = Math.ceilDiv(outWad * WAD, _unitPremiumWad(terms, v, 0));
-                ctx.swap.amountIn = Math.ceilDiv(outWad * WAD, _unitPremiumWad(terms, v, units));
+                uint256 bid = _unitPremiumWad(terms, v, 0);
+                require(bid != 0, OptionPremiumZeroBid());
+                uint256 units = Math.ceilDiv(outWad * WAD, bid);
+                bid = _unitPremiumWad(terms, v, units);
+                require(bid != 0, OptionPremiumZeroBid());
+                ctx.swap.amountIn = Math.ceilDiv(outWad * WAD, bid);
             }
         }
     }

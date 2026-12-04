@@ -2,6 +2,7 @@ import { createConfig, http } from "wagmi";
 import { mainnet, sepolia, hardhat } from "wagmi/chains";
 import { defineChain } from "viem";
 import { walletConnect, injected } from "wagmi/connectors";
+import { setActivePricingModel, type PricingModel } from "@/lib/options";
 
 // MetaMask's built-in "Localhost 8545" hardcodes chainId 1337 rather than
 // auto-detecting from the RPC — add it so wagmi doesn't throw ChainNotConfiguredError
@@ -125,10 +126,32 @@ const DEPLOYED_ADDRESSES: Record<number, ContractMap> = {
   },
 };
 
+// The formula each recorded deployment's contracts charge (lib/options.ts
+// PricingModel). Sepolia and Arc were deployed before Fix 1 (Black-Scholes,
+// docs/plans/2026-12-04-agentic-markets.md) and still run the intrinsic +
+// damped time-value formula, which charges about 2.5x the Black-Scholes
+// quote at the money and 29x on a 7-day 3,600 call at S = 3,000. Quoting them with
+// Black-Scholes would show the wrong price and make the buy panel's 2x
+// maxPremium revert with PremiumAboveMax. A redeploy updates the addresses
+// above and drops its chain from this map. Any chain not listed (Anvil via
+// ./local.sh) runs this tree's contracts: Black-Scholes.
+const DEPLOYED_PRICING: Record<number, PricingModel> = {
+  11155111: "legacy",
+  5042002: "legacy",
+};
+
+export function pricingModelFor(chainId?: number): PricingModel {
+  return (chainId !== undefined ? DEPLOYED_PRICING[chainId] : undefined) ?? "black-scholes";
+}
+
 let activeChainId = 0;
 /// Called by the page on every render with the connected chain, so every
-/// `CONTRACTS.x` read below resolves against that chain's deployment.
-export function setActiveChainId(id: number) { activeChainId = id; }
+/// `CONTRACTS.x` read below resolves against that chain's deployment, and
+/// the client-side pricing (lib/options.ts) uses the formula it charges.
+export function setActiveChainId(id: number) {
+  activeChainId = id;
+  setActivePricingModel(pricingModelFor(id));
+}
 export function contractsFor(chainId: number): ContractMap { return DEPLOYED_ADDRESSES[chainId] ?? ENV_CONTRACTS; }
 
 /// Chain-aware address map. Reads like a plain object (`CONTRACTS.aquaVault`)

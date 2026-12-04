@@ -37,8 +37,9 @@ contract OptionPricingEngineTest is Test {
         uint256 volUp = engine.smileVol(1000e18, 1100e18, 0.8e18, 2e18);
         // 1/1.1 = 909.09...
         uint256 volDn = engine.smileVol(1100e18, 1000e18, 0.8e18, 2e18);
-        // Allow 0.5% tolerance due to integer ln approximation
-        assertApproxEqRel(volUp, volDn, 0.005e18);
+        // ln is exact to ~1e-18 (BlackScholes.ln), so only WAD rounding
+        // separates the two (the old truncated series needed 0.5%).
+        assertApproxEqAbs(volUp, volDn, 10);
     }
 
     // BUY > SELL on same strike = consistent spread

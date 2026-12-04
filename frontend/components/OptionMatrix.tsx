@@ -9,7 +9,7 @@ import type { ActiveAuth } from "@/components/AuthorizeRange";
 import { fetchUniswapSwapQuote, type UniswapSwapQuote } from "@/hooks/useUniswapTrade";
 import { useFirmDepth } from "@/hooks/useFirmDepth";
 import { useLiveSurface } from "@/hooks/useLiveSurface";
-import { protocolPremium, smileSigma, type SmileParams } from "@/lib/options";
+import { protocolAsk, protocolPremium, smileSigma, type SmileParams } from "@/lib/options";
 
 const PRICING_ENGINE_ABI = [
   {
@@ -164,13 +164,15 @@ function callDelta(spot: number, strike: number, sigma: number, T: number): numb
   return normalCDF(d1);
 }
 
-// The on-chain premium (intrinsic + moneyness-damped time value at the smile
-// sigma — SmileMath.premium), not Black-Scholes, so the chain shows what
-// buy()/close() charge. Ask rounds up, Bid rounds down; the on-chain spread is
-// that rounding plus the staleness and size terms, which need the fill itself.
+// The on-chain premium (SmileMath.premium: Black-Scholes at the smile sigma
+// with the contract's normal-CDF approximation, the Ask lifted to its 1 bp of
+// spot floor), or the old formula on a deployment that predates it
+// (pricingModelFor in config/wagmi.ts), so the chain shows what buy()/close()
+// charge. Ask rounds up, Bid rounds down; the on-chain spread is that rounding
+// plus the staleness and size terms, which need the fill itself.
 function priceWAD(spot: number, strike: number, expiry: number, isCall: boolean, isBuy: boolean, p: SmileParams): bigint {
   const T = Math.max(0, (expiry - Date.now() / 1000) / (365 * 24 * 3600));
-  const price = protocolPremium(spot, strike, isCall, T, p);
+  const price = (isBuy ? protocolAsk : protocolPremium)(spot, strike, isCall, T, p);
   const cents = Math.max(0, price) * 100;
   return BigInt(isBuy ? Math.ceil(cents) : Math.floor(cents)) * BigInt(1e16);
 }
