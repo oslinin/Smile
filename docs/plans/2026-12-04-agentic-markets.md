@@ -9,7 +9,7 @@
 5. Fix 5 lets a vault hold an agent's ETH hedges and count them under stress-tested margin.
 6. Hedge-fund-style agents quote, hedge and learn on top.
 
-The hackathon (ends December 10) delivers Fixes 1-3 and a first version of the agents, without capital relief. Fixes 4-5 and the full agent program follow (see Schedule).
+The hackathon (ends December 10) delivers Fixes 1-5 and the agents, so the demo can show hedges reducing collateral. A4 and A5 at full scope may follow (see Schedule).
 
 **Branch:** `AgenticMarkets2026`, cut from `EthOnline2026_continuation_track` at `45418f4`.
 
@@ -218,7 +218,7 @@ The goal is agents with the incentives and tools of a professional options firm:
 - **Gamma and vega:** hedge with options across strikes and expiries, starting with SpreadVault spreads.
 - **Optional:** ETH perps on Hyperliquid through an API wallet that can trade but not withdraw.
 - **Guardrails:** a hedge account separate from Smile collateral, caps on hedge size and swap slippage, a minimum Aave health factor with automatic deleveraging, and a daily cost budget.
-- Until Fixes 4 and 5 land, hedges reduce risk but not collateral.
+- **Collateral relief:** option hedges count through Fix 4's book account. ETH hedges count only when they sit in Fix 5's vault-held hedge account. Hedges in the agent's own wallet or on Hyperliquid reduce risk but not collateral.
 
 ### A4: Data and learning
 
@@ -237,6 +237,7 @@ The goal is agents with the incentives and tools of a professional options firm:
 
 - Two agents with different models compete for the same flow. Each fills a quote end to end and hedges on Aave and Uniswap on a mainnet fork (`./local.sh` with `FORK_URL`).
 - One action is rejected by a limit, on-chain.
+- Collateral before and after hedging: a book netted to its worst case (Fix 4), and a vault-held ETH hedge lowering the requirement (Fix 5).
 - Show the decision log, a video of five minutes or less, and a README section on how the agents decide.
 - On a fork, Chainlink's price is frozen. To show the agents reacting to a move, point Smile at a mock feed the demo moves, as the Arc deployment does. Aave's own oracle stays at the fork price.
 
@@ -244,17 +245,20 @@ The goal is agents with the incentives and tools of a professional options firm:
 
 | Day | Work |
 |---|---|
-| December 4-5 | Fix 1: Black-Scholes in a shared pricer, tests, frontend mirror, sizes |
-| December 6 | Fix 2: F2a price-age setters, F2c delta-sized floor, F2f confidence band. F2b is a deploy-time setting. |
-| December 7 | Fix 3: netting identical options in SpreadVault and RfqVault |
-| December 8 | A1 and A2: reference agent, pricing and risk models |
-| December 9 | A3 (delta band hedging on Aave and Uniswap) and A6 (demo on a mainnet fork) |
+| December 4 | Fix 1: Black-Scholes in a shared pricer, tests, frontend mirror, sizes |
+| December 5 | Fix 2: F2a price-age setters, F2c delta-sized floor, F2f confidence band. F2b is a deploy-time setting. |
+| December 6 | Fix 3: netting identical options in SpreadVault and RfqVault |
+| December 7 | Fix 4: worst-case netting of a book at one expiry |
+| December 8 | Fix 5: vault-held hedges under stress-tested margin |
+| December 9 | A1 to A3 and A6: reference agents, models, hedging through Fixes 4 and 5, demo on a mainnet fork |
 | December 10 | Video, README, submission, Vercel unfreeze |
-| After the event | Fix 4, Fix 5, then A4 and A5 at full scope |
+| After the event | A4 and A5 at full scope |
 
-The steps above are in dependency order, but agents start on December 8 whatever state the fixes are in, because the agent is the submission. For the hackathon the agents run without capital relief; they gain it when Fixes 4 and 5 land.
+Inside the new vault, Fix 4's book account already cancels a long against a short of the same option, so Fix 3 is needed only for the existing SpreadVault and RfqVault.
 
-**Cut order if behind:** Fix 3 first, then F2e and F2f, then the main-vault and router redeploy (Fix 1 ships under its fallback), then the second agent in the demo. Never cut: Black-Scholes in the shared library, F2a if Pyth is on, A1 to A3, and a demo with one rejected action.
+The agent is the submission, so agents start on December 9 at the latest. A fix that is not finished by then ships after the event.
+
+**Cut order if behind:** F2e and F2f first, then Fix 3 (Fix 4 covers its use for the agents), then the main-vault and router redeploy (Fix 1 ships under its fallback), then the second agent in the demo, then Fix 5. Never cut: Black-Scholes in the shared library, F2a if Pyth is on, Fix 4, A1 to A3, and a demo with one rejected action.
 
 ## Deployment during the hackathon
 
