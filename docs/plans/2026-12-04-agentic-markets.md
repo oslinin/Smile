@@ -1,10 +1,10 @@
 # Agentic Markets 2026: Hackathon Plan
 
-**Goal:** Bring retail options liquidity on-chain with agent market makers. The first fix is pricing: the on-chain formula is not an option-pricing model, so any agent, vault or trader that relies on it is misled. Fix 1 replaces it with Black-Scholes. Fix 2 adds the oracle defenses that fair prices make necessary.
+**Goal:** Bring retail options liquidity on-chain with agent market makers. First fix the protocol, then add the agents. Fix 1 replaces the on-chain formula, which is not an option-pricing model, with Black-Scholes. Fix 2 adds the oracle defenses that fair prices make necessary. Fix 3 adds netting, so an offsetting position frees capital. Then agents quote, hedge and log their decisions on top of the fixed protocol.
 
 **Branch:** `AgenticMarkets2026`, cut from `EthOnline2026_continuation_track` at `45418f4`.
 
-**Event:** ETHGlobal Agentic Markets, online, December 2026. The end date is unconfirmed (sources say December 6 or December 10); check the dashboard. Tracks seen on the dashboard: Hedera "Smartest DeFi Agent" ($7,000), Tachi "Best Agentic App on Bitcoin" ($1,750), ParticleCS, ENS, Uniswap Foundation.
+**Event:** ETHGlobal Agentic Markets, online, ends December 10, 2026 (timezone unconfirmed). Tracks seen on the dashboard: Hedera "Smartest DeFi Agent" ($7,000), Tachi "Best Agentic App on Bitcoin" ($1,750), ParticleCS, ENS, Uniswap Foundation.
 
 ## Ground rules
 
@@ -155,17 +155,70 @@ Keep the per-block notional caps (R1), size impact (R2) and the staleness slope 
 
 **Verify:** `forge test`; on Anvil with a mock Pyth feed, a stale update reverts, a fresh one quotes, and a wider confidence band widens the quote.
 
-## Candidates after Fixes 1 and 2 (not yet decided)
+## Fix 3: Netting, so an offsetting position frees capital
 
-- **Delegated quote signer on `RfqVault`.** The LP names an agent key and sets limits: a floor relative to `formulaQuote`, a maximum quote lifetime, a daily fill cap, instant revoke. Also update `cancelQuote`: it cancels quotes under the caller's own key, so an agent's cancel would not reach the LP's quotes.
-- **Agent loop.** Price with Black-Scholes plus a crowding premium, hedge delta by buying SpreadVault spreads within a daily budget, log each decision. Hedera extras: decision log on HCS, data paid for over x402, ERC-8004 or HCS-14 identity.
-- **Deployment target.** Hedera needs an ETH/USD feed check and USDC token association; HBAR options on the HBAR/USD Chainlink feed are the alternative. Tachi on Bitcoin Signet needs an oracle check.
-- **Netting, so an offsetting position frees capital.** Tradfi has no special early exit: you trade the same contract back, and the clearinghouse nets your long against your short. MarginVault already works this way. It keys each series by its terms (`seriesId(strike, expiry)`, `MarginVault.sol:436`), so every writer's options are the same token, and `coverShort` (`:769`) burns a writer's tokens against their short and releases the margin at once. SpreadVault keys series by structure (`seriesId(authId)`, `SpreadVault.sol:349`) and RfqVault by range and strike (`seriesId(authId, strike)`, `RfqVault.sol:323`). An offsetting position there is a different token, nothing nets, and the escrow stays locked until expiry.
-  1. Key series by terms: kind, strikes and expiry in SpreadVault; strike, expiry and call/put in RfqVault. Track escrow per writer inside each series, as MarginVault tracks `positions[sid][writer]`. Each writer's full escrow still covers their own units, so a holder's payout never depends on another writer.
-  2. Add a `coverShort`-style call to both: a writer burns tokens of a series they are short and reclaims that escrow immediately.
-  3. Leave the main vault alone; its `close()` already buys back at the Bid.
-  - **Test first:** two writers' identical structures mint the same token; `coverShort` releases exactly units x escrow per unit; one writer netting leaves other holders' payouts unchanged; escrow is conserved through settlement.
-  - Pegged sell orders can come later, to help find the other side of an offset. Netting is what makes the offset free capital.
+Tradfi has no special early exit: you trade the same contract back, and the clearinghouse nets your long against your short. MarginVault already works this way. It keys each series by its terms (`seriesId(strike, expiry)`, `MarginVault.sol:436`), so every writer's options are the same token, and `coverShort` (`:769`) burns a writer's tokens against their short and releases the margin at once. SpreadVault keys series by structure (`seriesId(authId)`, `SpreadVault.sol:349`) and RfqVault by range and strike (`seriesId(authId, strike)`, `RfqVault.sol:323`). An offsetting position there is a different token, nothing nets, and the escrow stays locked until expiry.
+
+1. Key series by terms: kind, strikes and expiry in SpreadVault; strike, expiry and call/put in RfqVault. Track escrow per writer inside each series, as MarginVault tracks `positions[sid][writer]`. Each writer's full escrow still covers their own units, so a holder's payout never depends on another writer.
+2. Add a `coverShort`-style call to both: a writer burns tokens of a series they are short and reclaims that escrow immediately.
+3. Leave the main vault alone; its `close()` already buys back at the Bid.
+
+- **Test first:** two writers' identical structures mint the same token; `coverShort` releases exactly units x escrow per unit; one writer netting leaves other holders' payouts unchanged; escrow is conserved through settlement.
+- **Commit:** `feat(netting): series keyed by terms and coverShort in SpreadVault and RfqVault`
+- Pegged sell orders can come later, to help find the other side of an offset. Netting is what makes the offset free capital.
+
+## Agents
+
+The agent is the hackathon submission: both target tracks qualify on an AI agent that decides and acts. It is built on the fixed protocol. The model decides what to quote, when to stop and when to hedge; the pricing math and the limits stay in deterministic code and in the contracts. The copilot's existing model providers (Vercel AI SDK) can supply the model.
+
+### A1: Delegated quote signer on `RfqVault`
+
+- The LP names an agent key for a range and sets limits: a price floor relative to `formulaQuote` (meaningful once Fix 1 makes the formula fair), a maximum quote lifetime, a daily fill cap, and instant revoke. `fill` accepts a quote signed by the LP or the named agent, within the limits.
+- Update `cancelQuote`: it cancels quotes under the caller's own key, so an agent's cancel would not reach the LP's quotes.
+- The agent can never withdraw, move collateral or change the limits.
+- **Test first:** an agent-signed quote fills; one below the floor, past its lifetime or over the daily cap reverts; a revoked agent's quotes revert; the agent's cancel stops the LP's quote.
+- **Commit:** `feat(rfq): delegated quote signer with LP-set limits`
+
+### A2: Quoting loop
+
+- Inputs: a live spot price (Pyth where available) and volatility (Deribit, already read by `frontend/lib/copilot/deribit.ts`, or the hook's sigma).
+- Price: Black-Scholes, plus a premium for crowded strikes (open interest from the subgraph and the agent's own inventory), plus a premium as its range fills.
+- Sign short-lived quotes (30 to 60 seconds) and publish them where takers can read them. Log every decision with its inputs.
+
+### A3: Hedging loop
+
+- Compute the agent's delta from its fills. Past a threshold, buy SpreadVault spreads at the same expiry within a daily budget: bull call spreads to add delta, bear put spreads to remove it.
+- The hedge has no margin and no liquidation; its cost is the premium. It reduces risk, not collateral.
+- This on-chain buy is the "DeFi action" the Hedera track requires.
+
+### A4: Demo
+
+- A taker fills an agent quote end to end, and one action is rejected by the LP's limits on-chain. Both tracks reward showing both.
+- A video of five minutes or less, and a README section on how the agent decides.
+
+### A5: Hedera extras (only if Hedera is the target)
+
+- Decision log on an HCS topic, market data paid for over x402, and an on-chain agent identity (ERC-8004 or HCS-14).
+
+### Deployment target (decide by December 8)
+
+- Hedera pays the most but needs checks: an ETH/USD feed (unconfirmed) or HBAR options on the HBAR/USD Chainlink feed, plus USDC token association for every account and vault.
+- Sepolia and Arc work today. Tachi on Bitcoin Signet needs an oracle check.
+
+## Schedule (event ends December 10)
+
+| Day | Work |
+|---|---|
+| December 4-5 | Fix 1: Black-Scholes in a shared pricer, tests, frontend mirror, sizes |
+| December 6 | Fix 2: F2a price-age setters, F2c delta-sized floor, F2f confidence band. F2b is a deploy-time setting. |
+| December 7 | Fix 3: netting in SpreadVault and RfqVault |
+| December 8 | A1 and A2: delegated signer, quoting loop. Choose the deployment target. |
+| December 9 | A3 and A4: hedging loop, deploy, demo run |
+| December 10 | Video, README, submission, Vercel unfreeze |
+
+Agents start on December 8 whatever state the fixes are in, because the agent is the submission. Unfinished fix work ships under its fallback or moves after the event.
+
+**Cut order if behind:** Fix 3 first (the largest refactor, not needed for the demo), then F2e and F2f, then the main-vault and router redeploy (Fix 1 ships under its fallback). Never cut: Black-Scholes in the shared library, F2a if Pyth is on, and A1 to A4.
 
 ## Deployment during the hackathon
 
@@ -178,7 +231,7 @@ At the end, in this order: delete `frontend/vercel.json`, push, then switch the 
 
 ## Open questions
 
-- The hackathon's end date and timezone.
+- The timezone of the December 10 deadline.
 - Whether one project can enter several sponsor tracks.
 - Whether a fill on Hedera's EVM counts as "a DeFi action on Hedera" for the Hedera track.
 - Whether Fix 1 can redeploy the main vault and router in time, or ships under the fallback.
