@@ -5,8 +5,8 @@
 1. Fix 1 replaces the on-chain formula, which is not an option-pricing model, with Black-Scholes.
 2. Fix 2 adds the oracle defenses that fair prices make necessary.
 3. Fix 3 nets identical options, so an offsetting position frees capital.
-4. Fix 4 nets a whole book of options at one expiry to its worst case.
-5. Fix 5 lets a vault hold an agent's ETH hedges and count them under stress-tested margin.
+4. Fix 4 gives each writer a vault-held book account (options and spot ETH) and locks only the book's worst case over all prices, so short calls covered by long calls or ETH qualify. No margin.
+5. Fix 5 adds stress-tested margin for books a worst case cannot bound: partial delta hedges and borrowed ETH.
 6. Hedge-fund-style agents quote, hedge and learn on top.
 
 The hackathon (ends December 10) delivers Fixes 1-5 and the agents, so the demo can show hedges reducing collateral. A4 and A5 at full scope may follow (see Schedule).
@@ -176,27 +176,33 @@ Tradfi has no special early exit: you trade the same contract back, and the clea
 - **Commit:** `feat(netting): series keyed by terms and coverShort in SpreadVault and RfqVault`
 - Pegged sell orders can come later, to help find the other side of an offset. Netting is what makes the offset free capital.
 
-## Fix 4: Worst-case netting of a book
+## Fix 4: Vault-held book account with worst-case collateral
 
-Fix 3 nets only identical options. An agent's hedges are always at different strikes from what it sold: short a 3,000 put and hold a 2,800 put, and Fix 3 still locks $3,000, though the pair can never lose more than $200. SpreadVault already escrows the exact worst case, but only within one structure. Fix 4 applies that rule to a writer's whole book at one expiry.
+The vault can only count hedges it controls: a hedge in the writer's own wallet can be closed a second after collateral is released. Fix 4 gives each writer a book account the vault controls, holding everything that offsets their short options, and locks only the book's worst case.
 
-- **Why no margin is needed.** At one expiry, a book of European options pays a piecewise-linear function of the settlement price, with kinks only at the strikes. Its worst case is the minimum over a price of zero and each strike, provided the book is not net short calls (otherwise the loss on a rally has no ceiling and the book is not eligible). Escrowing that worst case keeps "a written option always pays".
-- **Where it lives.** One contract must hold all of a writer's positions at an expiry: a new sibling vault (or a per-writer account, like `FirmEscrow`) where the writer sells options and the long options that offset them are locked. A locked long cannot be withdrawn while it reduces the escrow; releasing it first requires the extra collateral.
-- **Every change re-checks the book:** a new sale, a bought hedge, a burn, or expiry. Collateral is released when the worst case falls and pulled when it rises.
-- **First version's scope:** options settled in USDC at one expiry. Calls collateralized in WETH add a currency dimension; handle them next.
-- **Test first:** the computed worst case matches a brute-force scan over a price grid (fuzzed random books); adding a long releases escrow; withdrawing an offsetting long without collateral reverts; a net-short-call book is rejected; escrow is conserved through settlement.
-- **Commit:** `feat(netting): escrow a book's worst case at one expiry`
+Fix 3 nets only identical options, and SpreadVault escrows an exact worst case only within one structure. An agent's hedges are at different strikes and in ETH: short a 3,000 put and hold a 2,800 put, and Fix 3 still locks $3,000, though the pair can never lose more than $200.
 
-## Fix 5: Vault-held hedges under stress-tested margin
+- **What the account holds:** USDC, spot WETH, and long options, all locked while they back the book. The writer's short options are sold from it. The writer, or an agent it names, can buy and sell WETH on Uniswap and buy options within limits, but cannot withdraw anything backing the book. It is a new sibling vault, or a per-writer contract like `FirmEscrow`.
+- **The rule (no margin).** At one expiry, the book's value at settlement price S is USDC + WETH x S + long payoffs - short payoffs. That is piecewise linear, with kinks only at the strikes. The account must stay non-negative at S = 0 and at every strike, and above the top strike the slope (long calls + WETH - short calls) must not be negative. Lock exactly what that requires. The book never gets a margin call or liquidation, so "a written option always pays" holds.
+- **What qualifies:**
+  - Short puts hedged with long puts.
+  - Short calls hedged with long calls or held ETH, as long as long calls plus ETH at least equal the short calls. A covered call (1 ETH per call) is the simplest case.
+  - Mixed books such as condors and collars.
+- **What does not:** a partial delta hedge. Short one call with 0.45 ETH held, and above the strike the book loses 0.55 for each $1 rise, with no ceiling. Borrowed ETH (an Aave short) is the same. Those go to Fix 5.
+- **Every change re-checks the book:** a sale, a purchase, a swap, a burn, or expiry. Collateral is released when the worst case falls and pulled when it rises. A swap or withdrawal that would break the rule reverts.
+- **Test first:** the computed worst case matches a brute-force scan over a price grid (fuzzed books including WETH); a covered call qualifies with 1 ETH and is rejected with 0.45 ETH; adding a long call releases collateral; a swap that would uncover a short call reverts; the writer and agent cannot withdraw backing assets; escrow is conserved through settlement.
+- **Commit:** `feat(netting): vault-held book account with worst-case collateral`
 
-Fix 4 counts option hedges. ETH hedges (Aave and Uniswap, or perps) cannot be counted with a fixed worst case, because a partial ETH hedge leaves an unlimited loss on one side. Counting them needs margin, so Fix 5 is an opt-in tier, like MarginVault: the "always pays" promise can break inside it, after the backstop is exhausted, and nowhere else.
+## Fix 5: Stress-tested margin for partial and borrowed hedges
 
-- **The vault holds the hedge.** A hedge account owned by the vault holds the Aave position (USDC deposited, WETH borrowed) and any WETH bought on Uniswap. The agent can rebalance within limits (target size, slippage, minimum Aave health factor) but cannot withdraw. The vault reads the position directly.
+Delta hedging is usually partial, and shorting ETH means borrowing it, so most real hedges leave the book unbounded on one side and Fix 4 cannot count them. Fix 5 counts them under margin. It is an opt-in tier, like MarginVault: the "always pays" promise can break inside it, after the backstop is exhausted, and nowhere else.
+
+- **The account from Fix 4 also holds the Aave position** (USDC deposited, WETH borrowed). The agent can rebalance within limits (target size, slippage, minimum Aave health factor) but cannot withdraw. The vault reads the position directly.
 - **Margin by stress test, not by delta.** The requirement is the worst loss of options plus hedge across a set of price moves (and volatility shifts), plus a buffer. Illustration, ignoring time value: a short 30-day 3,000 put hedged with 0.45 ETH short, tested at plus or minus 30%, needs about $500 instead of $3,000.
-- **When it fails:** margin calls first, then liquidation. Liquidation unwinds the hedge, and the option position goes through MarginVault-style takeover, backstop and insurance. The hedge account must also act before Aave liquidates it.
+- **When it fails:** margin calls first, then liquidation. Liquidation unwinds the hedge, and the options go through MarginVault-style takeover, backstop and insurance. The account must also deleverage before Aave liquidates it.
 - **Dependencies:** Aave and Uniswap on the target chain, oracle quality for both Smile and Aave, and room for a separate contract (MarginVault has 1,113 bytes of headroom).
 - **Test first:** the stress requirement matches a brute-force scan; the agent cannot withdraw the hedge or rebalance past its limits; liquidation conserves funds; an Aave health factor near its floor triggers deleveraging first.
-- **Commit:** `feat(margin): vault-held ETH hedges with stress-tested margin`
+- **Commit:** `feat(margin): stress-tested margin for partial and borrowed hedges`
 
 ## Hedge-fund-style agents
 
@@ -218,7 +224,7 @@ The goal is agents with the incentives and tools of a professional options firm:
 - **Gamma and vega:** hedge with options across strikes and expiries, starting with SpreadVault spreads.
 - **Optional:** ETH perps on Hyperliquid through an API wallet that can trade but not withdraw.
 - **Guardrails:** a hedge account separate from Smile collateral, caps on hedge size and swap slippage, a minimum Aave health factor with automatic deleveraging, and a daily cost budget.
-- **Collateral relief:** option hedges count through Fix 4's book account. ETH hedges count only when they sit in Fix 5's vault-held hedge account. Hedges in the agent's own wallet or on Hyperliquid reduce risk but not collateral.
+- **Collateral relief:** hedges count only inside the vault-held book account. Long options and held ETH that bound the book count under Fix 4's worst case; partial delta hedges and borrowed ETH count under Fix 5's margin. Hedges in the agent's own wallet or on Hyperliquid reduce risk but not collateral.
 
 ### A4: Data and learning
 
@@ -237,7 +243,7 @@ The goal is agents with the incentives and tools of a professional options firm:
 
 - Two agents with different models compete for the same flow. Each fills a quote end to end and hedges on Aave and Uniswap on a mainnet fork (`./local.sh` with `FORK_URL`).
 - One action is rejected by a limit, on-chain.
-- Collateral before and after hedging: a book netted to its worst case (Fix 4), and a vault-held ETH hedge lowering the requirement (Fix 5).
+- Collateral before and after hedging: a book netted to its worst case, including a short call covered by long calls and held ETH (Fix 4), and a partial delta hedge lowering the requirement under stress-tested margin (Fix 5).
 - Show the decision log, a video of five minutes or less, and a README section on how the agents decide.
 - On a fork, Chainlink's price is frozen. To show the agents reacting to a move, point Smile at a mock feed the demo moves, as the Arc deployment does. Aave's own oracle stays at the fork price.
 
@@ -248,8 +254,8 @@ The goal is agents with the incentives and tools of a professional options firm:
 | December 4 | Fix 1: Black-Scholes in a shared pricer, tests, frontend mirror, sizes |
 | December 5 | Fix 2: F2a price-age setters, F2c delta-sized floor, F2f confidence band. F2b is a deploy-time setting. |
 | December 6 | Fix 3: netting identical options in SpreadVault and RfqVault |
-| December 7 | Fix 4: worst-case netting of a book at one expiry |
-| December 8 | Fix 5: vault-held hedges under stress-tested margin |
+| December 7 | Fix 4: vault-held book account with worst-case collateral |
+| December 8 | Fix 5: stress-tested margin for partial and borrowed hedges |
 | December 9 | A1 to A3 and A6: reference agents, models, hedging through Fixes 4 and 5, demo on a mainnet fork |
 | December 10 | Video, README, submission, Vercel unfreeze |
 | After the event | A4 and A5 at full scope |
