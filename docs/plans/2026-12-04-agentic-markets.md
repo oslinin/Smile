@@ -160,7 +160,12 @@ Keep the per-block notional caps (R1), size impact (R2) and the staleness slope 
 - **Delegated quote signer on `RfqVault`.** The LP names an agent key and sets limits: a floor relative to `formulaQuote`, a maximum quote lifetime, a daily fill cap, instant revoke. Also update `cancelQuote`: it cancels quotes under the caller's own key, so an agent's cancel would not reach the LP's quotes.
 - **Agent loop.** Price with Black-Scholes plus a crowding premium, hedge delta by buying SpreadVault spreads within a daily budget, log each decision. Hedera extras: decision log on HCS, data paid for over x402, ERC-8004 or HCS-14 identity.
 - **Deployment target.** Hedera needs an ETH/USD feed check and USDC token association; HBAR options on the HBAR/USD Chainlink feed are the alternative. Tachi on Bitcoin Signet needs an oracle check.
-- **Early exits.** Pegged sell orders for SpreadVault and RfqVault holders, who can only hold to expiry today.
+- **Netting, so an offsetting position frees capital.** Tradfi has no special early exit: you trade the same contract back, and the clearinghouse nets your long against your short. MarginVault already works this way. It keys each series by its terms (`seriesId(strike, expiry)`, `MarginVault.sol:436`), so every writer's options are the same token, and `coverShort` (`:769`) burns a writer's tokens against their short and releases the margin at once. SpreadVault keys series by structure (`seriesId(authId)`, `SpreadVault.sol:349`) and RfqVault by range and strike (`seriesId(authId, strike)`, `RfqVault.sol:323`). An offsetting position there is a different token, nothing nets, and the escrow stays locked until expiry.
+  1. Key series by terms: kind, strikes and expiry in SpreadVault; strike, expiry and call/put in RfqVault. Track escrow per writer inside each series, as MarginVault tracks `positions[sid][writer]`. Each writer's full escrow still covers their own units, so a holder's payout never depends on another writer.
+  2. Add a `coverShort`-style call to both: a writer burns tokens of a series they are short and reclaims that escrow immediately.
+  3. Leave the main vault alone; its `close()` already buys back at the Bid.
+  - **Test first:** two writers' identical structures mint the same token; `coverShort` releases exactly units x escrow per unit; one writer netting leaves other holders' payouts unchanged; escrow is conserved through settlement.
+  - Pegged sell orders can come later, to help find the other side of an offset. Netting is what makes the offset free capital.
 
 ## Deployment during the hackathon
 
