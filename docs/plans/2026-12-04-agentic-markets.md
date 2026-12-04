@@ -115,6 +115,15 @@ Today's markup hides stale-oracle losses: a 0.5% stale move is worth about $7.50
 - **Deployment target.** Hedera needs an ETH/USD feed check and USDC token association; HBAR options on the HBAR/USD Chainlink feed are the alternative. Tachi on Bitcoin Signet needs an oracle check.
 - **Early exits.** Pegged sell orders for SpreadVault and RfqVault holders, who can only hold to expiry today.
 
+## Deployment during the hackathon
+
+Vercel stays frozen until the end:
+
+- Production builds from `EthOnline2026_continuation_track`, which gets no new pushes, so the live site does not change.
+- `frontend/vercel.json` sets `git.deploymentEnabled` to false for `AgenticMarkets2026`, so pushes to this branch do not build preview deployments either.
+
+At the end, in this order: delete `frontend/vercel.json`, push, then switch the Vercel project's production branch to `AgenticMarkets2026`. That push and the switch give one fresh production build. Redeploy any changed contracts first and update the address maps in `frontend/config/wagmi.ts`.
+
 ## Open questions
 
 - The hackathon's end date and timezone.
