@@ -141,7 +141,19 @@ Keep the per-block notional caps (R1), size impact (R2) and the staleness slope 
 - Fills that keep losing value soon after are the sign of pick-offs. Widen the spread or tighten the price age.
 - The agent's decision log can use the same numbers.
 
-**Verify:** `forge test`; on Anvil with a mock Pyth feed, a stale update reverts and a fresh one quotes.
+### F2f: Widen the spread by Pyth's confidence band
+
+- With each price, Pyth publishes a confidence band (`conf`, in the same units as the price). It widens when its sources disagree or the market moves fast, which is when stale-price risk is highest.
+- `PythSpotAdapter.latestRoundData()` returns only the price and publish time (`return (0, int256(p.price), 0, p.publishTime, 0)`), so the band is dropped today.
+- Add a view to the adapter, for example `confidenceBps()`, returning `conf / price` in basis points from the same `getPriceUnsafe` read as the price. The adapter is 1,561 bytes, so there is plenty of room.
+- In the pricing path, add `k x confidenceBps` to the half-spread on both the Ask and the Bid, inside the existing 20% cap. Put it in the shared pricer if Fix 1 creates one; otherwise in `SmilePremiumLib`, which covers SpreadVault, RfqVault and MarginVault. The main vault, with 212 bytes of headroom, gets it only through a shared pricer.
+- Feeds without a band (Chainlink, mocks) contribute zero, so quotes there are unchanged. Detect support with a `try` call or a constructor flag.
+- Set `k` from F2e's fill measurements.
+- Fallback if the pricing change does not fit: the adapter reverts when the band exceeds a threshold. That halts quoting in turbulent markets instead of pricing the risk, so use it only as a last resort.
+- **Test first:** `test_conf_zero_leavesQuoteUnchanged`; `test_conf_widensAskAndBid`; `test_conf_readFromSamePriceAsSpot`; `test_nonPythFeed_quoteUnchanged`.
+- **Commit:** `feat(oracle): widen quotes by Pyth's confidence band`
+
+**Verify:** `forge test`; on Anvil with a mock Pyth feed, a stale update reverts, a fresh one quotes, and a wider confidence band widens the quote.
 
 ## Candidates after Fixes 1 and 2 (not yet decided)
 
