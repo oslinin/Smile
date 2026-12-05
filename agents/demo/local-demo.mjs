@@ -25,9 +25,10 @@ import { BaseError, ContractFunctionRevertedError, concat, keccak256, maxUint256
 import { createAgent } from "../mm.mjs";
 import { createModelAdjuster, modelConfigFromEnv } from "../lib/model.mjs";
 import { bestAsk, bestBid, fetchBoard, fillQuote, sellIntoBid } from "../taker.mjs";
-import { AAVE_ABI, ERC20_ABI, ORACLE_ABI, makeClients, send } from "../lib/chain.mjs";
+import { AAVE_ABI, AQUA_ABI, ERC20_ABI, ORACLE_ABI, RFQ_ABI, makeClients, send } from "../lib/chain.mjs";
 import { createTopic, hashscanTopic, hcsSink, hederaClient, topicSubmitter } from "../lib/hcs.mjs";
 import { bsPrice } from "../lib/pricing.mjs";
+import { ROLE, ROLE_NAME, accountCall, hasSignerRole, provisionAccount, revokeSigner } from "../lib/blox.mjs";
 import { bookDomain, priceAsk, quoteFromJson, quoteToJson, rfqDomain, signBookQuote, signQuote, strikeWad, usdToPremiumPerUnit } from "../lib/quotes.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -35,7 +36,11 @@ const REPO = join(HERE, "..", "..");
 const PORT = Number(process.env.DEMO_PORT ?? 8547);
 const REMOTE = process.env.DEMO_RPC;
 const RPC = REMOTE ?? `http://127.0.0.1:${PORT}`;
-const CHAIN_ID = Number(process.env.DEMO_CHAIN_ID ?? 31337);
+// BLOX=1: fork mainnet (FORK_URL, default a public RPC) and give agent A's range to a
+// Bloxchain BasicAccount minted from the official factory; A's key only holds its signer role (A5a).
+const BLOX = !REMOTE && Boolean(process.env.BLOX);
+const FORK_URL = BLOX ? (process.env.FORK_URL ?? "https://ethereum-rpc.publicnode.com") : undefined;
+const CHAIN_ID = Number(process.env.DEMO_CHAIN_ID ?? (BLOX ? 1 : 31337));
 const E6 = 10n ** 6n, E18 = 10n ** 18n;
 // Anvil's default dev keys (public test keys; never use them on a real network).
 const KEYS = [
@@ -46,6 +51,8 @@ const KEYS = [
   "0x47e179ec197488593b187f80a00eb0da91f1b9d0b13f8733639f19c30a34926a", // agent B (LP)
   "0x8b3a350cf5c34c9194ca85829a2df0ec3153be0318b5e2d3348e872092edffba", // agent B (hedge)
   "0x92db14e403b83dfe3df233f83dfa3a0d7096f21ca9b0d6d6b8d88b2b4ec1564e", // book writer (Fix 4)
+  "0x4bbbf85ce3377467afe5d46f804f221813b2bb87f24d81f60f1fcdbf7cbf4356", // BLOX: A's account broadcaster
+  "0xdbda1821b80551c9d65939329250298aa3472ba22feea921c0cf5d620ea67b97", // BLOX: A's account recovery
 ];
 if (REMOTE) {
   if (!process.env.DEMO_KEY) throw new Error("remote mode needs DEMO_KEY");
@@ -102,13 +109,21 @@ async function main() {
   for (const p of Object.values(logs)) rmSync(p, { force: true });
 
   step(1, "Start anvil; deploy Smile, the Uniswap/Aave mocks and BookVault (Fix 4)");
-  const anvil = REMOTE ? undefined : spawn(process.env.ANVIL ?? "anvil", ["--port", String(PORT), "--silent"], { stdio: "ignore" });
+  const anvil = REMOTE ? undefined : spawn(process.env.ANVIL ?? "anvil", ["--port", String(PORT), "--silent", ...(FORK_URL ? ["--fork-url", FORK_URL, "--chain-id", String(CHAIN_ID), "--gas-limit", "60000000"] : [])], { stdio: "ignore" });
   const cleanup = () => { try { anvil?.kill("SIGTERM"); } catch { /* gone */ } };
   process.on("exit", cleanup);
   const agents = [];
   let hcs;
   try {
-    await waitForRpc(RPC);
+    await waitForRpc(RPC, FORK_URL ? 60000 : 15000);
+    if (FORK_URL) {
+      // On mainnet, Anvil's public dev addresses carry EIP-7702 delegations (sweeper bots), so
+      // ERC-1271-aware checks (BookVault's SignatureChecker) treat them as contracts. Clear them on the fork.
+      for (const k of KEYS) {
+        const address = makeClients(RPC, CHAIN_ID, k).account.address;
+        await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "anvil_setCode", params: [address, "0x"] }) });
+      }
+    }
     const a = deploySmile();
     const deployer = makeClients(RPC, CHAIN_ID, KEYS[0]);
     if (REMOTE) {
@@ -166,7 +181,25 @@ async function main() {
       limits: { band: 0.1, maxHedgeEth: 2, slippageBps: 50, minHealthFactor: 1.5, dailyCostBudgetUsd: 100 },
       logSink: hcs?.sink,
     };
-    const A = createAgent({ ...common, name: "agent-A", persona: "A", lpKey: KEYS[1], hedgeKey: KEYS[2], strikes: [3000], boardPort: 8601, floorBps: 9000, logPath: logs.A });
+    let blox, aRange = {};
+    if (BLOX) {
+      // A5a with the real Bloxchain contracts: the LP (KEYS[1]) owns a BasicAccount that owns A's
+      // range; A's own key only holds the quote-signer role, so A signs but never touches the capital.
+      const [owner, broadcaster] = [makeClients(RPC, CHAIN_ID, KEYS[1]), makeClients(RPC, CHAIN_ID, KEYS[7])];
+      const signer = makeClients(RPC, CHAIN_ID, KEYS[8]).account.address;
+      blox = await provisionAccount({ owner, broadcaster, recovery: addrOf(0), ownerKey: KEYS[1], signers: [signer], chainId: CHAIN_ID, targets: { approve: weth, openRange: rfq, setSignerPolicy: rfq, ship: a.NEXT_PUBLIC_AQUA } });
+      await mint(weth, blox.account, 3n * E18);
+      await accountCall(blox, weth, ERC20_ABI, "approve", [a.NEXT_PUBLIC_AQUA, maxUint256]);
+      await accountCall(blox, rfq, RFQ_ABI, "openRange", [strikeWad(2500), strikeWad(3500), BigInt(expiry), 3n * E18, true]);
+      const authId = (await deployer.publicClient.readContract({ address: rfq, abi: RFQ_ABI, functionName: "nextAuthId" })) - 1n;
+      const [app, strategy, tokens, amounts] = await deployer.publicClient.readContract({ address: rfq, abi: RFQ_ABI, functionName: "getShipParams", args: [authId] });
+      await accountCall(blox, a.NEXT_PUBLIC_AQUA, AQUA_ABI, "ship", [app, strategy, tokens, amounts]);
+      await accountCall(blox, rfq, RFQ_ABI, "setSignerPolicy", [authId, ROLE, 9000, 120, 0n]);
+      aRange = { authId, lpKey: KEYS[8] };
+      console.log(`  A's LP is Bloxchain BasicAccount ${blox.account} (official factory ${blox.factory}), owner ${owner.account.address}`);
+      console.log(`  range #${authId} owned by the account; A signs with ${signer} (${ROLE_NAME}: ${await hasSignerRole(blox, signer)}); floor 90%, max quote life 120 s`);
+    }
+    const A = createAgent({ ...common, name: "agent-A", persona: "A", lpKey: KEYS[1], hedgeKey: KEYS[2], strikes: [3000], boardPort: 8601, floorBps: 9000, logPath: logs.A, ...(BLOX ? { ...aRange, floorBps: undefined } : {}) });
     const B = createAgent({ ...common, name: "agent-B", persona: "B", lpKey: KEYS[4], hedgeKey: KEYS[5], strikes: [3000, 3200], boardPort: 8602, logPath: logs.B, bids: true, model: modelConfigFromEnv() ? createModelAdjuster({ ...modelConfigFromEnv(), refreshSec: 3600 }) : undefined });
     console.log(modelConfigFromEnv() ? `B's σ view: LLM ${modelConfigFromEnv().model} (clamped to ±5 vol pts)` : "B's σ view: deterministic fallback (set OPENROUTER_API_KEY, or npm run demo:llm)");
     agents.push(A, B);
@@ -224,6 +257,22 @@ async function main() {
       const why = revertName(err);
       A.log.write("rejected", { ask: +bad.ask.toFixed(2), sigma: 0.68, reason: `off-market quote ${usd(bad.ask)} rejected on-chain: ${why}` });
       console.log(`  quote ${usd(bad.ask)} -> rejected on-chain: ${why}`);
+    }
+
+    if (BLOX) {
+      step("7b", "Bloxchain: the LP revokes A's signer role; A's next quote is rejected on-chain");
+      await revokeSigner(blox, A.lp.account.address);
+      await A.tick();
+      [bA] = await boards();
+      try {
+        await fillQuote({ clients: taker, rfq, usdc, quote: atm(bA).quote, signature: atm(bA).signature, units: 1 });
+        console.log("  UNEXPECTED: a revoked signer's quote filled");
+        process.exitCode = 1;
+      } catch (err) {
+        const why = revertName(err);
+        A.log.write("rejected", { reason: `signer revoked by the LP's Bloxchain account: ${why}` });
+        console.log(`  hasRole = ${await hasSignerRole(blox, A.lp.account.address)}; A's fresh quote ${usd(atm(bA).ask)} -> rejected on-chain: ${why}`);
+      }
     }
 
     step(8, "Capital relief (Fix 4): the long 3200 call releases the covering WETH");

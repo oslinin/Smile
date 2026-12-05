@@ -71,6 +71,8 @@ sh link-viem.sh          # or: npm install
 npm test                 # 30 unit tests
 npm run demo             # two agents, fills, hedges, a rejected quote, capital relief
 npm run demo:llm         # the same, with B's σ view from the copilot's LLM (reads ../frontend/.env.local)
+npm run demo:full        # the same on a mainnet fork, with B's LLM and A's range owned by a real Bloxchain account
+npm run demo:blox        # Bloxchain alone: mint, allow, delegate, fill, floor, revoke (mainnet fork)
 ```
 
 The demo runs the A6 walkthrough on a fresh Anvil chain:
@@ -113,6 +115,8 @@ DEPLOY_SCRIPT=script/DeployAgents.s.sol:DeployAgents HCS_CREATE=1 npm run demo
 5. Agent A, which is not the LP, signs a quote. A taker fills it for $271.39, and the WETH collateral comes out of the account.
 6. An off-market quote at a stale 68% σ is rejected: `QuoteBelowFloor`.
 7. The owner revokes the agent's wallet through a role batch. `hasRole` turns false, and the agent's next quote is rejected: `BadSigner`.
+
+`BLOX=1 npm run demo` (or `npm run demo:full`, which adds B's LLM) runs the whole two-agent demo this way: agent A's range belongs to the account, A's key only holds the role, and a step 7b revokes it, after which A's fresh quote reverts `BadSigner`. On a mainnet fork, Anvil's public dev addresses carry EIP-7702 delegations set by sweeper bots, which would make ERC-1271-aware checks treat them as contracts; the demo clears their code with `anvil_setCode`.
 
 Smile's own contracts on the fork use mock WETH and USDC and a settable oracle. `fixtures/bloxchain-official-addresses.json` is Bloxchain's official address catalog, copied from their repository at `a7fd898` (MPL-2.0).
 
