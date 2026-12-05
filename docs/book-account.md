@@ -53,6 +53,32 @@ Illustrative, with spot at 3,000.
 
 The views `worstCase`, `freeUsdc`, `freeWeth` and `bookValueAt` show the collateral before and after.
 
+## Fix 5: stress-tested margin (opt-in)
+
+`src/periphery/StressBookVault.sol` is BookVault with one addition. A writer can opt an empty book into stress mode. The worst-case rule is then replaced by a stress test, so a partial delta hedge counts.
+
+**The stress test.** The book is marked to market with Black-Scholes at seven spots (spot × 0.7, 0.8, … 1.3) and two volatilities (`stressSigma` ± `volShift`, 80% ± 10 points by default):
+
+    equity(S', σ') = USDC + WETH × S' + Σ (longs − shorts) × BS(S', K, T, σ')
+
+**Margin levels.** The buffer is `bufferBps` × short units × spot (2% by default).
+
+| Lowest equity | Status | What it means |
+|---|---|---|
+| ≥ buffer | healthy | Every action that adds risk must leave the book here. |
+| 0 to buffer | margin call | Withdrawals and new sales revert. Deposits and covering shorts still work. |
+| < 0 | liquidatable | Anyone may take the book over. |
+
+**Takeover.** The liquidator adds collateral until the book passes the full worst-case rule. The liquidator then becomes the book's owner (withdrawals, signing, agent), the book leaves stress mode, and the original writer loses control.
+
+**Demo numbers.** Spot 3,000, a 30-day 3,000 call sold for about $269:
+- The Fix 4 book rejects a 0.55 WETH hedge.
+- The stress book accepts it, and the writer can even withdraw down to about 0.25 WETH before the +30%, high-vol point binds.
+
+**What this tier gives up.** If nobody takes a failing book over before expiry, a holder can be paid less than the payoff. Plain Fix 4 books keep "a written option always pays".
+
+**Not built.** Borrowed ETH, meaning an Aave short held inside the book. A per-book Aave position needs isolated sub-accounts, so one book's health factor cannot block another book's liquidation.
+
 ## Settlement
 
 The vault registers one settlement series per expiry, using the same Chainlink feed the RfqVault settles on. After expiry, anyone can call `settleBook`, which redeems the book's longs into it.

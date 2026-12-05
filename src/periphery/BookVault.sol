@@ -146,6 +146,9 @@ contract BookVault is Ownable, EIP712, ReentrancyGuard {
     mapping(address => WriterLimits) public limitsOf;
     mapping(address => mapping(uint256 => bool)) public nonceUsed;
     mapping(uint256 => bool) public expiryRegistered;
+    /// @dev Who controls a book (withdraws, signs, names the agent): the
+    /// writer unless a Fix 5 takeover moved it. 0 = the writer.
+    mapping(bytes32 => address) internal _owner;
 
     error AlreadySet();
     error NoSettlement();
@@ -252,7 +255,18 @@ contract BookVault is Ownable, EIP712, ReentrancyGuard {
     /// @notice Withdraw what the rule leaves free (before settlement), or
     /// what exceeds the payoff owed on every outstanding option (after).
     function withdraw(uint256 expiry, uint256 usdcAmount, uint256 wethAmount) external nonReentrant {
-        bytes32 key = bookKey(msg.sender, expiry);
+        _withdraw(msg.sender, expiry, usdcAmount, wethAmount);
+    }
+
+    /// @notice Withdraw from `writer`'s book; only its owner may (the writer,
+    /// or whoever took the book over).
+    function withdrawFrom(address writer, uint256 expiry, uint256 usdcAmount, uint256 wethAmount) external nonReentrant {
+        _withdraw(writer, expiry, usdcAmount, wethAmount);
+    }
+
+    function _withdraw(address writer, uint256 expiry, uint256 usdcAmount, uint256 wethAmount) internal {
+        bytes32 key = bookKey(writer, expiry);
+        require(msg.sender == _ownerOfKey(key, writer), NotWriter());
         Book storage b = _books[key];
         require(b.usdc >= usdcAmount && b.weth >= wethAmount, InsufficientBookBalance());
         b.usdc -= usdcAmount;
@@ -265,7 +279,7 @@ contract BookVault is Ownable, EIP712, ReentrancyGuard {
         }
         if (usdcAmount > 0) usdc.safeTransfer(msg.sender, usdcAmount);
         if (wethAmount > 0) weth.safeTransfer(msg.sender, wethAmount);
-        emit Withdrawn(msg.sender, expiry, usdcAmount, wethAmount);
+        emit Withdrawn(writer, expiry, usdcAmount, wethAmount);
     }
 
     // ── Selling options ──────────────────────────────────────────────────────
@@ -289,7 +303,7 @@ contract BookVault is Ownable, EIP712, ReentrancyGuard {
     }
 
     function cancelQuote(address writer, uint256 nonce) external {
-        require(msg.sender == writer || msg.sender == limitsOf[writer].agent, NotWriterOrAgent());
+        require(msg.sender == writer || (msg.sender == limitsOf[writer].agent && msg.sender != address(0)), NotWriterOrAgent());
         nonceUsed[writer][nonce] = true;
         emit QuoteCancelled(writer, nonce);
     }
@@ -308,9 +322,11 @@ contract BookVault is Ownable, EIP712, ReentrancyGuard {
         require(block.timestamp < q.expiry, Expired());
         require(!nonceUsed[q.writer][q.nonce], QuoteUsed());
         bytes32 digest = quoteHash(q);
-        address agent = limitsOf[q.writer].agent;
+        bytes32 key = bookKey(q.writer, q.expiry);
+        address owner_ = _ownerOfKey(key, q.writer);
+        address agent = limitsOf[owner_].agent;
         require(
-            SignatureChecker.isValidSignatureNow(q.writer, digest, signature)
+            SignatureChecker.isValidSignatureNow(owner_, digest, signature)
                 || (agent != address(0) && SignatureChecker.isValidSignatureNow(agent, digest, signature)),
             BadSigner()
         );
@@ -320,7 +336,6 @@ contract BookVault is Ownable, EIP712, ReentrancyGuard {
         premiumPaid = lpPremium + fee;
         require(premiumPaid <= maxPremium, PremiumAboveMax());
 
-        bytes32 key = bookKey(q.writer, q.expiry);
         token = _seriesToken(key, q.writer, q.expiry, q.strike, q.isCall);
         Leg storage leg = _leg(key, q.strike);
         if (q.isCall) leg.shortCalls += amount;
@@ -337,9 +352,9 @@ contract BookVault is Ownable, EIP712, ReentrancyGuard {
     /// @notice Burn your own tokens of your own series to cancel shorts.
     function coverShort(address token, uint256 amount) external nonReentrant {
         Series memory s = seriesOf[token];
-        require(s.writer == msg.sender, NotWriter());
-        require(block.timestamp < s.expiry, Expired());
         bytes32 key = bookKey(s.writer, s.expiry);
+        require(s.writer != address(0) && msg.sender == _ownerOfKey(key, s.writer), NotWriter());
+        require(block.timestamp < s.expiry, Expired());
         Leg storage leg = _leg(key, s.strike);
         if (s.isCall) leg.shortCalls -= amount;
         else leg.shortPuts -= amount;
@@ -360,9 +375,9 @@ contract BookVault is Ownable, EIP712, ReentrancyGuard {
         uint256 amount,
         uint256 maxPremium
     ) external nonReentrant returns (address token, uint256 paid) {
-        _onlyWriterOrAgent(writer);
-        require(block.timestamp < expiry, Expired());
         bytes32 key = bookKey(writer, expiry);
+        address owner_ = _onlyOwnerOrAgent(key, writer);
+        require(block.timestamp < expiry, Expired());
         Book storage b = _books[key];
         require(b.usdc >= maxPremium, InsufficientBookBalance());
 
@@ -372,7 +387,7 @@ contract BookVault is Ownable, EIP712, ReentrancyGuard {
         usdc.forceApprove(address(rfq), 0);
         paid = usdc0 - usdc.balanceOf(address(this));
         b.usdc -= paid;
-        if (msg.sender != writer) _spendDaily(writer, paid);
+        if (msg.sender != owner_) _spendDaily(owner_, paid);
 
         _addHolding(key, expiry, token, q.authId, q.strike, amount);
         _check(key);
@@ -403,14 +418,14 @@ contract BookVault is Ownable, EIP712, ReentrancyGuard {
         nonReentrant
         returns (uint256 amountOut)
     {
-        _onlyWriterOrAgent(writer);
+        bytes32 key = bookKey(writer, expiry);
+        address owner_ = _onlyOwnerOrAgent(key, writer);
         require(block.timestamp < expiry, Expired());
         require(amountIn > 0, ZeroAmount());
-        bytes32 key = bookKey(writer, expiry);
         Book storage b = _books[key];
         (uint256 spot,) = SmilePremiumLib.readSpot(oracle, SPOT_STALENESS);
         uint256 fair = wethToUsdc ? Math.mulDiv(amountIn, spot, WAD * USDC_TO_WAD) : Math.mulDiv(amountIn * USDC_TO_WAD, WAD, spot);
-        require(minOut * 1e4 >= fair * (1e4 - limitsOf[writer].maxSlippageBps), MinOutBelowLimit());
+        require(minOut * 1e4 >= fair * (1e4 - limitsOf[owner_].maxSlippageBps), MinOutBelowLimit());
 
         (IERC20 tin, IERC20 tout) = wethToUsdc ? (weth, usdc) : (usdc, weth);
         if (wethToUsdc) {
@@ -543,8 +558,20 @@ contract BookVault is Ownable, EIP712, ReentrancyGuard {
 
     // ── Internals ────────────────────────────────────────────────────────────
 
-    function _onlyWriterOrAgent(address writer) internal view {
-        require(msg.sender == writer || (msg.sender == limitsOf[writer].agent && msg.sender != address(0)), NotWriterOrAgent());
+    /// @notice Who controls `writer`'s book at `expiry`.
+    function ownerOf(address writer, uint256 expiry) external view returns (address) {
+        return _ownerOfKey(bookKey(writer, expiry), writer);
+    }
+
+    function _ownerOfKey(bytes32 key, address writer) internal view returns (address o) {
+        o = _owner[key];
+        if (o == address(0)) o = writer;
+    }
+
+    /// @dev The book's owner or the owner's agent; returns the owner.
+    function _onlyOwnerOrAgent(bytes32 key, address writer) internal view returns (address owner_) {
+        owner_ = _ownerOfKey(key, writer);
+        require(msg.sender == owner_ || (msg.sender == limitsOf[owner_].agent && msg.sender != address(0)), NotWriterOrAgent());
     }
 
     function _spendDaily(address writer, uint256 amount) internal {
@@ -651,13 +678,13 @@ contract BookVault is Ownable, EIP712, ReentrancyGuard {
         return (_holdings[key].length * DUST_WAD).toInt256();
     }
 
-    function _check(bytes32 key) internal view {
+    function _check(bytes32 key) internal view virtual {
         Book storage b = _books[key];
         (int256 minV, int256 slope) = _worst(b, _legs[key]);
         require(slope >= 0 && minV >= _margin(key), BookUndercollateralized(minV, slope));
     }
 
-    function _settleBook(address writer, uint256 expiry) internal {
+    function _settleBook(address writer, uint256 expiry) internal virtual {
         bytes32 key = bookKey(writer, expiry);
         Book storage b = _books[key];
         require(!b.settled, AlreadySettled());
