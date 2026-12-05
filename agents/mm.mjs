@@ -168,8 +168,11 @@ export function createAgent(cfg) {
       return [h];
     }
     if (leg.kind === "sell") {
-      const h = await swap(true, ethWei);
-      state.hedge.held -= leg.eth;
+      // `held` is a float; rounding it to wei can ask for dust more than the wallet holds (router STF).
+      const w = await bal(a.weth, me);
+      const amt = ethWei < w ? ethWei : w;
+      const h = await swap(true, amt);
+      state.hedge.held -= Number(amt) / 1e18;
       return [h];
     }
     if (leg.kind === "borrowAndSell") {
@@ -234,7 +237,7 @@ export function createAgent(cfg) {
     log.write("bought", { ...fill, reason: `bought ${fill.units} x ${fill.strike} ${fill.isCall ? "call" : "put"} for $${fill.premium.toFixed(2)} (incl. fee)` });
   }
 
-  return { start, tick, stop, state, log, lp, hedger, sigmaFor, recordPurchase };
+  return { start, tick, stop, state, log, lp, hedger, sigmaFor, recordPurchase, hedgeIfNeeded };
 }
 
 // CLI: node mm.mjs (config from env; see agents/README.md)

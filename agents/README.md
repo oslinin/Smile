@@ -107,8 +107,10 @@ TAKER_KEY=0x... USDC=0xA0b8... node taker.mjs --strike 3000 --units 1 --board ht
 
 On a fork, Chainlink's price is frozen. Point Smile at a mock feed if you want to move it.
 
+`FORK_URL=<mainnet RPC> node demo/fork-hedge.mjs` checks the hedge legs against the real contracts: short calls are hedged by buying WETH through SwapRouter02, then sold back, priced off the live Chainlink feed. It also prints Aave's USDC LTV (see below).
+
 ## Not yet done
 
 - Persona B's live model call. The adjustment hook (`cfg.adjust`) and its clamp are in place; only the deterministic fallback runs today.
 - The bid-side flow (A6a). Until it exists, Flow 2 is B lifting A's Ask.
-- Fork mode is configured but untested here: the build container has no mainnet RPC.
+- The Aave short leg on mainnet. Aave V3 sets USDC's and USDT's LTV to 0 (checked on a fork at block 26,561,897), so "supply USDC, borrow WETH" reverts with `LtvValidationFailed`. The short leg runs only against the demo pool until it moves to another venue.
