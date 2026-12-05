@@ -29,7 +29,7 @@ export function createAgent(cfg) {
   const name = cfg.name ?? "agent-A";
   const lp = makeClients(cfg.rpcUrl, cfg.chainId, cfg.lpKey);
   const hedger = makeClients(cfg.rpcUrl, cfg.chainId, cfg.hedgeKey ?? cfg.lpKey);
-  const log = createLog(cfg.logPath ?? `logs/${name}.jsonl`, { agent: name, echo: cfg.echo ?? true });
+  const log = createLog(cfg.logPath ?? `logs/${name}.jsonl`, { agent: name, echo: cfg.echo ?? true, sink: cfg.logSink });
   const limits = { ...DEFAULT_LIMITS, ...(cfg.limits ?? {}) };
   const a = cfg.addresses;
   const state = {

@@ -9,25 +9,30 @@
 //   8. capital relief (Fix 4): a short call covered by 1 WETH, then a long 3200 call releases the WETH
 //   9. summary + decision logs
 // Env: FORGE, ANVIL (default on PATH), SOLC_USE (passed to forge as --use), DEMO_PORT (8547).
+// Remote mode (e.g. Hedera testnet): DEMO_RPC, DEMO_CHAIN_ID, DEMO_KEY (a funded key). The other
+// six keys are derived from DEMO_KEY and funded with DEMO_GAS_EACH native coins (default 15).
+// HCS_TOPIC (or HCS_CREATE=1) mirrors both decision logs to a Hedera Consensus Service topic (H1).
 
 import { spawn, execFileSync } from "node:child_process";
 import { readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { BaseError, ContractFunctionRevertedError, maxUint256 } from "viem";
+import { BaseError, ContractFunctionRevertedError, concat, keccak256, maxUint256, numberToHex, parseEther } from "viem";
 
 import { createAgent } from "../mm.mjs";
 import { bestAsk, fetchBoard, fillQuote } from "../taker.mjs";
 import { AAVE_ABI, ERC20_ABI, ORACLE_ABI, makeClients, send } from "../lib/chain.mjs";
+import { createTopic, hashscanTopic, hcsSink, hederaClient, topicSubmitter } from "../lib/hcs.mjs";
 import { bsPrice } from "../lib/pricing.mjs";
 import { bookDomain, priceAsk, quoteFromJson, quoteToJson, rfqDomain, signBookQuote, signQuote, strikeWad, usdToPremiumPerUnit } from "../lib/quotes.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, "..", "..");
 const PORT = Number(process.env.DEMO_PORT ?? 8547);
-const RPC = `http://127.0.0.1:${PORT}`;
-const CHAIN_ID = 31337;
+const REMOTE = process.env.DEMO_RPC;
+const RPC = REMOTE ?? `http://127.0.0.1:${PORT}`;
+const CHAIN_ID = Number(process.env.DEMO_CHAIN_ID ?? 31337);
 const E6 = 10n ** 6n, E18 = 10n ** 18n;
 // Anvil's default dev keys (public test keys; never use them on a real network).
 const KEYS = [
@@ -39,6 +44,11 @@ const KEYS = [
   "0x8b3a350cf5c34c9194ca85829a2df0ec3153be0318b5e2d3348e872092edffba", // agent B (hedge)
   "0x92db14e403b83dfe3df233f83dfa3a0d7096f21ca9b0d6d6b8d88b2b4ec1564e", // book writer (Fix 4)
 ];
+if (REMOTE) {
+  if (!process.env.DEMO_KEY) throw new Error("remote mode needs DEMO_KEY");
+  KEYS[0] = process.env.DEMO_KEY;
+  for (let i = 1; i < KEYS.length; i++) KEYS[i] = keccak256(concat([KEYS[0], numberToHex(i, { size: 32 })]));
+}
 
 const step = (n, s) => console.log(`\n── ${n}. ${s} ${"─".repeat(Math.max(0, 70 - s.length))}`);
 const usd = (x) => `$${Number(x).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -88,14 +98,25 @@ async function main() {
   for (const p of Object.values(logs)) rmSync(p, { force: true });
 
   step(1, "Start anvil; deploy Smile, the Uniswap/Aave mocks and BookVault (Fix 4)");
-  const anvil = spawn(process.env.ANVIL ?? "anvil", ["--port", String(PORT), "--silent"], { stdio: "ignore" });
-  const cleanup = () => { try { anvil.kill("SIGTERM"); } catch { /* gone */ } };
+  const anvil = REMOTE ? undefined : spawn(process.env.ANVIL ?? "anvil", ["--port", String(PORT), "--silent"], { stdio: "ignore" });
+  const cleanup = () => { try { anvil?.kill("SIGTERM"); } catch { /* gone */ } };
   process.on("exit", cleanup);
   const agents = [];
+  let hcs;
   try {
     await waitForRpc(RPC);
     const a = deploySmile();
     const deployer = makeClients(RPC, CHAIN_ID, KEYS[0]);
+    if (REMOTE) {
+      // New addresses need native gas (on Hedera the first transfer also creates the account).
+      const each = parseEther(process.env.DEMO_GAS_EACH ?? "15");
+      for (let i = 1; i < KEYS.length; i++) {
+        const to = makeClients(RPC, CHAIN_ID, KEYS[i]).account.address;
+        if ((await deployer.publicClient.getBalance({ address: to })) >= each / 2n) continue;
+        const hash = await deployer.walletClient.sendTransaction({ to, value: each });
+        await deployer.publicClient.waitForTransactionReceipt({ hash });
+      }
+    }
     const usdc = a.NEXT_PUBLIC_USDC_ADDRESS, weth = a.NEXT_PUBLIC_WETH_ADDRESS, oracle = a.NEXT_PUBLIC_SPOT_ORACLE, rfq = a.NEXT_PUBLIC_RFQ_VAULT;
     const router = await deployArtifact(deployer, "DemoSwapRouter.sol", "DemoSwapRouter", [oracle, weth, usdc]);
     const aavePool = await deployArtifact(deployer, "DemoAavePool.sol", "DemoAavePool", [oracle, usdc, weth]);
@@ -123,6 +144,14 @@ async function main() {
     await send(deployer, { address: oracle, abi: ORACLE_ABI, functionName: "setAnswer", args: [3000n * 10n ** 8n] }); // fresh price
     console.log(`RfqVault  ${rfq}\nBookVault ${book}\nrouter    ${router} (DemoSwapRouter, Uniswap-shaped)\nAave      ${aavePool} (DemoAavePool, Aave V3-shaped)\nspot      $3,000`);
 
+    if (process.env.HCS_TOPIC || process.env.HCS_CREATE) {
+      const net = process.env.HEDERA_NETWORK ?? "testnet";
+      const h = await hederaClient({ privateKey: KEYS[0], network: net });
+      const topic = process.env.HCS_TOPIC ?? (await createTopic(h, "Smile agents A and B: decision log (H1)"));
+      hcs = { h, topic, sink: hcsSink(topicSubmitter(h, topic), { onError: (e) => console.log(`  HCS post failed, trading continues: ${e.message}`) }) };
+      console.log(`decision log on HCS: topic ${topic}  ${hashscanTopic(net, topic)}`);
+    }
+
     step(2, "Agents A and B open and ship their own RfqVault ranges");
     const expiry = Math.floor(Date.now() / 1000) + 30 * 86400;
     const common = {
@@ -130,6 +159,7 @@ async function main() {
       expiry, range: { strikeMin: 2500, strikeMax: 3500, capacityWeth: 3 }, halfSpread: 0.006, ttlSec: 45,
       fixturePath: join(HERE, "..", "fixtures", "deribit-eth-synthetic.json"), liveData: false,
       limits: { band: 0.1, maxHedgeEth: 2, slippageBps: 50, minHealthFactor: 1.5, dailyCostBudgetUsd: 100 },
+      logSink: hcs?.sink,
     };
     const A = createAgent({ ...common, name: "agent-A", persona: "A", lpKey: KEYS[1], hedgeKey: KEYS[2], strikes: [3000], boardPort: 8601, floorBps: 9000, logPath: logs.A });
     const B = createAgent({ ...common, name: "agent-B", persona: "B", lpKey: KEYS[4], hedgeKey: KEYS[5], strikes: [3000, 3200], boardPort: 8602, logPath: logs.B });
@@ -229,8 +259,13 @@ async function main() {
       console.log(`  agent-${k}: ${p}\n    ${lines.length} records: ${by("quote")} quotes, ${by("fill")} fills, ${by("bought")} bought, ${by("hedge")} hedges, ${by("rejected")} rejected`);
     }
     console.log(`  A hedge: ${A.state.hedge.held.toFixed(4)} WETH held | B hedge: ${B.state.hedge.debt.toFixed(4)} WETH borrowed on Aave`);
+    if (hcs) {
+      await hcs.sink.flush();
+      console.log(`  HCS topic ${hcs.topic}: ${hcs.sink.stats.posted} records posted, ${hcs.sink.stats.failed} failed`);
+    }
   } finally {
     for (const ag of agents) await ag.stop().catch(() => {});
+    if (hcs) { await hcs.sink.flush(); hcs.h.client.close(); }
     cleanup();
   }
 }

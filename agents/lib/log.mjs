@@ -6,13 +6,15 @@ import { dirname } from "node:path";
 
 const replacer = (_k, v) => (typeof v === "bigint" ? v.toString() : v);
 
-export function createLog(path, { agent, echo = false } = {}) {
+export function createLog(path, { agent, echo = false, sink } = {}) {
   mkdirSync(dirname(path), { recursive: true });
   return {
     path,
     write(type, fields = {}) {
       const rec = { ts: new Date().toISOString(), agent, type, ...fields };
-      appendFileSync(path, JSON.stringify(rec, replacer) + "\n");
+      const line = JSON.stringify(rec, replacer);
+      appendFileSync(path, line + "\n");
+      sink?.(rec, line); // e.g. H1's HCS mirror; queued, never throws
       if (echo) console.log(`[${agent}] ${type}${fields.reason ? ": " + fields.reason : ""}`);
       return rec;
     },
