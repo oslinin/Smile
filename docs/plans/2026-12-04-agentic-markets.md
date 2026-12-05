@@ -9,11 +9,11 @@
 5. Fix 5 adds stress-tested margin for books a worst case cannot bound: partial delta hedges and borrowed ETH.
 6. Hedge-fund-style agents quote, hedge and learn on top.
 
-The hackathon ends December 6 at noon. The core is Fixes 1, 2 and 4, the agents (A1 to A3 and A5a) and a demo with one rejected action, so the demo can show hedges reducing collateral. Everything else is in the cut order; A4 and A5 at full scope follow after the event (see Schedule).
+The hackathon ends December 6 at noon Eastern (17:00 UTC). The core is Fixes 1, 2 and 4, the agents (A1 to A3 and A5a) and a demo with one rejected action, so the demo can show hedges reducing collateral. Everything else is in the cut order; A4 and A5 at full scope follow after the event (see Schedule).
 
 **Branch:** `AgenticMarkets2026`, cut from `EthOnline2026_continuation_track` at `45418f4`.
 
-**Event:** ETHGlobal Agentic Markets, online, ends December 6, 2026 at noon (time zone unconfirmed). Tracks seen on the dashboard: Hedera "Smartest DeFi Agent" ($7,000), Tachi "Best Agentic App on Bitcoin" ($1,750), ParticleCS, ENS, Uniswap Foundation.
+**Event:** ETHGlobal Agentic Markets, online, ends Sunday, December 6, 2026 at noon Eastern (12:00 EST, 17:00 UTC). Tracks seen on the dashboard: Hedera "Smartest DeFi Agent" ($7,000), Tachi "Best Agentic App on Bitcoin" ($1,750), ParticleCS, ENS, Uniswap Foundation.
 
 ## Sponsor tracks
 
@@ -382,13 +382,13 @@ On a fork, Chainlink's price is frozen. To show the agents reacting to a move, p
 - **Commit:** `feat(agents): HCS decision log (H1)`.
 - A full Hedera port is out of scope. Aqua/SwapVM, Chainlink round history, Aave and Pyth availability on Hedera are all unverified, Hedera has no local fork like Anvil's, and Bloxchain is not deployed there.
 
-## Schedule (event ends December 6 at noon)
+## Schedule (event ends December 6 at noon Eastern, 17:00 UTC)
 
 | Day | Work |
 |---|---|
 | December 4 | Fix 1: Black-Scholes in a shared pricer, tests, frontend mirror, sizes (done, `fb62d8e`) |
 | December 5 | Fix 2 committed (`af5cd2f`, `5e55711`). Fix 4: vault-held book account. A half-day Bloxchain spike, before the agents: the official factory on the fork, the role and whitelist setup, `hasRole` read from RfqVault. A5a. A1 to A3 start alongside. |
-| December 6 (to noon) | A1 to A3 finished; A6 demo on a mainnet fork; video, README, submission, Vercel unfreeze |
+| December 6 (to noon Eastern) | A1 to A3 finished; A6 demo on a mainnet fork; video, README, submission, Vercel unfreeze |
 | After the event | Whatever was cut: Fix 3, Fix 5, the second agent and A6a, H1, the main-vault redeploy; A4 and A5 at full scope |
 
 The deadline moved from December 10 to December 6, so the Bloxchain spike moved from December 8-9 to December 5. It still comes before the agents.
@@ -412,7 +412,6 @@ At the end, in this order: delete `frontend/vercel.json`, push, then switch the 
 
 ## Open questions
 
-- The time zone of the December 6 noon deadline. (The date was first given as "Dec 6 Mon", but December 6, 2026 is a Sunday.)
 - Whether one project can enter several sponsor tracks. The track choice depends on it (see Sponsor tracks).
 - Bloxchain chain support for the demo: is the official catalog deployed at the mainnet fork block Smile will use? Does its Osaka-compiled bytecode run on a fork set to Smile's Cancun EVM? Do the ParticleCS rules accept a fork demo, or do they need Sepolia or Arc testnet, where Bloxchain is also official?
 - How Smile reaches Bloxchain: the official factory on the fork through hand-written interfaces (planned), the published artifacts, or a separate compiler profile.
