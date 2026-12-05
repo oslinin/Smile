@@ -233,4 +233,35 @@ contract StressBookVaultTest is Test {
         book.setStressParams(1e18, 0.2e18, 500);
         assertEq(book.bufferBps(), 500);
     }
+
+    // ── review fix: an open book keeps the parameters it opted into ──────────
+
+    function test_ownerParamChange_doesNotRepriceOpenBook() public {
+        _stressBook(0.55e18);
+        // Inside the setter's bounds, but enough to liquidate the open book if it were live.
+        book.setStressParams(5e18, 1e18, 200);
+        (,, StressBookVault.Status st) = book.stressOf(writer, expiry);
+        assertEq(uint8(st), uint8(StressBookVault.Status.HEALTHY), "the writer's book keeps its snapshot");
+        // So the owner cannot take it over without a real liquidation.
+        vm.prank(liquidator);
+        vm.expectRevert(StressBookVault.NotLiquidatable.selector);
+        book.takeover(writer, expiry, 0, 0.45e18);
+        assertEq(book.ownerOf(writer, expiry), writer, "owner unchanged");
+    }
+
+    function test_newBook_takesParamsCurrentWhenOpened() public {
+        book.setStressParams(0.8e18, 0.1e18, 500);
+        uint256 exp2 = expiry + 1 days;
+        vm.startPrank(writer);
+        book.enableStress(exp2);
+        book.deposit(exp2, 0, 0.55e18);
+        vm.stopPrank();
+        _sell(exp2, 2);
+        (, int256 buf,) = book.stressOf(writer, exp2);
+        assertEq(buf, 150e18, "5% of $3,000 notional, from the bufferBps in force when the book opened");
+        (uint256 sg, uint256 vs, uint256 bb) = book.stressParamsOf(writer, exp2);
+        assertEq(sg, 0.8e18);
+        assertEq(vs, 0.1e18);
+        assertEq(bb, 500, "the snapshot is what the book was opened with");
+    }
 }

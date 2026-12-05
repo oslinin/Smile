@@ -453,7 +453,7 @@ contract RfqVaultDelegatedSignerTest is Test {
         (address app, bytes memory strategy, address[] memory tokens, uint256[] memory amounts) = rfq.getShipParams(eoaAuth);
         aqua.ship(app, strategy, tokens, amounts);
         // An EOA LP setting a role does not let anyone else sign: it has no hasRole.
-        rfq.setSignerPolicy(eoaAuth, QUOTE_SIGNER, 0, 0, 0);
+        rfq.setSignerPolicy(eoaAuth, QUOTE_SIGNER, 9000, 0, 0);
         vm.stopPrank();
 
         (uint256 formula,) = rfq.formulaQuote(eoaAuth, K, 1e18);
@@ -464,5 +464,26 @@ contract RfqVaultDelegatedSignerTest is Test {
         rfq.fill(q, agentSig, 1e18, type(uint256).max);
 
         _fillAs(q, lpKey, 1e18);
+    }
+
+    /// Review fix (medium): a delegated role with no floor and no daily cap would let the
+    /// delegate sign zero-premium quotes against the LP's collateral. The LP cannot set
+    /// that policy: the time-locked call reverts and the account records FAILED.
+    function test_roleWithoutLimits_refused() public {
+        vm.prank(lpOwner);
+        uint256 id = account.executeWithTimeLock(
+            address(rfq), abi.encodeCall(RfqVault.setSignerPolicy, (authId, QUOTE_SIGNER, 0, 0, 0))
+        );
+        vm.warp(vm.getBlockTimestamp() + 1 days);
+        vm.prank(lpOwner);
+        assertEq(
+            uint8(account.approveTimeLockExecution(id)),
+            uint8(MockBloxAccount.Status.FAILED),
+            "a role with neither a floor nor a daily cap is refused"
+        );
+        (bytes32 role, uint16 floorBps,, uint128 cap) = _policy();
+        assertEq(role, QUOTE_SIGNER, "role unchanged");
+        assertEq(floorBps, 9000, "floor unchanged");
+        assertEq(cap, 2e18, "cap unchanged");
     }
 }

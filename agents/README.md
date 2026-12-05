@@ -52,12 +52,19 @@ data -> surface -> σ -> fair value -> quote -> (fill) -> risk -> hedge -> log
 - minimum Aave health factor (1.5), with automatic deleveraging: buy back and repay a quarter of the debt;
 - daily hedging-cost budget ($100);
 - the hedge account (hedge key) is separate from the LP's Smile collateral (LP key);
-- the agent stops quoting if the oracle spot is older than `maxSpotAgeSec`.
+- the agent stops quoting if the oracle spot is older than `maxSpotAgeSec` (CLI: `MAX_SPOT_AGE_SEC`, one hour by default);
+- the Aave health factor is checked on every tick, not only after a delta trade, so a rally that leaves the book inside the band still deleverages;
+- after expiry the agent withdraws its quotes and flattens its hedge's own ETH. The settled options carry no delta, so their intrinsic delta is not a hedge target; the Aave health floor still runs, since a short hedge account can be liquidated after expiry;
+- every hedge step is written to the log as it succeeds (`hedge_state`), so a borrow or a swap that reverts leaves the recorded hedge equal to the wallet and Aave.
+
+**On restart** (`AUTH_ID` set), the agent rebuilds its short book from every `OptionBought` event for its range since `FROM_BLOCK` (default 0), and its hedge from the last `hedge_state` in its log. Purchases it made on other ranges are not rebuilt; record them again with `recordPurchase`.
 
 **On-chain (A5a, RfqVault):** the LP sets `setSignerPolicy`:
-- a floor in bps of `formulaQuote`;
-- a maximum quote lifetime;
+- a floor in bps of `formulaQuote` (CLI: `FLOOR_BPS`, 9000 by default, 0 turns it off);
+- a maximum quote lifetime, which bounds the time left on a quote's `ttl` at fill, not when it was signed (a quote carries no issue time);
 - a daily fill cap.
+
+A delegated role must come with a floor or a daily cap: with neither, a delegate could sign zero-premium quotes against the LP's collateral, and `setSignerPolicy` refuses it.
 
 A quote that breaks a limit cannot be filled. In the demo, a quote at a stale 68% σ ($234.35 against a $282.26 formula) reverts with `QuoteBelowFloor`.
 
@@ -68,7 +75,7 @@ You need Foundry (`forge`, `anvil`) and Node 22. Nothing else needs the network.
 ```bash
 cd agents
 sh link-viem.sh          # or: npm install
-npm test                 # 23 unit tests
+npm test                 # 35 unit tests (control flow runs against fake chain clients)
 npm run demo             # two agents, fills, hedges, a rejected quote, capital relief
 ```
 
@@ -100,10 +107,13 @@ Run `./local.sh` with `FORK_URL` set. Then point the agent at the mainnet contra
 ```bash
 RPC_URL=http://127.0.0.1:8545 LP_KEY=0x... HEDGE_KEY=0x... \
 RFQ_VAULT=0x... AQUA=0x... USDC=0xA0b8... WETH=0xC02a... ORACLE=0x... \
-SWAP_ROUTER=0x68b3... AAVE_POOL=0x8787... FLOOR_BPS=9000 node mm.mjs
+SWAP_ROUTER=0x68b3... AAVE_POOL=0x8787... FLOOR_BPS=9000 MAX_SPOT_AGE_SEC=3600 node mm.mjs
 
-TAKER_KEY=0x... USDC=0xA0b8... node taker.mjs --strike 3000 --units 1 --board http://127.0.0.1:8601/quotes
+RPC_URL=http://127.0.0.1:8545 TAKER_KEY=0x... USDC=0xA0b8... RFQ_VAULT=0x... \
+node taker.mjs --strike 3000 --units 1 --board http://127.0.0.1:8601/quotes
 ```
+
+The taker fills only quotes from boards that name `RFQ_VAULT`, and approves USDC for exactly the most the fill can cost.
 
 On a fork, Chainlink's price is frozen. Point Smile at a mock feed if you want to move it.
 

@@ -141,7 +141,10 @@ contract RfqVault is AquaApp, Ownable, EIP712 {
     struct SignerPolicy {
         bytes32 role;          // wallets holding this role on r.lp (a Bloxchain account) may sign for it; 0 = only r.lp
         uint16 floorBps;       // a fill's LP premium must be >= floorBps/1e4 x formulaQuote's; 0 = off
-        uint32 maxQuoteLife;   // a quote's ttl may be at most this many seconds after the fill; 0 = off
+        // The ttl may be at most this many seconds after the fill; 0 = off. This bounds the quote's remaining
+        // validity at fill, not when it was signed: a quote carries no issue time, so one signed long ago with
+        // a far ttl can fill once its ttl is near. The floor is what bounds a stale price.
+        uint32 maxQuoteLife;
         uint128 dailyCap;      // option units filled per UTC day on the range; 0 = off
         uint64 day;            // day index of filledToday
         uint128 filledToday;
@@ -174,6 +177,7 @@ contract RfqVault is AquaApp, Ownable, EIP712 {
     error DailyCapExceeded();
     error NotTighter();
     error NotSigner();
+    error RoleNeedsLimit();
 
     event RangeOpened(uint256 indexed authId, address indexed lp, uint256 strikeMin, uint256 strikeMax, uint256 expiry, bool isCall, uint256 maxCollateral);
     event RangeRevoked(uint256 indexed authId);
@@ -319,6 +323,9 @@ contract RfqVault is AquaApp, Ownable, EIP712 {
         external
     {
         require(ranges[authId].lp == msg.sender, NotLp());
+        // A delegate with neither a price floor nor a daily cap could sign zero-premium quotes against
+        // the LP's collateral, so a role must come with at least one of them.
+        require(role == bytes32(0) || floorBps != 0 || dailyCap != 0, RoleNeedsLimit());
         SignerPolicy storage sp = signerPolicy[authId];
         sp.role = role;
         sp.floorBps = floorBps;

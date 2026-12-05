@@ -141,6 +141,7 @@ contract BookVaultTest is Test {
         weth.approve(address(book), type(uint256).max);
         usdc.approve(address(book), type(uint256).max);
         book.setLimits(agent, 100, 1_000e6);
+        book.setSellCap(10e18);
         vm.stopPrank();
         vm.prank(taker);
         usdc.approve(address(book), type(uint256).max);
@@ -404,6 +405,57 @@ contract BookVaultTest is Test {
         book.buyLong(writer, expiry, q, sig, 1e18, 1000e6);
         // The writer itself is not capped.
         _buyLongAs(writer, callRange, 3300e18, 1e18, 500e6, 2);
+    }
+
+    /// Review fix (high): an agent that signs a quote must not be able to fill it itself.
+    function test_agentCannotFillItsOwnQuote() public {
+        _deposit(0, 10e18);
+        BookVault.Quote memory q = _bookQuote(K, true, 10e18, 0, 1);
+        bytes memory sig = _signBook(agentKey, q);
+        vm.prank(agent);
+        vm.expectRevert(BookVault.AgentSelfFill.selector);
+        book.fill(q, sig, 10e18, type(uint256).max);
+        assertEq(book.legsOf(writer, expiry).length, 0, "no short recorded");
+    }
+
+    /// Review fix (high): the agent's sales by quote are capped per UTC day, even at zero premium
+    /// and even when a second wallet takes them. The writer's own quotes are not capped.
+    function test_agentSales_cappedPerDay() public {
+        _deposit(0, 10e18);
+        vm.prank(writer);
+        book.setSellCap(2e18);
+        BookVault.Quote memory q1 = _bookQuote(K, true, 1.5e18, 0, 1);
+        _fill(q1, agentKey, 1.5e18);
+        BookVault.Quote memory q2 = _bookQuote(K, true, 1e18, 0, 2);
+        bytes memory sig2 = _signBook(agentKey, q2);
+        vm.prank(taker);
+        vm.expectRevert(BookVault.SellCapExceeded.selector);
+        book.fill(q2, sig2, 1e18, type(uint256).max);
+        // The cap resets on the next UTC day; the writer signs without a cap.
+        vm.warp(vm.getBlockTimestamp() + 1 days);
+        BookVault.Quote memory q3 = _bookQuote(K, true, 1e18, 0, 3);
+        _fill(q3, agentKey, 1e18);
+        BookVault.Quote memory q4 = _bookQuote(K, true, 5e18, 0, 4);
+        _fill(q4, writerKey, 5e18);
+    }
+
+    /// Review fix (medium): a long bought into a book is checked against the rule like every other change.
+    function test_depositLong_runsWorstCaseRule() public {
+        // Zero-premium covered call: the book holds 1 WETH and no USDC, so V(0) = 0.
+        _deposit(0, 1e18);
+        _fill(_bookQuote(K, true, 1e18, 0, 1), writerKey, 1e18);
+        (RfqVault.Quote memory rq, bytes memory rsig) = _rfqQuote(callRange, 3200e18, 1e18, 0, 2);
+        vm.prank(writer);
+        (address long,) = rfq.fill(rq, rsig, 1e18, type(uint256).max);
+        vm.startPrank(writer);
+        IERC20(long).approve(address(book), 1e18);
+        vm.expectPartialRevert(BookVault.BookUndercollateralized.selector);
+        book.depositLong(expiry, callRange, 3200e18, 1e18);
+        // One micro-USDC of margin per long (the redemption rounding) makes it pass.
+        book.deposit(expiry, 1e6, 0);
+        book.depositLong(expiry, callRange, 3200e18, 1e18);
+        vm.stopPrank();
+        assertEq(book.holdingsOf(writer, expiry).length, 1);
     }
 
     function test_coverShort_burnsOwnTokens() public {

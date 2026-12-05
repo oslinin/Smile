@@ -11,7 +11,7 @@ import { greeks, yearsUntil } from "./lib/pricing.mjs";
 import { loadSurface, fitFor, sigmaFromFit } from "./lib/surface.mjs";
 import { priceAsk, rfqDomain, signQuote, strikeWad, usdToPremiumPerUnit } from "./lib/quotes.mjs";
 import { DEFAULT_LIMITS, decideHedge, planLegs, minOut, collateralForShort } from "./lib/hedge.mjs";
-import { createLog } from "./lib/log.mjs";
+import { createLog, readLog } from "./lib/log.mjs";
 import { startBoard } from "./lib/board.mjs";
 import { AAVE_ABI, AQUA_ABI, ERC20_ABI, RFQ_ABI, ROUTER_ABI, makeClients, readSpot, send } from "./lib/chain.mjs";
 
@@ -27,8 +27,9 @@ export const clampAdjust = (x, max = 0.05) => (Number.isFinite(x) ? Math.max(-ma
 
 export function createAgent(cfg) {
   const name = cfg.name ?? "agent-A";
-  const lp = makeClients(cfg.rpcUrl, cfg.chainId, cfg.lpKey);
-  const hedger = makeClients(cfg.rpcUrl, cfg.chainId, cfg.hedgeKey ?? cfg.lpKey);
+  const mk = cfg.makeClients ?? makeClients; // the injection point for tests
+  const lp = mk(cfg.rpcUrl, cfg.chainId, cfg.lpKey);
+  const hedger = mk(cfg.rpcUrl, cfg.chainId, cfg.hedgeKey ?? cfg.lpKey);
   const log = createLog(cfg.logPath ?? `logs/${name}.jsonl`, { agent: name, echo: cfg.echo ?? true });
   const limits = { ...DEFAULT_LIMITS, ...(cfg.limits ?? {}) };
   const a = cfg.addresses;
@@ -50,7 +51,8 @@ export function createAgent(cfg) {
     state.surface = await loadSurface({ fixturePath: cfg.fixturePath, live: cfg.liveData ?? true });
     log.write("surface", { source: state.surface.source, spot: state.surface.spot, expiries: state.surface.expiries.length, reason: `vol surface from ${state.surface.source}` });
     if (state.authId === undefined) await openAndShip();
-    state.lastBlock = await lp.publicClient.getBlockNumber({ cacheTime: 0 });
+    if (cfg.authId !== undefined) await recoverState(); // a restart on an existing range
+    else state.lastBlock = await lp.publicClient.getBlockNumber({ cacheTime: 0 });
     if (cfg.boardPort) {
       state.board = await startBoard(cfg.boardPort, () => ({ agent: name, lp: lp.account.address, rfq: a.rfq, chainId: cfg.chainId, quotes: state.quotes }));
       log.write("board", { port: cfg.boardPort, reason: `quote board on http://127.0.0.1:${cfg.boardPort}/quotes` });
@@ -114,6 +116,14 @@ export function createAgent(cfg) {
     state.quotes = quotes;
   }
 
+  /** This range's OptionBought event as a fill, or null for any other log. */
+  function decodeOwnFill(l) {
+    let ev;
+    try { ev = decodeEventLog({ abi: RFQ_ABI, data: l.data, topics: l.topics }); } catch { return null; }
+    if (ev.eventName !== "OptionBought" || ev.args.authId !== state.authId) return null;
+    return { strike: Number(ev.args.strike / WAD), expiry: state.expiry, isCall: true, units: Number(ev.args.amount) / 1e18, premium: Number(ev.args.premium) / 1e6, buyer: ev.args.buyer, tx: l.transactionHash };
+  }
+
   /** New fills against this LP's range since the last check. */
   async function scanFills() {
     const to = await lp.publicClient.getBlockNumber({ cacheTime: 0 });
@@ -122,10 +132,8 @@ export function createAgent(cfg) {
     state.lastBlock = to;
     const fills = [];
     for (const l of logs) {
-      let ev;
-      try { ev = decodeEventLog({ abi: RFQ_ABI, data: l.data, topics: l.topics }); } catch { continue; }
-      if (ev.eventName !== "OptionBought" || ev.args.authId !== state.authId) continue;
-      const fill = { strike: Number(ev.args.strike / WAD), expiry: state.expiry, isCall: true, units: Number(ev.args.amount) / 1e18, premium: Number(ev.args.premium) / 1e6, buyer: ev.args.buyer, tx: l.transactionHash };
+      const fill = decodeOwnFill(l);
+      if (!fill) continue;
       applyFill(state.positions, fill);
       fills.push(fill);
       log.write("fill", { ...fill, reason: `sold ${fill.units} x ${fill.strike} call to ${fill.buyer} for $${fill.premium.toFixed(2)} (incl. fee)` });
@@ -133,19 +141,54 @@ export function createAgent(cfg) {
     return fills;
   }
 
+  /** Restart on an existing range. The short book is rebuilt from every OptionBought
+   * event since cfg.fromBlock (fills during downtime included), and the hedge from the
+   * last hedge_state in this agent's log. Purchases the agent made elsewhere are not
+   * rebuilt: record them again with recordPurchase. */
+  async function recoverState() {
+    const to = await lp.publicClient.getBlockNumber({ cacheTime: 0 });
+    const logs = await lp.publicClient.getLogs({ address: a.rfq, fromBlock: cfg.fromBlock ?? 0n, toBlock: to });
+    let fills = 0;
+    for (const l of logs) {
+      const fill = decodeOwnFill(l);
+      if (!fill) continue;
+      applyFill(state.positions, fill);
+      fills++;
+    }
+    const last = readLog(log.path).filter((r) => r.type === "hedge_state").at(-1);
+    if (last) state.hedge = { held: Number(last.held), debt: Number(last.debt) };
+    state.lastBlock = to;
+    const shortUnits = -state.positions.reduce((s, p) => s + p.units, 0);
+    log.write("recovered", { fills, shortUnits, hedge: { held: state.hedge.held, debt: state.hedge.debt }, reason: `restart: rebuilt ${fills} fills from the chain and hedge ${state.hedge.held.toFixed(4)} WETH held, ${state.hedge.debt.toFixed(4)} borrowed from the log` });
+  }
+
+  /** Every hedge change is written as it happens, so a restart reads the hedge back. */
+  const persistHedge = (step) => log.write("hedge_state", { held: state.hedge.held, debt: state.hedge.debt, step, quiet: true });
+
   async function hedgeIfNeeded(now) {
     const { spot } = await readSpot(lp.publicClient, a.oracle);
     const day = Math.floor(now / 86400);
     if (day !== state.spentDay) { state.spentDay = day; state.spentTodayUsd = 0; }
     const risk = bookRisk({ positions: state.positions, hedgeEth: state.hedge.held - state.hedge.debt, spot, now, sigmaFor: (K, e) => sigmaFor(K, e, spot) });
-    const decision = decideHedge({ netDelta: risk.delta, spot, spentTodayUsd: state.spentTodayUsd, limits });
+    // Once expired the options have settled and carry no delta, so the intrinsic step
+    // delta is not a hedge target. What is left is the hedge's own ETH: flatten it.
+    const expired = now >= state.expiry;
+    const decision = expired
+      ? decideHedge({ netDelta: risk.hedgeEth, spot, spentTodayUsd: state.spentTodayUsd, limits })
+      : decideHedge({ netDelta: risk.delta, spot, spentTodayUsd: state.spentTodayUsd, limits });
+    if (expired) decision.reason = `options expired at ${state.expiry}; flattening the hedge's ETH: ${decision.reason}`;
     log.write("risk", { spot, delta: +risk.delta.toFixed(4), optionDelta: +risk.optionDelta.toFixed(4), hedgeEth: +risk.hedgeEth.toFixed(4), gamma: risk.gamma, vega: +risk.vega.toFixed(2), decision: decision.action, reason: decision.reason });
-    if (decision.action === "none") return { risk, decision, txs: [] };
     const txs = [];
-    for (const leg of planLegs(decision, state.hedge)) txs.push(...(await executeLeg(leg, spot)));
-    state.spentTodayUsd += decision.eth * spot * limits.estCostBps / 1e4;
+    if (decision.action !== "none") {
+      for (const leg of planLegs(decision, state.hedge)) txs.push(...(await executeLeg(leg, spot)));
+      state.spentTodayUsd += decision.eth * spot * limits.estCostBps / 1e4;
+    }
+    // The Aave health floor runs on every tick, not only after a trade: a rally can
+    // leave the book inside the delta band while the short's health factor falls.
     await checkHealth(spot, txs);
-    log.write("hedge", { action: decision.action, eth: +decision.eth.toFixed(4), held: +state.hedge.held.toFixed(4), debt: +state.hedge.debt.toFixed(4), txs, reason: decision.reason });
+    if (decision.action !== "none") {
+      log.write("hedge", { action: decision.action, eth: +decision.eth.toFixed(4), held: +state.hedge.held.toFixed(4), debt: +state.hedge.debt.toFixed(4), txs, reason: decision.reason });
+    }
     return { risk, decision, txs };
   }
 
@@ -165,11 +208,13 @@ export function createAgent(cfg) {
       const before = await bal(a.weth, me);
       const h = await swap(false, usdcIn);
       state.hedge.held += Number((await bal(a.weth, me)) - before) / 1e18;
+      persistHedge("bought WETH");
       return [h];
     }
     if (leg.kind === "sell") {
       const h = await swap(true, ethWei);
       state.hedge.held -= leg.eth;
+      persistHedge("sold WETH");
       return [h];
     }
     if (leg.kind === "borrowAndSell") {
@@ -177,8 +222,14 @@ export function createAgent(cfg) {
       await send(hedger, { address: a.usdc, abi: ERC20_ABI, functionName: "approve", args: [a.aavePool, coll] });
       const s = await send(hedger, { address: a.aavePool, abi: AAVE_ABI, functionName: "supply", args: [a.usdc, coll, me, 0] });
       const b = await send(hedger, { address: a.aavePool, abi: AAVE_ABI, functionName: "borrow", args: [a.weth, ethWei, 2n, 0, me] });
-      state.hedge.debt += leg.eth;
+      // The borrow has happened: the debt is owed and the WETH sits in the wallet, whether or not the sale goes through.
+      const eth = Number(ethWei) / 1e18;
+      state.hedge.debt += eth;
+      state.hedge.held += eth;
+      persistHedge("borrowed WETH");
       const h = await swap(true, ethWei);
+      state.hedge.held -= eth;
+      persistHedge("sold borrowed WETH");
       return [s.hash, b.hash, h];
     }
     if (leg.kind === "buyAndRepay") {
@@ -186,11 +237,15 @@ export function createAgent(cfg) {
       const before = await bal(a.weth, me);
       const h = await swap(false, usdcIn);
       const got = (await bal(a.weth, me)) - before;
+      // The WETH is in the wallet from here on, whether or not the repayment goes through.
+      state.hedge.held += Number(got) / 1e18;
+      persistHedge("bought WETH to repay");
       const repayWei = got < ethWei ? got : ethWei;
       await send(hedger, { address: a.weth, abi: ERC20_ABI, functionName: "approve", args: [a.aavePool, repayWei] });
       const r = await send(hedger, { address: a.aavePool, abi: AAVE_ABI, functionName: "repay", args: [a.weth, repayWei, 2n, me] });
       state.hedge.debt -= Number(repayWei) / 1e18;
-      state.hedge.held += Number(got - repayWei) / 1e18;
+      state.hedge.held -= Number(repayWei) / 1e18;
+      persistHedge("repaid");
       return [h, r.hash];
     }
     return [];
@@ -214,12 +269,20 @@ export function createAgent(cfg) {
     try {
       const fills = await scanFills();
       const hedge = await hedgeIfNeeded(now);
-      await requote(now);
+      if (now >= state.expiry) withdrawQuotes();
+      else await requote(now);
       return { fills, hedge, quotes: state.quotes };
     } catch (err) {
       log.write("error", { reason: String(err?.shortMessage ?? err?.message ?? err).slice(0, 300) });
       return { error: err };
     }
+  }
+
+  /** After expiry the agent quotes nothing: a fill would revert with Expired anyway. */
+  function withdrawQuotes() {
+    if (state.quotes.length === 0) return;
+    state.quotes = [];
+    log.write("stop", { reason: `options expired at ${state.expiry}: quotes withdrawn` });
   }
 
   async function stop() {
@@ -237,12 +300,18 @@ export function createAgent(cfg) {
   return { start, tick, stop, state, log, lp, hedger, sigmaFor, recordPurchase };
 }
 
-// CLI: node mm.mjs (config from env; see agents/README.md)
-if (import.meta.url === `file://${process.argv[1]}`) {
-  const env = process.env;
-  const need = (k) => { if (!env[k]) { console.error(`missing ${k}`); process.exit(1); } return env[k]; };
-  const agent = createAgent({
-    name: env.AGENT_NAME ?? "agent-A",
+/**
+ * The CLI's config from the environment. Guardrails that were only reachable
+ * by code are wired here: the stale-spot stop (MAX_SPOT_AGE_SEC, default one
+ * hour, 0 turns it off) and the LP's on-chain floor (FLOOR_BPS, default 90% of
+ * formulaQuote, 0 turns it off). AUTH_ID restarts on an existing range; FROM_BLOCK
+ * sets where the restart scan starts.
+ */
+export function configFromEnv(env = process.env) {
+  const need = (k) => { if (!env[k]) throw new Error(`missing ${k}`); return env[k]; };
+  const name = env.AGENT_NAME ?? "agent-A";
+  return {
+    name,
     persona: env.PERSONA ?? "A",
     rpcUrl: env.RPC_URL ?? "http://127.0.0.1:8545",
     chainId: Number(env.CHAIN_ID ?? 31337),
@@ -250,16 +319,25 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     hedgeKey: env.HEDGE_KEY,
     addresses: { rfq: need("RFQ_VAULT"), aqua: need("AQUA"), usdc: need("USDC"), weth: need("WETH"), oracle: need("ORACLE"), router: need("SWAP_ROUTER"), aavePool: env.AAVE_POOL },
     authId: env.AUTH_ID,
+    fromBlock: BigInt(env.FROM_BLOCK ?? 0),
     expiry: Number(env.EXPIRY ?? Math.floor(Date.now() / 1000) + 30 * 86400),
     range: { strikeMin: 2500, strikeMax: 3500, capacityWeth: Number(env.CAPACITY_WETH ?? 2) },
     strikes: (env.STRIKES ?? "2800,3000,3200").split(",").map(Number),
     halfSpread: Number(env.HALF_SPREAD ?? 0.006),
-    floorBps: env.FLOOR_BPS ? Number(env.FLOOR_BPS) : undefined,
+    floorBps: Number(env.FLOOR_BPS ?? 9000) || undefined,
+    maxSpotAgeSec: Number(env.MAX_SPOT_AGE_SEC ?? 3600) || undefined,
     boardPort: Number(env.BOARD_PORT ?? 8601),
     fixturePath: new URL("./fixtures/deribit-eth-synthetic.json", import.meta.url).pathname,
-    logPath: env.LOG_PATH ?? `logs/${env.AGENT_NAME ?? "agent-A"}.jsonl`,
-  });
+    logPath: env.LOG_PATH ?? `logs/${name}.jsonl`,
+  };
+}
+
+// CLI: node mm.mjs (config from env; see agents/README.md)
+if (import.meta.url === `file://${process.argv[1]}`) {
+  let cfg;
+  try { cfg = configFromEnv(process.env); } catch (err) { console.error(err.message); process.exit(1); }
+  const agent = createAgent(cfg);
   await agent.start();
-  const every = Number(env.TICK_MS ?? 15000);
+  const every = Number(process.env.TICK_MS ?? 15000);
   for (;;) { await agent.tick(); await new Promise((r) => setTimeout(r, every)); }
 }

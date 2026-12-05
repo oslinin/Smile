@@ -26,6 +26,10 @@ import { SmilePremiumLib } from "./SmilePremiumLib.sol";
 ///   - min equity < 0: liquidatable. Anyone may take the book over by adding
 ///     enough collateral that it passes the full Fix 4 worst-case rule; they
 ///     become its owner and the book leaves stress mode.
+/// The parameters (stressSigma, volShift, bufferBps) are snapshotted into the
+/// book when it opts in, as RfqVault snapshots a range's pricing. The owner
+/// sets them for books opened afterwards; a writer's open book is never
+/// repriced by a later change, so the owner cannot push it into liquidation.
 /// This is an opt-in tier: if nobody takes a failing book over before expiry,
 /// a holder can be paid less than the payoff. Every other book keeps Fix 4's
 /// "a written option always pays". Borrowed ETH (an Aave short inside the
@@ -43,9 +47,18 @@ contract StressBookVault is BookVault {
     uint256 public volShift = 0.1e18;    // WAD
     uint256 public bufferBps = 200;      // initial margin: 2% of short notional
 
+    /// @dev The stress parameters a book opted into (fixed for its life).
+    struct StressParams {
+        uint256 sigma;
+        uint256 volShift;
+        uint256 bufferBps;
+    }
+
     mapping(bytes32 => bool) public stressMode;
     /// @dev Book key -> expiry for stress books (keys are hashes; the check needs T).
     mapping(bytes32 => uint256) internal _expiryOfKey;
+    /// @dev Book key -> the parameters snapshotted at enableStress.
+    mapping(bytes32 => StressParams) internal _paramsOf;
 
     error NotEmpty();
     error AlreadyStress();
@@ -78,7 +91,8 @@ contract StressBookVault is BookVault {
         emit StressParamsSet(stressSigma_, volShift_, bufferBps_);
     }
 
-    /// @notice Opt your (empty) book at `expiry` into stress-tested margin.
+    /// @notice Opt your (empty) book at `expiry` into stress-tested margin. The
+    /// book takes the stress parameters in force now and keeps them.
     function enableStress(uint256 expiry) external {
         require(block.timestamp < expiry, Expired());
         bytes32 key = bookKey(msg.sender, expiry);
@@ -86,7 +100,14 @@ contract StressBookVault is BookVault {
         require(_legs[key].length == 0 && _holdings[key].length == 0, NotEmpty());
         stressMode[key] = true;
         _expiryOfKey[key] = expiry;
+        _paramsOf[key] = StressParams(stressSigma, volShift, bufferBps);
         emit StressEnabled(msg.sender, expiry);
+    }
+
+    /// @notice The parameters a stress book opted into (zero for other books).
+    function stressParamsOf(address writer, uint256 expiry) external view returns (uint256 sigma, uint256 volShift_, uint256 bufferBps_) {
+        StressParams storage p = _paramsOf[bookKey(writer, expiry)];
+        return (p.sigma, p.volShift, p.bufferBps);
     }
 
     /// @notice The stress test: lowest equity over the grid, the buffer, and the status.
@@ -140,8 +161,9 @@ contract StressBookVault is BookVault {
     function _stress(bytes32 key, uint256 expiry) internal view returns (int256 minEq, int256 buf) {
         (uint256 spot,) = SmilePremiumLib.readSpot(oracle, SPOT_STALENESS);
         uint256 t = expiry > block.timestamp ? expiry - block.timestamp : 0;
-        uint256 sLo = stressSigma > volShift + 0.05e18 ? stressSigma - volShift : 0.05e18;
-        uint256 sHi = stressSigma + volShift;
+        StressParams storage p = _paramsOf[key];
+        uint256 sLo = p.sigma > p.volShift + 0.05e18 ? p.sigma - p.volShift : 0.05e18;
+        uint256 sHi = p.sigma + p.volShift;
         minEq = type(int256).max;
         for (uint256 i; i < 7; ++i) {
             uint256 s = (spot * (7000 + 1000 * i)) / 1e4;
@@ -153,7 +175,7 @@ contract StressBookVault is BookVault {
         uint256 shortUnits;
         Leg[] storage legs = _legs[key];
         for (uint256 i; i < legs.length; ++i) shortUnits += legs[i].shortCalls + legs[i].shortPuts;
-        buf = ((shortUnits * spot / WAD) * bufferBps / 1e4).toInt256();
+        buf = ((shortUnits * spot / WAD) * p.bufferBps / 1e4).toInt256();
     }
 
     function _equityAt(bytes32 key, uint256 s, uint256 sigma, uint256 t) internal view returns (int256 eq) {
