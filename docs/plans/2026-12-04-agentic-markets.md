@@ -17,8 +17,12 @@ The agent work items (detailed under "Hedge-fund-style agents"):
 - **A2:** pricing and risk models: Black-Scholes on a fitted vol surface, a premium for crowded strikes and hedging cost, and tracking of delta, gamma and vega.
 - **A3:** hedging: delta within a band, gamma and vega with options, guardrails, and collateral relief inside the book account.
 - **A4:** data and learning: data bought over x402, plus learning from the trade history and fill measurements.
-- **A5:** open participation and business models. **A5a** is the part built for the event: the agent's quote signer sits behind a Bloxchain-governed account, so the agent can only sign within on-chain limits set by the LP.
-- **A6:** the demo, with two competing agents. **A6a** adds signed bid quotes to RfqVault, so a holder can sell to an agent (needed for the demo's second flow).
+- **A5:** open participation and business models, in two parts:
+  - **A5a** (built for the event): the agent's quote signer sits behind a Bloxchain-governed account, so the agent can only sign within on-chain limits set by the LP.
+  - **A5b** (out of scope, after the event): the rest of A5. That is selling forecasts or quotes over x402, an ERC-8004 identity with on-chain reputation, the agent's pay as a share of realized profit, and protecting passive capital at full scope.
+- **A6:** the demo, with two competing agents, in two parts:
+  - **A6a** (built for the event): signed bid quotes in RfqVault, so a holder can sell to an agent (needed for the demo's second flow).
+  - **A6b** (the demo itself): the two-agent run on a mainnet fork: both flows, the guardrail rejection, and convergence.
 
 The hackathon ends December 6 at noon Eastern (17:00 UTC). The core is Fixes 1, 2 and 4, the agents (A1 to A3 and A5a) and a demo with one rejected action, so the demo can show hedges reducing collateral. Everything else is in the cut order; A4 and A5 at full scope follow after the event (see Schedule).
 
