@@ -1,9 +1,11 @@
 // Bloxchain (official contracts, @bloxchain/sdk) for A5a: an LP's RfqVault
 // ranges belong to a BasicAccount; agent wallets hold a quote-signer role.
 // provisionAccount mints the account and makes it able to run exactly the
-// four Smile calls it needs; accountCall runs one of them (owner signs,
-// broadcaster submits, no time lock); revokeSigner removes a wallet from the
-// role, which RfqVault reads on every fill.
+// Smile calls it needs; accountCall runs one of them (owner signs,
+// broadcaster submits, no time lock); lockLoosening moves setSignerPolicy
+// (the only call that can loosen the agent's limits) behind the account's
+// time lock; revokeSigner removes a wallet from the role, which RfqVault
+// reads on every fill.
 
 import { readFileSync } from "node:fs";
 import { encodeFunctionData, keccak256, parseAbi, toBytes, toFunctionSelector } from "viem";
@@ -11,57 +13,38 @@ import {
   BasicFactory, GuardController, RuntimeRBAC, MetaTransactionSigner, TxAction, GuardConfigActionType, RoleConfigActionType,
   GUARD_CONTROLLER_FUNCTION_SELECTORS as GC_SEL, GUARD_CONTROLLER_OPERATION_TYPES as GC_OP,
   RUNTIME_RBAC_FUNCTION_SELECTORS as RBAC_SEL, RUNTIME_RBAC_OPERATION_TYPES as RBAC_OP, EngineBlox,
-  resolveOfficialNetwork, getOfficialAddress, basicFactorySendGasLimit, metaTxDeadlineFor, readInnerOutcomes,
-  encodeRegisterFunction, encodeAddTargetToWhitelist, encodeCreateRole, encodeAddWallet, encodeRevokeWallet, encodeAddFunctionToRole,
+  resolveOfficialNetwork, getOfficialAddress, basicFactorySendGasLimit, metaTxDeadlineFor, readInnerOutcomes, txIdFromReceipt,
+  encodeRegisterFunction, encodeAddTargetToWhitelist, encodeCreateRole, encodeAddWallet, encodeRevokeWallet, encodeAddFunctionToRole, encodeRemoveFunctionFromRole,
   guardConfigBatchExecutionParams, roleConfigBatchExecutionParams,
 } from "@bloxchain/sdk";
 
 import { RFQ_ABI } from "./chain.mjs";
 
-// Config batches here carry 8-10 actions; the SDK envelope is sized for one or two.
-const GUARD_GAS = 8_000_000n, ROLE_GAS = 12_000_000n;
+// Config batches carry several actions; the SDK envelope is sized for one or two. Batches
+// are chunked to stay under mainnet's per-transaction gas cap (2^24, EIP-7825).
+const GUARD_GAS = 8_000_000n, ROLE_GAS = 12_000_000n, GUARD_CHUNK = 8, ROLE_CHUNK = 10;
 export const ROLE_NAME = "SMILE_QUOTE_SIGNER";
 export const ROLE = keccak256(toBytes(ROLE_NAME));
-// The four calls the account may make, and the operation name Bloxchain records for each.
+// The calls the account may make, which contract each may target, and the operation name
+// Bloxchain records. Everything but setSignerPolicy only opens, ships, closes or returns
+// collateral, or tightens limits, so it runs instantly. setSignerPolicy can loosen the
+// agent's limits: after setup, lockLoosening leaves it only the time-locked path.
+// (The agent cancels its own quotes directly with RfqVault.cancelQuoteFor.)
+const TIME_LOCK = [TxAction.EXECUTE_TIME_DELAY_REQUEST, TxAction.EXECUTE_TIME_DELAY_APPROVE, TxAction.EXECUTE_TIME_DELAY_CANCEL];
+const META = [TxAction.SIGN_META_REQUEST_AND_APPROVE, TxAction.EXECUTE_META_REQUEST_AND_APPROVE];
 const CALLS = [
-  { sig: "approve(address,uint256)", op: "SMILE_APPROVE" },
-  { sig: "openRange(uint256,uint256,uint256,uint256,bool)", op: "SMILE_OPEN_RANGE" },
-  { sig: "setSignerPolicy(uint256,bytes32,uint16,uint32,uint128)", op: "SMILE_SIGNER_POLICY" },
-  { sig: "ship(address,bytes,address[],uint256[])", op: "SMILE_SHIP" },
+  { sig: "approve(address,uint256)", op: "SMILE_APPROVE", to: "weth" },
+  { sig: "openRange(uint256,uint256,uint256,uint256,bool)", op: "SMILE_OPEN_RANGE", to: "rfq" },
+  { sig: "setSignerPolicy(uint256,bytes32,uint16,uint32,uint128)", op: "SMILE_SIGNER_POLICY", to: "rfq", timeLock: true },
+  { sig: "tightenSignerPolicy(uint256,bool,uint16,uint32,uint128)", op: "SMILE_TIGHTEN_POLICY", to: "rfq" },
+  { sig: "revokeRange(uint256)", op: "SMILE_REVOKE_RANGE", to: "rfq" },
+  { sig: "reclaim(uint256,uint256)", op: "SMILE_RECLAIM", to: "rfq" },
+  { sig: "ship(address,bytes,address[],uint256[])", op: "SMILE_SHIP", to: "aqua" },
+  { sig: "dock(address,bytes32,address[])", op: "SMILE_DOCK", to: "aqua" },
 ].map((c) => ({ ...c, selector: toFunctionSelector(c.sig) }));
-
-const step = (n, s) => console.log(`\n── ${n}. ${s} ${"─".repeat(Math.max(0, 70 - s.length))}`);
-const usd = (x) => `$${Number(x).toFixed(2)}`;
-
-function revertName(err) {
-  if (err instanceof BaseError) {
-    const r = err.walk((e) => e instanceof ContractFunctionRevertedError);
-    if (r?.data?.errorName) return `${r.data.errorName}(${(r.data.args ?? []).map(String).join(", ")})`;
-    return err.shortMessage;
-  }
-  return String(err?.message ?? err);
-}
-
-async function waitForRpc(url, ms = 30000) {
-  for (const t0 = Date.now(); Date.now() - t0 < ms;) {
-    try {
-      const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_chainId", params: [] }) });
-      if (r.ok) return;
-    } catch { /* not up */ }
-    await new Promise((r) => setTimeout(r, 300));
-  }
-  throw new Error(`anvil did not start on ${url}`);
-}
-
-function deploySmile() {
-  const args = ["script", "script/DeployAgents.s.sol:DeployAgents", "--rpc-url", RPC, "--broadcast", "--slow"];
-  if (process.env.SOLC_USE) args.push("--use", process.env.SOLC_USE);
-  const out = execFileSync(process.env.FORGE ?? "forge", args, { cwd: REPO, env: { ...process.env, PRIVATE_KEY: KEYS.deployer }, encoding: "utf8", maxBuffer: 64 << 20 });
-  const a = {};
-  for (const m of out.matchAll(/(NEXT_PUBLIC_[A-Z_]+)=(0x[0-9a-fA-F]{40})/g)) a[m[1]] = m[2];
-  if (!a.NEXT_PUBLIC_RFQ_VAULT) throw new Error("deploy output had no NEXT_PUBLIC_RFQ_VAULT");
-  return a;
-}
+const POLICY = CALLS.find((c) => c.timeLock);
+const bits = (actions) => actions.reduce((b, a) => b | (1 << a), 0);
+const chunks = (xs, n) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 
 /** Owner signs a meta-transaction for `account`; the caller submits it as the broadcaster. */
 async function signMeta(c, { handlerSelector, operationType, executionSelector, executionParams, target, gasLimit }) {
@@ -83,12 +66,14 @@ async function inner(c, result, what) {
 }
 
 async function guardBatch(c, actions, what) {
+  if (actions.length > GUARD_CHUNK) { for (const part of chunks(actions, GUARD_CHUNK)) await guardBatch(c, part, what); return; }
   const signed = await signMeta(c, { handlerSelector: GC_SEL.GUARD_CONFIG_BATCH_META_SELECTOR, operationType: GC_OP.CONTROLLER_CONFIG_BATCH, executionSelector: GC_SEL.GUARD_CONFIG_BATCH_EXECUTE_SELECTOR, executionParams: guardConfigBatchExecutionParams(c.publicClient, c.defs.guard, actions), gasLimit: GUARD_GAS });
   const gc = new GuardController(c.publicClient, c.broadcaster.walletClient, c.account, c.chain);
   return inner(c, await gc.guardConfigBatchRequestAndApprove(signed, { from: c.broadcaster.account.address, gas: GUARD_GAS, simulationMode: "warn-only" }), what);
 }
 
 async function roleBatch(c, actions, what) {
+  if (actions.length > ROLE_CHUNK) { for (const part of chunks(actions, ROLE_CHUNK)) await roleBatch(c, part, what); return; }
   const signed = await signMeta(c, { handlerSelector: RBAC_SEL.ROLE_CONFIG_BATCH_META_SELECTOR, operationType: RBAC_OP.ROLE_CONFIG_BATCH, executionSelector: RBAC_SEL.ROLE_CONFIG_BATCH_EXECUTE_SELECTOR, executionParams: roleConfigBatchExecutionParams(c.publicClient, c.defs.rbac, actions), gasLimit: ROLE_GAS });
   const rbac = new RuntimeRBAC(c.publicClient, c.broadcaster.walletClient, c.account, c.chain);
   return inner(c, await rbac.roleConfigBatchRequestAndApprove(signed, { from: c.broadcaster.account.address, gas: ROLE_GAS, simulationMode: "warn-only" }), what);
@@ -107,8 +92,9 @@ const OFFICIAL = new URL("../fixtures/bloxchain-official-addresses.json", import
 
 /**
  * Mint a BasicAccount (owner = `owner`'s wallet, `broadcaster` submits), allow
- * the four Smile calls on `targets` ({ approve, openRange, setSignerPolicy, ship }),
- * create the quote-signer role and add `signers`. Returns the context accountCall needs.
+ * the Smile calls on `targets` ({ weth, rfq, aqua }), create the quote-signer
+ * role and add `signers`. Returns the context accountCall needs. setSignerPolicy
+ * starts on the instant path for setup; call lockLoosening once it is set.
  */
 export async function provisionAccount({ owner, broadcaster, recovery, ownerKey, signers, targets, chainId }) {
   const net = resolveOfficialNetwork(JSON.parse(readFileSync(OFFICIAL, "utf8")), chainId);
@@ -120,19 +106,48 @@ export async function provisionAccount({ owner, broadcaster, recovery, ownerKey,
   const c = { publicClient: owner.publicClient, chain: owner.chain, account, owner, ownerKey, broadcaster, factory: factoryAddr, defs: { guard: getOfficialAddress(net, "GuardControllerDefinitions"), rbac: getOfficialAddress(net, "RuntimeRBACDefinitions") } };
 
   const guard = [];
-  for (const call of CALLS) guard.push({ actionType: GuardConfigActionType.REGISTER_FUNCTION, data: encodeRegisterFunction(c.publicClient, c.defs.guard, call.sig, call.op, [TxAction.SIGN_META_REQUEST_AND_APPROVE, TxAction.EXECUTE_META_REQUEST_AND_APPROVE]) });
-  for (const call of CALLS) guard.push({ actionType: GuardConfigActionType.ADD_TARGET_TO_WHITELIST, data: encodeAddTargetToWhitelist(c.publicClient, c.defs.guard, call.selector, targets[call.sig.split("(")[0]]) });
+  for (const call of CALLS) guard.push({ actionType: GuardConfigActionType.REGISTER_FUNCTION, data: encodeRegisterFunction(c.publicClient, c.defs.guard, call.sig, call.op, call.timeLock ? [...META, ...TIME_LOCK] : META) });
+  for (const call of CALLS) guard.push({ actionType: GuardConfigActionType.ADD_TARGET_TO_WHITELIST, data: encodeAddTargetToWhitelist(c.publicClient, c.defs.guard, call.selector, targets[call.to]) });
   await guardBatch(c, guard, "guard batch");
 
   const roles = [];
   for (const call of CALLS) {
-    roles.push({ actionType: RoleConfigActionType.ADD_FUNCTION_TO_ROLE, data: encodeAddFunctionToRole(c.publicClient, c.defs.rbac, EngineBlox.OWNER_ROLE, { functionSelector: call.selector, grantedActionsBitmap: 1 << TxAction.SIGN_META_REQUEST_AND_APPROVE, handlerForSelectors: [call.selector] }) });
+    roles.push({ actionType: RoleConfigActionType.ADD_FUNCTION_TO_ROLE, data: encodeAddFunctionToRole(c.publicClient, c.defs.rbac, EngineBlox.OWNER_ROLE, { functionSelector: call.selector, grantedActionsBitmap: bits([TxAction.SIGN_META_REQUEST_AND_APPROVE]), handlerForSelectors: [call.selector] }) });
     roles.push({ actionType: RoleConfigActionType.ADD_FUNCTION_TO_ROLE, data: encodeAddFunctionToRole(c.publicClient, c.defs.rbac, EngineBlox.BROADCASTER_ROLE, { functionSelector: call.selector, grantedActionsBitmap: 1 << TxAction.EXECUTE_META_REQUEST_AND_APPROVE, handlerForSelectors: [call.selector] }) });
   }
   roles.push({ actionType: RoleConfigActionType.CREATE_ROLE, data: encodeCreateRole(c.publicClient, c.defs.rbac, ROLE_NAME, 3n) });
   for (const s of signers) roles.push({ actionType: RoleConfigActionType.ADD_WALLET, data: encodeAddWallet(c.publicClient, c.defs.rbac, ROLE, s) });
   await roleBatch(c, roles, "role batch");
   return c;
+}
+
+/**
+ * After setup: setSignerPolicy loses its instant (meta) grants and the owner gets only
+ * the time-locked path (request, approve after the account's time lock, cancel). From
+ * then on the limits tighten instantly (tightenSignerPolicy) and loosen only after a
+ * public wait, unless owner and broadcaster together re-grant the instant path.
+ */
+export async function lockLoosening(c) {
+  const add = (role, actions) => ({ actionType: RoleConfigActionType.ADD_FUNCTION_TO_ROLE, data: encodeAddFunctionToRole(c.publicClient, c.defs.rbac, role, { functionSelector: POLICY.selector, grantedActionsBitmap: bits(actions), handlerForSelectors: [POLICY.selector] }) });
+  const remove = (role) => ({ actionType: RoleConfigActionType.REMOVE_FUNCTION_FROM_ROLE, data: encodeRemoveFunctionFromRole(c.publicClient, c.defs.rbac, role, POLICY.selector) });
+  return roleBatch(c, [remove(EngineBlox.OWNER_ROLE), remove(EngineBlox.BROADCASTER_ROLE), add(EngineBlox.OWNER_ROLE, TIME_LOCK)], "lock loosening");
+}
+
+/** The owner requests a policy change through the time lock; returns the Bloxchain txId and its release time. */
+export async function requestPolicyChange(c, rfq, args) {
+  const data = encodeFunctionData({ abi: RFQ_ABI, functionName: "setSignerPolicy", args });
+  const gc = new GuardController(c.publicClient, c.owner.walletClient, c.account, c.chain);
+  const { receipt } = await inner(c, await gc.executeWithTimeLock(rfq, 0n, POLICY.selector, `0x${data.slice(10)}`, 1_500_000n, keccak256(toBytes(POLICY.op)), { from: c.owner.account.address }), "request setSignerPolicy");
+  const txId = txIdFromReceipt(receipt, { address: c.account });
+  const rec = await gc.getTransaction(txId, c.owner.account.address);
+  return { txId, releaseTime: rec.releaseTime };
+}
+
+/** Approve (after the time lock) or cancel a pending policy change, as the owner. */
+export async function settlePolicyChange(c, txId, approve) {
+  const gc = new GuardController(c.publicClient, c.owner.walletClient, c.account, c.chain);
+  const r = approve ? await gc.approveTimeLockExecution(txId, { from: c.owner.account.address }) : await gc.cancelTimeLockExecution(txId, { from: c.owner.account.address });
+  return inner(c, r, approve ? "approve setSignerPolicy" : "cancel setSignerPolicy");
 }
 
 export async function revokeSigner(c, wallet) {

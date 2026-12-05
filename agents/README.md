@@ -120,14 +120,18 @@ DEPLOY_SCRIPT=script/DeployAgents.s.sol:DeployAgents HCS_CREATE=1 npm run demo
 `npm run demo:blox` forks mainnet (`FORK_URL`, default a public RPC) and runs A5a against Bloxchain's official deployment, not a test double:
 
 1. The LP mints a `BasicAccount` from the official `BasicFactory` (`0xd0B7fb73518a6F02A06213c909EcB9F410C48Da8`). The LP is the owner; a second wallet is the broadcaster; the time lock is 1 day.
-2. A guard batch registers and whitelists exactly four calls: WETH `approve`, RfqVault `openRange` and `setSignerPolicy`, and Aqua `ship`.
-3. A role batch grants the owner meta-sign and the broadcaster meta-execute on those four, creates `SMILE_QUOTE_SIGNER` and adds agent A's wallet.
-4. The account opens and ships a range and sets its limits: a 90% floor, a 120 s maximum quote life and a daily cap of 5.
+2. Guard batches register and whitelist exactly eight calls: WETH `approve`; RfqVault `openRange`, `setSignerPolicy`, `tightenSignerPolicy`, `revokeRange` and `reclaim`; Aqua `ship` and `dock`. The agent cancels its own quotes directly with `RfqVault.cancelQuoteFor`, so the account needs no cancel call.
+3. Role batches grant the owner meta-sign and the broadcaster meta-execute on those calls, create `SMILE_QUOTE_SIGNER` and add agent A's wallet. Batches are split to stay under mainnet's per-transaction gas cap (2^24, EIP-7825).
+4. The account opens and ships a range and sets its limits: a 90% floor, a 120 s maximum quote life and a daily cap of 5. Then `lockLoosening` removes `setSignerPolicy`'s instant grants and gives the owner only the time-locked path. Every other call either tightens limits or opens, ships, closes or returns collateral, so it stays instant.
 5. Agent A, which is not the LP, signs a quote. A taker fills it for $271.39, and the WETH collateral comes out of the account.
 6. An off-market quote at a stale 68% σ is rejected: `QuoteBelowFloor`.
-7. The owner revokes the agent's wallet through a role batch. `hasRole` turns false, and the agent's next quote is rejected: `BadSigner`.
+7. **Limits (5b).** `tightenSignerPolicy` runs at once (floor 95%, cap 4). `setSignerPolicy` on the instant path is refused (`NoPermission`). Requested through the time lock, it is pending for a day: approving early is refused (`BeforeReleaseTime`), and the owner cancels it.
+8. The owner revokes the agent's wallet through a role batch. `hasRole` turns false, and the agent's next quote is rejected: `BadSigner`.
+9. **A day later (7).** The fork's clock moves 1 day; a requested loosening (back to 90%, cap 5) is approved. The account closes the range with `revokeRange` and Aqua `dock`.
 
-`BLOX=1 npm run demo` (or `npm run demo:full`, which adds B's LLM) runs the whole two-agent demo this way: agent A's range belongs to the account, A's key only holds the role, and a step 7b revokes it, after which A's fresh quote reverts `BadSigner`. On a mainnet fork, Anvil's public dev addresses carry EIP-7702 delegations set by sweeper bots, which would make ERC-1271-aware checks treat them as contracts; the demo clears their code with `anvil_setCode`.
+What the time lock protects against: loosening the agent's limits needs either the owner key and a public 1-day wait (cancellable), or the owner and broadcaster keys together re-granting the instant path. The agent's key can do neither.
+
+`BLOX=1 npm run demo` (or `npm run demo:full`, which adds B's LLM) runs the whole two-agent demo this way: agent A's range belongs to the account, A's key only holds the role, the limits are locked behind the time lock after setup, and a step 7b revokes the role, after which A's fresh quote reverts `BadSigner`. On a mainnet fork, Anvil's public dev addresses carry EIP-7702 delegations set by sweeper bots, which would make ERC-1271-aware checks treat them as contracts; the demo clears their code with `anvil_setCode`.
 
 Smile's own contracts on the fork use mock WETH and USDC and a settable oracle. `fixtures/bloxchain-official-addresses.json` is Bloxchain's official address catalog, copied from their repository at `a7fd898` (MPL-2.0).
 

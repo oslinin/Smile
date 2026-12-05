@@ -29,7 +29,7 @@ import { bestAsk, bestBid, fetchBoard, fillQuote, sellIntoBid } from "../taker.m
 import { AAVE_ABI, AQUA_ABI, ERC20_ABI, ORACLE_ABI, RFQ_ABI, makeClients, send } from "../lib/chain.mjs";
 import { createTopic, hashscanTopic, hcsSink, hederaClient, topicSubmitter } from "../lib/hcs.mjs";
 import { bsPrice } from "../lib/pricing.mjs";
-import { ROLE, ROLE_NAME, accountCall, hasSignerRole, provisionAccount, revokeSigner } from "../lib/blox.mjs";
+import { ROLE, ROLE_NAME, accountCall, hasSignerRole, lockLoosening, provisionAccount, revokeSigner } from "../lib/blox.mjs";
 import { bookDomain, priceAsk, quoteFromJson, quoteToJson, rfqDomain, signBookQuote, signQuote, strikeWad, usdToPremiumPerUnit } from "../lib/quotes.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -189,7 +189,7 @@ async function main() {
       // range; A's own key only holds the quote-signer role, so A signs but never touches the capital.
       const [owner, broadcaster] = [makeClients(RPC, CHAIN_ID, KEYS[1]), makeClients(RPC, CHAIN_ID, KEYS[7])];
       const signer = makeClients(RPC, CHAIN_ID, KEYS[8]).account.address;
-      blox = await provisionAccount({ owner, broadcaster, recovery: addrOf(0), ownerKey: KEYS[1], signers: [signer], chainId: CHAIN_ID, targets: { approve: weth, openRange: rfq, setSignerPolicy: rfq, ship: a.NEXT_PUBLIC_AQUA } });
+      blox = await provisionAccount({ owner, broadcaster, recovery: addrOf(0), ownerKey: KEYS[1], signers: [signer], chainId: CHAIN_ID, targets: { weth, rfq, aqua: a.NEXT_PUBLIC_AQUA } });
       await mint(weth, blox.account, 3n * E18);
       await accountCall(blox, weth, ERC20_ABI, "approve", [a.NEXT_PUBLIC_AQUA, maxUint256]);
       await accountCall(blox, rfq, RFQ_ABI, "openRange", [strikeWad(2500), strikeWad(3500), BigInt(expiry), 3n * E18, true]);
@@ -197,6 +197,7 @@ async function main() {
       const [app, strategy, tokens, amounts] = await deployer.publicClient.readContract({ address: rfq, abi: RFQ_ABI, functionName: "getShipParams", args: [authId] });
       await accountCall(blox, a.NEXT_PUBLIC_AQUA, AQUA_ABI, "ship", [app, strategy, tokens, amounts]);
       await accountCall(blox, rfq, RFQ_ABI, "setSignerPolicy", [authId, ROLE, 9000, 120, 0n]);
+      await lockLoosening(blox); // from here, the limits loosen only through the account's 1-day time lock
       aRange = { authId, lpKey: KEYS[8], fromBlock: startBlock };
       console.log(`  A's LP is Bloxchain BasicAccount ${blox.account} (official factory ${blox.factory}), owner ${owner.account.address}`);
       console.log(`  range #${authId} owned by the account; A signs with ${signer} (${ROLE_NAME}: ${await hasSignerRole(blox, signer)}); floor 90%, max quote life 120 s`);

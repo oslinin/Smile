@@ -13,6 +13,10 @@ export const RFQ_ABI = parseAbi([
   "function fill((uint256 authId, uint256 strike, uint256 maxAmount, uint256 premiumPerUnit, uint256 ttl, uint256 nonce) q, bytes signature, uint256 amount, uint256 maxPremium) returns (address token, uint256 premiumPaid)",
   "function setSignerPolicy(uint256 authId, bytes32 role, uint16 floorBps, uint32 maxQuoteLife, uint128 dailyCap)",
   "function cancelQuote(uint256 nonce)",
+  "function tightenSignerPolicy(uint256 authId, bool clearRole, uint16 floorBps, uint32 maxQuoteLife, uint128 dailyCap)",
+  "function signerPolicy(uint256 authId) view returns (bytes32 role, uint16 floorBps, uint32 maxQuoteLife, uint128 dailyCap, uint64 day, uint128 filledToday)",
+  "function revokeRange(uint256 authId)",
+  "function reclaim(uint256 authId, uint256 strike) returns (uint256 amount)",
   "function nonceUsed(address lp, uint256 nonce) view returns (bool)",
   "event QuoteFilled(bytes32 indexed quoteHash, uint256 indexed authId, address indexed buyer, uint256 amount, uint256 premium, uint256 formulaPremium)",
   "function bidHash((uint256 authId, uint256 strike, uint256 maxAmount, uint256 pricePerUnit, uint256 ttl, uint256 nonce) b) view returns (bytes32)",
@@ -29,7 +33,10 @@ export const RFQ_ABI = parseAbi([
   "error QuoteUsed()",
 ]);
 
-export const AQUA_ABI = parseAbi(["function ship(address app, bytes strategy, address[] tokens, uint256[] amounts) returns (bytes32)"]);
+export const AQUA_ABI = parseAbi([
+  "function ship(address app, bytes strategy, address[] tokens, uint256[] amounts) returns (bytes32)",
+  "function dock(address app, bytes32 strategyHash, address[] tokens)",
+]);
 
 export const ERC20_ABI = parseAbi([
   "function approve(address spender, uint256 amount) returns (bool)",

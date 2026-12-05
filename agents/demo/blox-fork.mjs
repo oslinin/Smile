@@ -6,17 +6,22 @@
 // QUOTE_SIGNER role and adds agent A's wallet. Then:
 //   1. the agent signs a quote, a taker fills it, and the collateral comes from the account;
 //   2. an off-market quote is rejected on-chain (QuoteBelowFloor);
-//   3. the owner revokes the agent's wallet, and its next quote is rejected (BadSigner).
+//   3. limits tighten instantly; loosening them waits out the account's 1-day time lock;
+//   4. the owner revokes the agent's wallet, and its next quote is rejected (BadSigner);
+//   5. a day later the loosening goes through, and the LP closes the range through the account.
 //
 // Env: FORK_URL (default: a public mainnet RPC), ANVIL, FORGE, FORK_PORT (8549).
 
 import { spawn, execFileSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { BaseError, ContractFunctionRevertedError, maxUint256 } from "viem";
+import { BaseError, ContractFunctionRevertedError, decodeErrorResult, keccak256, maxUint256, toFunctionSelector } from "viem";
+import { formatAbiItem } from "viem/utils";
+import { ALL_ERROR_ABI } from "@bloxchain/sdk";
 
-import { ROLE, ROLE_NAME, accountCall, hasSignerRole, provisionAccount, revokeSigner } from "../lib/blox.mjs";
+import { ROLE, ROLE_NAME, accountCall, hasSignerRole, lockLoosening, provisionAccount, requestPolicyChange, revokeSigner, settlePolicyChange } from "../lib/blox.mjs";
 import { AQUA_ABI, ERC20_ABI, ORACLE_ABI, RFQ_ABI, makeClients, send } from "../lib/chain.mjs";
 import { bsPrice } from "../lib/pricing.mjs";
 import { priceAsk, rfqDomain, signQuote, strikeWad, usdToPremiumPerUnit, quoteToJson } from "../lib/quotes.mjs";
@@ -44,9 +49,17 @@ function revertName(err) {
   if (err instanceof BaseError) {
     const r = err.walk((e) => e instanceof ContractFunctionRevertedError);
     if (r?.data?.errorName) return `${r.data.errorName}(${(r.data.args ?? []).map(String).join(", ")})`;
-    return err.shortMessage;
   }
-  return String(err?.message ?? err);
+  // Bloxchain's own errors: find the revert data anywhere in the error chain and decode it.
+  const text = [];
+  for (let e = err; e; e = e.cause) text.push(String(e.message ?? ""), String(e.signature ?? ""), String(e.raw ?? ""), typeof e.data === "string" ? e.data : JSON.stringify(e.data ?? ""));
+  for (const hex of text.join(" ").match(/0x[0-9a-fA-F]{8,}/g) ?? []) {
+    try { const d = decodeErrorResult({ abi: ALL_ERROR_ABI, data: hex }); return `${d.errorName}(${(d.args ?? []).map(String).join(", ")})`; } catch { /* not this one */ }
+    const byName = ALL_ERROR_ABI.find((e) => toFunctionSelector(formatAbiItem(e)) === hex.slice(0, 10).toLowerCase());
+    if (byName) return byName.name;
+  }
+  if (process.env.DEBUG_ERRORS) writeFileSync(process.env.DEBUG_ERRORS, text.join("\n---\n"), { flag: "a" });
+  return err instanceof BaseError ? err.shortMessage : String(err?.message ?? err);
 }
 
 async function waitForRpc(url, ms = 30000) {
@@ -80,12 +93,12 @@ async function main() {
   const w = Object.fromEntries(Object.entries(KEYS).map(([k, key]) => [k, makeClients(RPC, CHAIN_ID, key)]));
   console.log(`RfqVault ${rfq}  (mock WETH/USDC and a settable oracle; Bloxchain is the real mainnet deployment)`);
 
-  step(2, "The LP mints a BasicAccount from Bloxchain's official BasicFactory, allows four calls, adds agent A as signer");
-  const c = await provisionAccount({ owner: w.owner, broadcaster: w.broadcaster, recovery: w.recovery.account.address, ownerKey: KEYS.owner, signers: [w.agent.account.address], chainId: CHAIN_ID, targets: { approve: weth, openRange: rfq, setSignerPolicy: rfq, ship: aqua } });
+  step(2, "The LP mints a BasicAccount from Bloxchain's official BasicFactory, allows eight calls, adds agent A as signer");
+  const c = await provisionAccount({ owner: w.owner, broadcaster: w.broadcaster, recovery: w.recovery.account.address, ownerKey: KEYS.owner, signers: [w.agent.account.address], chainId: CHAIN_ID, targets: { weth, rfq, aqua } });
   const account = c.account;
   const hasRole = () => hasSignerRole(c, w.agent.account.address);
   console.log(`BasicAccount ${account} (official factory ${c.factory}); owner = LP ${w.owner.account.address}, time lock 1 day`);
-  console.log("  guard batch: WETH approve, RfqVault openRange / setSignerPolicy, Aqua ship whitelisted");
+  console.log("  guard batch: WETH approve; RfqVault openRange, setSignerPolicy, tightenSignerPolicy, revokeRange, reclaim; Aqua ship, dock");
   console.log(`  role batch: owner signs, broadcaster executes; hasRole(${ROLE_NAME}, agent ${w.agent.account.address}) = ${await hasRole()}`);
 
   step(3, "The account opens and ships an RfqVault range and sets its limits (90% floor)");
@@ -99,6 +112,8 @@ async function main() {
   await accountCall(c, aqua, AQUA_ABI, "ship", [app, strategy, tokens, amounts]);
   await accountCall(c, rfq, RFQ_ABI, "setSignerPolicy", [authId, ROLE, 9000, 120, 5n * E18]);
   console.log(`  range #${authId} belongs to the account; signer role ${ROLE_NAME}, floor 90% of formulaQuote, max quote life 120 s, daily cap 5`);
+  await lockLoosening(c);
+  console.log("  setup done: setSignerPolicy now runs only through the account's 1-day time lock");
 
   // The taker
   await send(w.deployer, { address: usdc, abi: ERC20_ABI, functionName: "mint", args: [w.taker.account.address, 10_000n * E6] });
@@ -123,11 +138,33 @@ async function main() {
   console.log(`  quote ${usd((await quoteAt(0.68, 99n)).ask)} -> ${bad.ok ? "UNEXPECTED: filled" : `rejected: ${bad.why}`}`);
   if (bad.ok) process.exitCode = 1;
 
+  const policy = async () => { const p = await c.publicClient.readContract({ address: rfq, abi: RFQ_ABI, functionName: "signerPolicy", args: [authId] }); return `floor ${p[1] / 100}%, daily cap ${Number(p[3] / E18)}`; };
+  const attempt = async (f) => { try { await f(); return "went through"; } catch (e) { return `refused (${revertName(e).split("\n")[0].slice(0, 90)})`; } };
+  step("5b", "Limits: tightening is instant; loosening waits out the time lock");
+  await accountCall(c, rfq, RFQ_ABI, "tightenSignerPolicy", [authId, false, 9500, 120, 4n * E18]);
+  console.log(`  tightenSignerPolicy (instant): ${await policy()}`);
+  console.log(`  setSignerPolicy back to 80% on the instant path: ${await attempt(() => accountCall(c, rfq, RFQ_ABI, "setSignerPolicy", [authId, ROLE, 8000, 120, 5n * E18]))}`);
+  const bad1 = await requestPolicyChange(c, rfq, [authId, ROLE, 8000, 120, 5n * E18]);
+  console.log(`  time-locked request to loosen to 80%: pending as Bloxchain tx #${bad1.txId}, releasable at ${new Date(Number(bad1.releaseTime) * 1000).toISOString()}`);
+  console.log(`  approve it now: ${await attempt(() => settlePolicyChange(c, bad1.txId, true))}`);
+  await settlePolicyChange(c, bad1.txId, false);
+  console.log(`  the owner cancels it (a stolen key's loosening is public for a day and can be cancelled); policy still ${await policy()}`);
+
   step(6, "The owner revokes the agent's wallet; its next quote is rejected");
   await revokeSigner(c, w.agent.account.address);
   const after = await tryFill(await quoteAt(0.78, 3n));
   console.log(`  hasRole = ${await hasRole()}; next quote -> ${after.ok ? "UNEXPECTED: filled" : `rejected: ${after.why}`}`);
   if (after.ok) process.exitCode = 1;
+
+  step(7, "A day later: a requested loosening goes through; the LP closes the range");
+  const ok = await requestPolicyChange(c, rfq, [authId, ROLE, 9000, 120, 5n * E18]);
+  await c.publicClient.request({ method: "evm_increaseTime", params: [86_401] });
+  await c.publicClient.request({ method: "evm_mine", params: [] });
+  await settlePolicyChange(c, ok.txId, true);
+  console.log(`  requested, waited 1 day, approved: ${await policy()}`);
+  await accountCall(c, rfq, RFQ_ABI, "revokeRange", [authId]);
+  await accountCall(c, aqua, AQUA_ABI, "dock", [app, keccak256(strategy), tokens]);
+  console.log("  revokeRange and Aqua dock through the account: the range takes no new fills, and its collateral is no longer shipped");
   console.log("\nBloxchain fork demo done.");
 }
 
