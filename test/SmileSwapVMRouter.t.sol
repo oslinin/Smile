@@ -84,7 +84,9 @@ contract SmileSwapVMRouterTest is Test {
             uint16(0),  // baseSpreadBps — zero keeps legacy pricing
             uint16(0),  // stalenessSpreadBpsPerHour
             uint64(0),  // impactPerUnit
-            uint16(0)   // sigmaMulBps (0 = protocol surface)
+            uint16(0),  // sigmaMulBps (0 = protocol surface)
+            uint16(0),  // deviationBps (0 = no delta-sized floor)
+            uint16(0)   // confMulBps (0 = no confidence band)
         );
         bytes memory program = abi.encodePacked(
             uint8(20), uint8(8), salt,                                   // Controls._salt

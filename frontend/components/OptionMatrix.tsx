@@ -164,12 +164,16 @@ function callDelta(spot: number, strike: number, sigma: number, T: number): numb
   return normalCDF(d1);
 }
 
-// The on-chain premium (SmileMath.premium: Black-Scholes at the smile sigma
-// with the contract's normal-CDF approximation, the Ask lifted to its 1 bp of
-// spot floor), or the old formula on a deployment that predates it
-// (pricingModelFor in config/wagmi.ts), so the chain shows what buy()/close()
-// charge. Ask rounds up, Bid rounds down; the on-chain spread is that rounding
-// plus the staleness and size terms, which need the fill itself.
+// The on-chain premium before the half-spread (SmileMath.premium: Black-Scholes
+// at the smile sigma with the contract's normal-CDF approximation, the Ask
+// lifted to its 1 bp of spot floor), or the old formula on a deployment that
+// predates it (pricingModelFor in config/wagmi.ts). Ask rounds up, Bid rounds
+// down. buy()/close() then apply the half-spread (BlackScholes.quote: base +
+// oracle-age slope, raised to the F2c floor delta x deviationBps x spot / price
+// behind a lagging oracle, plus k x Pyth's confidence band, capped at 20%; one
+// net-delta edge per structure on SpreadVault) and the size impact. Those need
+// the range's snapshotted terms, the oracle's age and band, and the fill size,
+// so this display leaves them out: the executable Ask is higher, the Bid lower.
 function priceWAD(spot: number, strike: number, expiry: number, isCall: boolean, isBuy: boolean, p: SmileParams): bigint {
   const T = Math.max(0, (expiry - Date.now() / 1000) / (365 * 24 * 3600));
   const price = (isBuy ? protocolAsk : protocolPremium)(spot, strike, isCall, T, p);

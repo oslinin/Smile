@@ -2,12 +2,14 @@
 pragma solidity 0.8.30;
 
 import "forge-std/Test.sol";
+import { Ownable } from "@openzeppelin/contracts/access/Ownable.sol";
 import { ERC20 } from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import { IERC20 } from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 
 import { Aqua } from "@1inch/aqua/src/Aqua.sol";
 
 import { RfqVault } from "../src/periphery/RfqVault.sol";
+import { SmilePremiumLib } from "../src/periphery/SmilePremiumLib.sol";
 import { AquaOptionSettlement } from "../src/vaults/AquaOptionSettlement.sol";
 import { OptionTokenFactory } from "../src/OptionTokenFactory.sol";
 import { MockV3Aggregator } from "../src/mocks/MockV3Aggregator.sol";
@@ -227,5 +229,44 @@ contract RfqVaultTest is Test {
     function test_wiring_isOneTime() public {
         vm.expectRevert(RfqVault.AlreadySet.selector);
         rfq.setSettlement(address(1));
+    }
+
+    // ── F2a: settable max price age ──────────────────────────────────────────
+
+    function test_setMaxSpotStaleness_onlyOwner() public {
+        assertEq(rfq.maxSpotStaleness(), 1 hours, "default");
+        vm.prank(lp);
+        vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, lp));
+        rfq.setMaxSpotStaleness(10);
+        assertEq(rfq.maxSpotStaleness(), 1 hours, "a stranger cannot move the bound");
+
+        rfq.setMaxSpotStaleness(10);
+        assertEq(rfq.maxSpotStaleness(), 10);
+    }
+
+    function test_setMaxSpotStaleness_rejectsAboveUint16() public {
+        // Every range snapshots the bound into a uint16; a larger value must
+        // fail here, not later inside openRange.
+        vm.expectRevert(RfqVault.StalenessTooLong.selector);
+        rfq.setMaxSpotStaleness(uint256(type(uint16).max) + 1);
+        rfq.setMaxSpotStaleness(type(uint16).max);
+        assertEq(rfq.maxSpotStaleness(), type(uint16).max);
+    }
+
+    function test_newRange_snapshotsStaleness() public {
+        uint256 oldId = _openAndShip(true, 1e18);
+        rfq.setMaxSpotStaleness(10);
+        uint256 newId = _openAndShip(true, 1e18);
+
+        (,,, uint16 oldBound,,,) = rfq.pricingOf(oldId);
+        (,,, uint16 newBound,,,) = rfq.pricingOf(newId);
+        assertEq(oldBound, 1 hours, "existing range keeps its snapshot");
+        assertEq(newBound, 10, "new range snapshots the new bound");
+
+        // The oracle answer is now 11 seconds old.
+        vm.warp(block.timestamp + 11);
+        rfq.formulaQuote(oldId, K, 1e18);
+        vm.expectRevert(SmilePremiumLib.StaleOraclePrice.selector);
+        rfq.formulaQuote(newId, K, 1e18);
     }
 }

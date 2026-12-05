@@ -4,7 +4,8 @@ pragma solidity ^0.8.24;
 import { Math } from "@openzeppelin/contracts/utils/math/Math.sol";
 
 /// @notice Black-Scholes price and delta for European options, r = 0, in WAD
-/// fixed point. `price` is EXTERNAL on purpose: the library is deployed once
+/// fixed point, and the quote built on them (Ask floor and half-spread).
+/// `price` and `quote` are EXTERNAL on purpose: the library is deployed once
 /// and linked, so every caller carries only a DELEGATECALL stub instead of
 /// the math (the main vault had 212 bytes of EIP-170 headroom before this).
 ///
@@ -60,6 +61,14 @@ library BlackScholes {
     /// call is worth S. Capping v keeps v * v far from overflow.
     uint256 internal constant MAX_VOL = 100e18;
 
+    /// Ask floor divisor: the Ask is at least spot / 10_000 per unit (see
+    /// SmileMath.MIN_ASK_SPOT_DIVISOR for why).
+    uint256 internal constant MIN_ASK_SPOT_DIVISOR = 10_000;
+    /// Half-spread scale: 1e4 bps = 100%.
+    uint256 internal constant BPS = 1e4;
+    /// Hard cap on the half-spread: quotes never widen past 20%.
+    uint256 internal constant MAX_HALF_SPREAD_BPS = 2000;
+
     error LnZero();
     error ExpOverflow();
 
@@ -75,6 +84,81 @@ library BlackScholes {
     /// delta 1e18 in the money and 0 otherwise.
     function price(uint256 spot, uint256 strike, uint256 timeToExpiry, uint256 sigma, bool isCall)
         external
+        pure
+        returns (uint256 priceWad, uint256 deltaWad)
+    {
+        return _price(spot, strike, timeToExpiry, sigma, isCall);
+    }
+
+    /// @notice The quoted premium of one option unit: the Black-Scholes
+    /// value with the Ask floor and the half-spread applied, Ask when
+    /// `isBuy`, Bid otherwise. Every pricing path quotes through here (the
+    /// SwapVM instruction, the main vault's puts and SmilePremiumLib, via
+    /// SmileMath), so they share one rule and none of them inlines it.
+    ///
+    ///   price = Black-Scholes value; on the Ask, lifted to spot / 10_000
+    ///           (the Ask floor) and rounded up 1 wei
+    ///   half  = min(MAX_HALF_SPREAD_BPS, max(spreadBps, floor) + confSpreadBps)
+    ///   Ask   = ceil(price * (1e4 + half) / 1e4)
+    ///   Bid   = floor(price * (1e4 - half) / 1e4)
+    ///
+    /// spreadBps (R3/R4) is the caller's base half-spread plus its oracle-age
+    /// slope. floor (F2c) = ceil(delta * deviationBps * spot / price) bps:
+    /// an oracle that only posts after a deviationBps move can lag spot by
+    /// that much with no on-chain signal, which moves the option by up to
+    /// delta * deviationBps * spot; at this half-spread the edge
+    /// price * half / 1e4 covers it, on the Ask and on the Bid. It is 0 when
+    /// deviationBps or price is 0 (a Bid of 0 has nothing to widen; the Ask
+    /// is never 0). confSpreadBps (F2f) is k times the quoting oracle's
+    /// confidence band (SmileMath.readConfSpreadBps), added on top.
+    ///
+    /// The 20% cap wins over the floor. Short-dated options slightly out of
+    /// the money need more than 20% (delta * spot / price above 40 at
+    /// deviationBps = 50): at S = 3,000 a 1-day K = 3,300 call needs about
+    /// 34% and a 1-day K = 2,700 put about 33%, so their edge stays below
+    /// the move the oracle can hide. From 7 days out the floor fits under
+    /// the cap for strikes 2,400 to 3,600 (test/OracleSpread.t.sol).
+    /// SpreadVault does not use this floor: it quotes its legs with
+    /// deviationBps = 0 and adds one edge sized from the structure's net
+    /// delta instead.
+    /// @param spreadBps base + staleness half-spread, bps.
+    /// @param deviationBps largest spot move the quoting oracle can hide, bps
+    /// (50 for Chainlink ETH/USD; 0 for fresh Pyth prices).
+    /// @param confSpreadBps k * confidence band, bps (0 without a band).
+    function quote(
+        uint256 spot,
+        uint256 strike,
+        uint256 timeToExpiry,
+        uint256 sigma,
+        bool isCall,
+        bool isBuy,
+        uint256 spreadBps,
+        uint256 deviationBps,
+        uint256 confSpreadBps
+    ) external pure returns (uint256 premiumWad) {
+        uint256 deltaWad;
+        (premiumWad, deltaWad) = _price(spot, strike, timeToExpiry, sigma, isCall);
+        if (isBuy) {
+            uint256 minAsk = spot / MIN_ASK_SPOT_DIVISOR;
+            premiumWad = (premiumWad > minAsk ? premiumWad : minAsk) + 1;
+        }
+
+        uint256 half = spreadBps;
+        if (deviationBps != 0 && premiumWad != 0) {
+            uint256 floorBps = Math.mulDiv(deltaWad * deviationBps, spot, premiumWad * WAD, Math.Rounding.Ceil);
+            if (floorBps > half) half = floorBps;
+        }
+        half += confSpreadBps;
+        if (half > MAX_HALF_SPREAD_BPS) half = MAX_HALF_SPREAD_BPS;
+        if (half != 0) {
+            premiumWad = isBuy
+                ? Math.ceilDiv(premiumWad * (BPS + half), BPS)
+                : (premiumWad * (BPS - half)) / BPS;
+        }
+    }
+
+    function _price(uint256 spot, uint256 strike, uint256 timeToExpiry, uint256 sigma, bool isCall)
+        private
         pure
         returns (uint256 priceWad, uint256 deltaWad)
     {

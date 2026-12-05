@@ -2,6 +2,7 @@
 pragma solidity 0.8.30;
 
 import "forge-std/Test.sol";
+import { Ownable } from "@openzeppelin/contracts/access/Ownable.sol";
 import { ERC20 } from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import { Math } from "@openzeppelin/contracts/utils/math/Math.sol";
 
@@ -12,6 +13,7 @@ import { OptionTokenFactory } from "../src/OptionTokenFactory.sol";
 import { AquaOptionSettlement } from "../src/vaults/AquaOptionSettlement.sol";
 import { SmileSwapVMRouter } from "../src/swapvm/SmileSwapVMRouter.sol";
 import { OptionPricingEngine } from "../src/swapvm/OptionPricingEngine.sol";
+import { OptionPremiumInstruction } from "../src/swapvm/OptionPremiumInstruction.sol";
 import { OptionToken } from "../src/OptionToken.sol";
 import { MockV3Aggregator } from "../src/mocks/MockV3Aggregator.sol";
 
@@ -618,5 +620,53 @@ contract AquaCollateralVaultTest is Test {
         // Buyer paid LP-premium + fee; LP netted premium minus the collateral pull.
         uint256 collateral = (2800e18 * 1e18) / 1e30;
         assertEq(usdc.balanceOf(lp), lpUsdcBefore + (premiumPaid - fee) - collateral);
+    }
+
+    // ── F2a: max price age, snapshotted per range ────────────────────────────
+
+    function test_setMaxSpotStaleness_onlyOwner() public {
+        assertEq(vault.maxSpotStaleness(), 1 hours, "default");
+        vm.prank(lp);
+        vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, lp));
+        vault.setMaxSpotStaleness(10);
+        assertEq(vault.maxSpotStaleness(), 1 hours, "a stranger cannot move the bound");
+
+        vault.setMaxSpotStaleness(10);
+        assertEq(vault.maxSpotStaleness(), 10);
+    }
+
+    function test_newRange_snapshotsStaleness() public {
+        uint256 oldPut = _authorizePut(10_000e6);
+        uint256 oldCall = _authorizeCall(1e18);
+        vault.setMaxSpotStaleness(10);
+        uint256 newPut = _authorizePut(10_000e6);
+        uint256 newCall = _authorizeCall(1e18);
+
+        (,,,,,,,,,,,,,, uint16 oldPutBound,,) = vault.authorizations(oldPut);
+        (,,,,,,,,,,,,,, uint16 newPutBound,,) = vault.authorizations(newPut);
+        (,,,,,,,,,,,,,, uint16 newCallBound,,) = vault.authorizations(newCall);
+        assertEq(oldPutBound, 1 hours, "existing range keeps its snapshot");
+        assertEq(newPutBound, 10, "new put range snapshots the new bound");
+        assertEq(newCallBound, 10, "new call range snapshots the new bound");
+
+        // The oracle answer is now 11 seconds old.
+        (,,, uint256 updatedAt,) = oracle.latestRoundData();
+        vm.warp(updatedAt + 11);
+
+        // Puts: vault-side quote.
+        vault.putQuote(oldPut, 2800e18, 1e18);
+        vm.expectRevert(AquaCollateralVault.StaleOraclePrice.selector);
+        vault.putQuote(newPut, 2800e18, 1e18);
+
+        // Calls: the SwapVM instruction reads the bound baked into the order.
+        vm.prank(buyer);
+        vault.buy(oldCall, STRIKE, 0.1e18, type(uint256).max);
+        vm.prank(buyer);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                OptionPremiumInstruction.OptionPremiumStaleOraclePrice.selector, updatedAt, 10, block.timestamp
+            )
+        );
+        vault.buy(newCall, STRIKE, 0.1e18, type(uint256).max);
     }
 }

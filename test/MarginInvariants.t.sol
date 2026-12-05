@@ -106,10 +106,13 @@ contract MarginInvariantsTest is Test {
     /// @dev EIP-170 guards: the main vault is pinned to its measured size, so
     /// any change to it is deliberate (24,364 before Fix 1; 23,884 after Fix 1
     /// moved the premium math and the smile's ln(K/S) into the linked
-    /// BlackScholes library and added the Ask floor), and MarginVault fits
-    /// without an auctioneer split.
+    /// BlackScholes library and added the Ask floor; 24,412 after Fix 2's
+    /// F2c/F2f added the per-range deviationBps and k, their owner defaults
+    /// and setter, the strategy-args fields and the confidence-band read,
+    /// with the half-spread rule itself in BlackScholes.quote), and
+    /// MarginVault fits without an auctioneer split.
     function test_bytecodeGuards() public view {
-        assertEq(address(vault).code.length, 23_884, "AquaCollateralVault size pinned (Fix 1)");
+        assertEq(address(vault).code.length, 24_412, "AquaCollateralVault size pinned (Fix 2)");
         assertLt(address(mv).code.length, 24_576, "MarginVault under the EIP-170 limit");
         assertLt(address(backstop).code.length, 24_576);
     }

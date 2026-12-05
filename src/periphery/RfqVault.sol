@@ -78,6 +78,8 @@ contract RfqVault is AquaApp, Ownable, EIP712 {
         uint64 impactPerUnit;
         uint16 spotStaleness;
         int256 beta;
+        uint16 deviationBps; // F2c: delta-sized floor for a lagging oracle (appended: getter prefix unchanged)
+        uint16 confMulBps;   // F2f: k on the oracle's confidence band (1e4 = 1.0)
     }
 
     struct Position {
@@ -100,6 +102,9 @@ contract RfqVault is AquaApp, Ownable, EIP712 {
     uint16 public defaultBaseSpreadBps;
     uint16 public defaultStalenessSpreadBpsPerHour;
     uint64 public defaultImpactPerUnit;
+    /// @notice F2c/F2f defaults snapshotted into new ranges (see {setOracleSpreadDefaults}).
+    uint16 public defaultDeviationBps;
+    uint16 public defaultConfMulBps = 10_000;
     uint32 public protocolFeeBps;
     address public feeRecipient;
 
@@ -130,12 +135,16 @@ contract RfqVault is AquaApp, Ownable, EIP712 {
     error AlreadySet();
     error NotSettled();
     error NothingToReclaim();
+    error StalenessTooLong();
 
     event RangeOpened(uint256 indexed authId, address indexed lp, uint256 strikeMin, uint256 strikeMax, uint256 expiry, bool isCall, uint256 maxCollateral);
     event RangeRevoked(uint256 indexed authId);
     event QuoteCancelled(address indexed lp, uint256 indexed nonce);
     /// @dev Same ABI as AquaCollateralVault.OptionBought; `premium` includes the fee.
     event OptionBought(uint256 indexed authId, address indexed optionToken, address indexed buyer, uint256 strike, uint256 amount, uint256 premium);
+    /// @dev `premium` is the signed LP premium (fee excluded); `formulaPremium`
+    /// is {formulaQuote}'s LP premium at fill time, for reference, or 0 when
+    /// the formula could not quote (a price older than the range's bound).
     event QuoteFilled(bytes32 indexed quoteHash, uint256 indexed authId, address indexed buyer, uint256 amount, uint256 premium, uint256 formulaPremium);
     event Redeemed(address indexed optionToken, address indexed holder, uint256 amount, uint256 payout);
     event CollateralReleased(address indexed optionToken, address indexed lp, uint256 amount);
@@ -159,11 +168,35 @@ contract RfqVault is AquaApp, Ownable, EIP712 {
         settlement = settlement_;
     }
 
+    /// @notice Max age (seconds) of the oracle answer a quote accepts,
+    /// snapshotted into each range at creation: it applies to ranges created
+    /// afterwards, existing ones keep theirs (same rule as
+    /// AquaCollateralVault.setMaxSpotStaleness; 0 disables the check). Behind
+    /// a Pyth pull oracle this is the pick-off bound, since the taker picks
+    /// which signed update to post. Must fit the uint16 snapshot.
+    function setMaxSpotStaleness(uint256 maxSpotStaleness_) external onlyOwner {
+        require(maxSpotStaleness_ <= type(uint16).max, StalenessTooLong());
+        maxSpotStaleness = maxSpotStaleness_;
+    }
+
     function setPricingDefaults(uint16 baseSpreadBps_, uint16 stalenessSpreadBpsPerHour_, uint64 impactPerUnit_) external onlyOwner {
         require(baseSpreadBps_ <= 2000 && stalenessSpreadBpsPerHour_ <= 2000, "spread too wide");
         defaultBaseSpreadBps = baseSpreadBps_;
         defaultStalenessSpreadBpsPerHour = stalenessSpreadBpsPerHour_;
         defaultImpactPerUnit = impactPerUnit_;
+    }
+
+    /// @notice F2c/F2f defaults snapshotted into NEW ranges, like the
+    /// spreads; existing ranges keep theirs. Every half-spread is at least
+    /// delta x `deviationBps_` x spot / price (the move a deviation-threshold
+    /// oracle can hide: 50 behind Chainlink ETH/USD, 0 behind fresh Pyth
+    /// prices), plus k x the oracle's confidence band, k = `confMulBps_`
+    /// (1e4 = 1.0, the default; 0 = off; set from F2e's markouts, see
+    /// AquaCollateralVault.setOracleSpreadDefaults).
+    function setOracleSpreadDefaults(uint16 deviationBps_, uint16 confMulBps_) external onlyOwner {
+        require(deviationBps_ <= 2000, "spread too wide");
+        defaultDeviationBps = deviationBps_;
+        defaultConfMulBps = confMulBps_;
     }
 
     function setProtocolFee(uint32 feeBps_, address recipient_) external onlyOwner {
@@ -193,6 +226,8 @@ contract RfqVault is AquaApp, Ownable, EIP712 {
         p.impactPerUnit = defaultImpactPerUnit;
         p.spotStaleness = SafeCast.toUint16(maxSpotStaleness);
         p.beta = hook != address(0) ? IBetaSource(hook).beta() : int256(0);
+        p.deviationBps = defaultDeviationBps;
+        p.confMulBps = defaultConfMulBps;
 
         Range storage r = ranges[authId];
         r.lp = msg.sender;
@@ -252,6 +287,8 @@ contract RfqVault is AquaApp, Ownable, EIP712 {
         t.stalenessSpreadBpsPerHour = p.stalenessSpreadBpsPerHour;
         t.impactPerUnit = p.impactPerUnit;
         t.isCall = r.isCall;
+        t.deviationBps = p.deviationBps;
+        t.confSpreadBps = SmileMath.readConfSpreadBps(address(oracle), p.confMulBps);
         return SmilePremiumLib.quote(t, amount, true, IERC20Metadata(r.premiumToken).decimals(), r.feeBps);
     }
 
@@ -297,7 +334,14 @@ contract RfqVault is AquaApp, Ownable, EIP712 {
 
         token = _mintSeries(q.authId, r, q.strike, amount, collateral, msg.sender);
 
-        (uint256 formulaPremium,) = formulaQuote(q.authId, q.strike, amount);
+        // Reference only: the signed price needs no oracle, so the fill must
+        // not depend on the formula being able to quote. With a stale price
+        // (beyond the range's bound, 10 s behind Pyth) formulaQuote reverts
+        // and the event records 0; the formula Ask is never 0 otherwise.
+        uint256 formulaPremium;
+        try this.formulaQuote(q.authId, q.strike, amount) returns (uint256 f, uint256) {
+            formulaPremium = f;
+        } catch { }
         emit QuoteFilled(digest, q.authId, msg.sender, amount, lpPremium, formulaPremium);
         emit OptionBought(q.authId, token, msg.sender, q.strike, amount, premiumPaid);
     }

@@ -1,7 +1,16 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
+import { Math } from "@openzeppelin/contracts/utils/math/Math.sol";
+
 import { BlackScholes } from "./BlackScholes.sol";
+
+/// @notice An oracle that publishes a confidence band with its price
+/// (PythSpotAdapter). F2f widens quotes by it.
+interface IConfidenceBand {
+    /// @return The band's half-width in bps of the price.
+    function confidenceBps() external view returns (uint256);
+}
 
 /// @notice Fixed-point option-premium math shared by the on-chain quoting
 /// facade (`OptionPricingEngine`) and the custom SwapVM instruction
@@ -19,7 +28,8 @@ library SmileMath {
     /// units of LP collateral would cost $0.000001. The floor makes locking
     /// collateral cost at least 1 bp of spot per unit, every spread and fee
     /// in bps then applies on top of it, and every pricing path inherits it.
-    uint256 internal constant MIN_ASK_SPOT_DIVISOR = 10_000;
+    /// Applied in {BlackScholes.quote}.
+    uint256 internal constant MIN_ASK_SPOT_DIVISOR = BlackScholes.MIN_ASK_SPOT_DIVISOR;
 
     error LnNonPositive();
 
@@ -75,12 +85,53 @@ library SmileMath {
         bool isCall,
         bool isBuy
     ) internal pure returns (uint256) {
-        (uint256 raw,) = BlackScholes.price(spot, strike, timeToExpiry, sigmaStrike, isCall);
-        // SELL keeps the floor → Bid.
-        if (!isBuy) return raw;
-        // BUY: lifted to the Ask floor, then rounded up 1 wei → Ask.
-        uint256 minAsk = spot / MIN_ASK_SPOT_DIVISOR;
-        return (raw > minAsk ? raw : minAsk) + 1;
+        // No half-spread: the Ask floor and the 1-wei Ask rounding only.
+        return BlackScholes.quote(spot, strike, timeToExpiry, sigmaStrike, isCall, isBuy, 0, 0, 0);
+    }
+
+    /// @notice {premium} with the half-spread applied: R3/R4 (`spreadBps`,
+    /// the base half-spread plus the oracle-age slope), the F2c delta-sized
+    /// floor for an oracle that can hide a `deviationBps` move, and the F2f
+    /// confidence band (`confSpreadBps`, from {readConfSpreadBps}), capped at
+    /// 20%. See {BlackScholes.quote} for the rule; it runs in the linked
+    /// library, so no caller inlines it.
+    function quote(
+        uint256 spot,
+        uint256 strike,
+        uint256 timeToExpiry,
+        uint256 sigmaStrike,
+        bool isCall,
+        bool isBuy,
+        uint256 spreadBps,
+        uint256 deviationBps,
+        uint256 confSpreadBps
+    ) internal pure returns (uint256) {
+        return BlackScholes.quote(
+            spot, strike, timeToExpiry, sigmaStrike, isCall, isBuy, spreadBps, deviationBps, confSpreadBps
+        );
+    }
+
+    /// @notice F2f: the half-spread added for the quoting oracle's confidence
+    /// band, ceil(confMulBps * band / 1e4) bps, where band is the oracle's
+    /// `confidenceBps()` (PythSpotAdapter: Pyth's conf / price). A feed with
+    /// no such view (Chainlink, mocks) reverts or returns no word and adds 0,
+    /// as does confMulBps = 0, which skips the call.
+    /// @dev A low-level staticcall, so an oracle without the view cannot
+    /// revert the quote. Starving it of gas to get 0 is not an attack: the
+    /// caller keeps only 1/64 of the gas, far less than the pricing after it.
+    function readConfSpreadBps(address oracle, uint256 confMulBps) internal view returns (uint256) {
+        if (confMulBps == 0) return 0;
+        bytes4 selector = IConfidenceBand.confidenceBps.selector;
+        uint256 band;
+        assembly ("memory-safe") {
+            mstore(0, selector)
+            // The call must run before returndatasize() is read: Yul
+            // evaluates arguments right to left, so `and(staticcall(..),
+            // gt(returndatasize(), 31))` would read the PREVIOUS call's size.
+            let ok := staticcall(gas(), oracle, 0, 4, 0, 32)
+            if and(ok, gt(returndatasize(), 31)) { band := mload(0) }
+        }
+        return Math.ceilDiv(band * confMulBps, 1e4);
     }
 
     /// @dev Natural log ln(x / 1e18) in WAD, accurate to ~1e-18 for any

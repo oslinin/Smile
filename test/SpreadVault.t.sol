@@ -2,6 +2,7 @@
 pragma solidity 0.8.30;
 
 import "forge-std/Test.sol";
+import { Ownable } from "@openzeppelin/contracts/access/Ownable.sol";
 import { ERC20 } from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import { Math } from "@openzeppelin/contracts/utils/math/Math.sol";
 
@@ -12,6 +13,7 @@ import { BPS } from "@1inch/swap-vm/src/instructions/Fee.sol";
 import { SpreadVault } from "../src/periphery/SpreadVault.sol";
 import { SpreadToken } from "../src/periphery/SpreadToken.sol";
 import { SmilePremiumLib } from "../src/periphery/SmilePremiumLib.sol";
+import { SmileMath } from "../src/swapvm/SmileMath.sol";
 import { AquaCollateralVault } from "../src/vaults/AquaCollateralVault.sol";
 import { AquaOptionSettlement } from "../src/vaults/AquaOptionSettlement.sol";
 import { SmileSwapVMRouter } from "../src/swapvm/SmileSwapVMRouter.sol";
@@ -116,8 +118,16 @@ contract SpreadVaultTest is Test {
     }
 
     function _libTerms(uint256 authId, uint256 strike, bool isCall) internal view returns (SmilePremiumLib.Terms memory t) {
-        (uint16 baseSpreadBps, uint16 stalenessSpreadBpsPerHour, uint64 impactPerUnit, uint16 sigmaMulBps, uint16 spotStaleness, int256 beta) =
-            spread.pricingOf(authId);
+        (
+            uint16 baseSpreadBps,
+            uint16 stalenessSpreadBpsPerHour,
+            uint64 impactPerUnit,
+            uint16 sigmaMulBps,
+            uint16 spotStaleness,
+            int256 beta,
+            ,
+            uint16 confMulBps
+        ) = spread.pricingOf(authId);
         (uint256 spotWad, uint256 ageSec) = SmilePremiumLib.readSpot(IPriceOracle(address(oracle)), spotStaleness);
         t = SmilePremiumLib.Terms({
             spotWad: spotWad,
@@ -130,7 +140,9 @@ contract SpreadVaultTest is Test {
             baseSpreadBps: baseSpreadBps,
             stalenessSpreadBpsPerHour: stalenessSpreadBpsPerHour,
             impactPerUnit: impactPerUnit,
-            isCall: isCall
+            isCall: isCall,
+            deviationBps: 0, // SpreadVault legs carry no per-leg F2c floor; quote() sizes one per structure
+            confSpreadBps: SmileMath.readConfSpreadBps(address(oracle), confMulBps)
         });
     }
 
@@ -176,8 +188,8 @@ contract SpreadVaultTest is Test {
 
         (,,, uint256 exp,,,,,,, address sigmaSource, uint8 premiumDecimals,, int256 beta, uint16 spotStaleness, uint32 feeBps,) =
             vault.authorizations(authId);
-        (uint16 baseSpreadBps, uint16 stalenessSpreadBpsPerHour, uint64 impactPerUnit, uint16 sigmaMulBps,,,) =
-            vault.pricingOf(authId);
+        (uint16 baseSpreadBps, uint16 stalenessSpreadBpsPerHour, uint64 impactPerUnit, uint16 sigmaMulBps,,,,
+            uint16 deviationBps, uint16 confMulBps) = vault.pricingOf(authId);
         (uint256 spotWad, uint256 ageSec) = SmilePremiumLib.readSpot(IPriceOracle(address(oracle)), spotStaleness);
 
         SmilePremiumLib.Terms memory t = SmilePremiumLib.Terms({
@@ -191,7 +203,9 @@ contract SpreadVaultTest is Test {
             baseSpreadBps: baseSpreadBps,
             stalenessSpreadBpsPerHour: stalenessSpreadBpsPerHour,
             impactPerUnit: impactPerUnit,
-            isCall: false
+            isCall: false,
+            deviationBps: deviationBps,
+            confSpreadBps: SmileMath.readConfSpreadBps(address(oracle), confMulBps)
         });
 
         (uint256 libPremium, uint256 libFee) = SmilePremiumLib.quote(t, 1e18, true, premiumDecimals, feeBps);
@@ -218,7 +232,8 @@ contract SpreadVaultTest is Test {
 
         (,,,,,,,,,,, uint8 premiumDecimals,, int256 beta, uint16 spotStaleness, uint32 feeBps,) =
             vault.authorizations(authId);
-        (uint16 baseSpreadBps, uint16 stalenessSpreadBpsPerHour, uint64 impactPerUnit,,,,) = vault.pricingOf(authId);
+        (uint16 baseSpreadBps, uint16 stalenessSpreadBpsPerHour, uint64 impactPerUnit,,,,, uint16 deviationBps,) =
+            vault.pricingOf(authId);
         (uint256 spotWad, uint256 ageSec) = SmilePremiumLib.readSpot(IPriceOracle(address(oracle)), spotStaleness);
         assertEq(ageSec, 20 minutes);
         SmilePremiumLib.Terms memory t = SmilePremiumLib.Terms({
@@ -232,7 +247,9 @@ contract SpreadVaultTest is Test {
             baseSpreadBps: baseSpreadBps,
             stalenessSpreadBpsPerHour: stalenessSpreadBpsPerHour,
             impactPerUnit: impactPerUnit,
-            isCall: false
+            isCall: false,
+            deviationBps: deviationBps,
+            confSpreadBps: 0 // Chainlink mock: no confidence band
         });
 
         uint256 unitAsk = Math.ceilDiv((3125e18 / 1e4 + 1) * (1e4 + 58), 1e4);
@@ -359,5 +376,44 @@ contract SpreadVaultTest is Test {
         vm.expectRevert();
         spread.buy(authId, 1e18, type(uint256).max);
         vm.stopPrank();
+    }
+
+    // ── F2a: settable max price age ──────────────────────────────────────────
+
+    function test_setMaxSpotStaleness_onlyOwner() public {
+        assertEq(spread.maxSpotStaleness(), 1 hours, "default");
+        vm.prank(lp);
+        vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, lp));
+        spread.setMaxSpotStaleness(10);
+        assertEq(spread.maxSpotStaleness(), 1 hours, "a stranger cannot move the bound");
+
+        spread.setMaxSpotStaleness(10);
+        assertEq(spread.maxSpotStaleness(), 10);
+    }
+
+    function test_setMaxSpotStaleness_rejectsAboveUint16() public {
+        // Every structure snapshots the bound into a uint16; a larger value
+        // must fail here, not later inside openStructure.
+        vm.expectRevert(SpreadVault.StalenessTooLong.selector);
+        spread.setMaxSpotStaleness(uint256(type(uint16).max) + 1);
+        spread.setMaxSpotStaleness(type(uint16).max);
+        assertEq(spread.maxSpotStaleness(), type(uint16).max);
+    }
+
+    function test_newRange_snapshotsStaleness() public {
+        uint256 oldId = _openAndShipPut(ESCROW_USDC);
+        spread.setMaxSpotStaleness(10);
+        uint256 newId = _openAndShipPut(ESCROW_USDC);
+
+        (,,,, uint16 oldBound,,,) = spread.pricingOf(oldId);
+        (,,,, uint16 newBound,,,) = spread.pricingOf(newId);
+        assertEq(oldBound, 1 hours, "existing structure keeps its snapshot");
+        assertEq(newBound, 10, "new structure snapshots the new bound");
+
+        // The oracle answer is now 11 seconds old.
+        vm.warp(block.timestamp + 11);
+        spread.quote(oldId, 1e18);
+        vm.expectRevert(SmilePremiumLib.StaleOraclePrice.selector);
+        spread.quote(newId, 1e18);
     }
 }

@@ -2,6 +2,7 @@
 pragma solidity 0.8.30;
 
 import "forge-std/Test.sol";
+import { Ownable } from "@openzeppelin/contracts/access/Ownable.sol";
 import { ERC20 } from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import { IERC20 } from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import { Math } from "@openzeppelin/contracts/utils/math/Math.sol";
@@ -10,6 +11,7 @@ import { Aqua } from "@1inch/aqua/src/Aqua.sol";
 
 import { MarginVault } from "../src/periphery/MarginVault.sol";
 import { MarginBackstop } from "../src/periphery/MarginBackstop.sol";
+import { SmilePremiumLib } from "../src/periphery/SmilePremiumLib.sol";
 import { AquaOptionSettlement } from "../src/vaults/AquaOptionSettlement.sol";
 import { OptionTokenFactory } from "../src/OptionTokenFactory.sol";
 import { MockV3Aggregator } from "../src/mocks/MockV3Aggregator.sol";
@@ -356,5 +358,46 @@ contract MarginVaultTest is Test {
         vm.prank(buyer);
         vm.expectRevert(MarginVault.NotLp.selector);
         mv.closeRange(0);
+    }
+
+    // ── F2a: settable max price age ──────────────────────────────────────────
+
+    function test_setMaxSpotStaleness_onlyOwner() public {
+        assertEq(mv.maxSpotStaleness(), 1 hours, "default");
+        vm.prank(lp);
+        vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, lp));
+        mv.setMaxSpotStaleness(10);
+        assertEq(mv.maxSpotStaleness(), 1 hours, "a stranger cannot move the bound");
+
+        mv.setMaxSpotStaleness(10);
+        assertEq(mv.maxSpotStaleness(), 10);
+    }
+
+    function test_setMaxSpotStaleness_rejectsAboveUint16() public {
+        // Every range snapshots the bound into a uint16; a larger value must
+        // fail here, not later inside openRange.
+        vm.expectRevert(MarginVault.StalenessTooLong.selector);
+        mv.setMaxSpotStaleness(uint256(type(uint16).max) + 1);
+        mv.setMaxSpotStaleness(type(uint16).max);
+        assertEq(mv.maxSpotStaleness(), type(uint16).max);
+    }
+
+    function test_newRange_snapshotsStaleness() public {
+        uint256 oldId = _openAndShip(CAPACITY, false);
+        mv.setMaxSpotStaleness(10);
+        uint256 newId = _openAndShip(CAPACITY, false);
+
+        (,,,,,,,,,,,, uint16 oldBound) = mv.ranges(oldId);
+        (,,,,,,,,,,,, uint16 newBound) = mv.ranges(newId);
+        assertEq(oldBound, 1 hours, "existing range keeps its snapshot");
+        assertEq(newBound, 10, "new range snapshots the new bound");
+
+        // The oracle answer is now 11 seconds old. Only the premium quote
+        // reads the snapshot; the margin mark has its own staleness rule.
+        vm.warp(block.timestamp + 11);
+        mv.quote(oldId, K, 1e18);
+        vm.expectRevert(SmilePremiumLib.StaleOraclePrice.selector);
+        mv.quote(newId, K, 1e18);
+        assertFalse(mv.isMarkStale(), "the mark is unaffected by the quote bound");
     }
 }

@@ -6,6 +6,7 @@ import { IPriceOracle } from "@1inch/swap-vm/src/instructions/interfaces/IPriceO
 import { BPS } from "@1inch/swap-vm/src/instructions/Fee.sol";
 
 import { SmileMath } from "../swapvm/SmileMath.sol";
+import { BlackScholes } from "../swapvm/BlackScholes.sol";
 
 interface ISigmaSource {
     function sigmaFor(uint256 timeToExpiry) external view returns (uint256);
@@ -14,7 +15,9 @@ interface ISigmaSource {
 /// @notice The vault's put-side premium math (`AquaCollateralVault._putUnitPremiumWad`
 /// and `_putQuote`), lifted into a library with an `isCall` flag so sibling
 /// vaults (SpreadVault) quote off the identical surface — same σ source,
-/// same S5 multiplier, same R2 impact, same R3/R4 spread, same fee
+/// same S5 multiplier, same R2 impact, same R3/R4 spread, the same F2c
+/// delta-sized floor (per option; SpreadVault quotes its legs without it
+/// and sizes one edge per structure) and F2f confidence band, same fee
 /// gross-up — and provably agree with `vault.putQuote` to the wei
 /// (test_quote_putLegMatchesVaultPutQuote). One addition the vault doesn't
 /// have: MIN_QUOTE_SIGMA. σ can be walked toward zero through the
@@ -24,7 +27,7 @@ library SmilePremiumLib {
     uint256 internal constant ALPHA = 2e18;
     uint256 internal constant DEFAULT_SIGMA = 0.8e18;
     uint256 internal constant MIN_QUOTE_SIGMA = 0.2e18;
-    uint256 internal constant MAX_HALF_SPREAD_BPS = 2000;
+    uint256 internal constant MAX_HALF_SPREAD_BPS = BlackScholes.MAX_HALF_SPREAD_BPS;
 
     error BadOraclePrice();
     error StaleOraclePrice();
@@ -41,6 +44,8 @@ library SmilePremiumLib {
         uint16 stalenessSpreadBpsPerHour;
         uint64 impactPerUnit;
         bool isCall;
+        uint16 deviationBps;   // F2c: largest move the quoting oracle can hide, bps of spot (0 on SpreadVault legs)
+        uint256 confSpreadBps; // F2f: k x the oracle's confidence band, bps (SmileMath.readConfSpreadBps)
     }
 
     /// @dev Mirrors AquaCollateralVault._spotWad exactly.
@@ -68,13 +73,42 @@ library SmilePremiumLib {
         returns (uint256 premiumWad)
     {
         uint256 timeToExpiry = t.expiry - block.timestamp;
+        uint256 sigmaStrike = _sigmaStrike(t, timeToExpiry, amountWad, isBuy);
+
+        // R3/R4: half-spread floor + staleness slope; F2c: at least the
+        // delta-sized floor; F2f: plus the confidence band; capped at 20%.
+        uint256 spreadBps = uint256(t.baseSpreadBps) + (uint256(t.stalenessSpreadBpsPerHour) * t.ageSec) / 3600;
+        premiumWad = SmileMath.quote(
+            t.spotWad, t.strike, timeToExpiry, sigmaStrike, t.isCall, isBuy, spreadBps, t.deviationBps, t.confSpreadBps
+        );
+    }
+
+    /// @dev |delta| of one unit at the sigma {unitPremiumWad} quotes it at
+    /// (same smile, S5 multiplier and R2 impact for the side). SpreadVault
+    /// sums the legs' signed deltas into the structure's net delta, which
+    /// sizes its one F2c edge.
+    function unitDeltaWad(Terms memory t, uint256 amountWad, bool isBuy) internal view returns (uint256 deltaWad) {
+        uint256 timeToExpiry = t.expiry - block.timestamp;
+        (, deltaWad) = BlackScholes.price(
+            t.spotWad, t.strike, timeToExpiry, _sigmaStrike(t, timeToExpiry, amountWad, isBuy), t.isCall
+        );
+    }
+
+    /// @dev Quoting sigma at the strike: the tenor sigma (hook or default),
+    /// S5 multiplier, MIN_QUOTE_SIGMA, the smile, then R2 size impact (up on
+    /// the Ask, down on the Bid).
+    function _sigmaStrike(Terms memory t, uint256 timeToExpiry, uint256 amountWad, bool isBuy)
+        private
+        view
+        returns (uint256 sigmaStrike)
+    {
         uint256 sigma = t.sigmaSource != address(0)
             ? ISigmaSource(t.sigmaSource).sigmaFor(timeToExpiry)
             : DEFAULT_SIGMA;
         if (t.sigmaMulBps != 0) sigma = (sigma * t.sigmaMulBps) / 1e4; // S5
         if (sigma < MIN_QUOTE_SIGMA) sigma = MIN_QUOTE_SIGMA;
 
-        uint256 sigmaStrike = SmileMath.smileVol(t.spotWad, t.strike, sigma, ALPHA, t.beta);
+        sigmaStrike = SmileMath.smileVol(t.spotWad, t.strike, sigma, ALPHA, t.beta);
 
         // R2: size-convex impact.
         uint256 impact = (uint256(t.impactPerUnit) * amountWad) / (2 * 1e18);
@@ -84,18 +118,6 @@ library SmilePremiumLib {
             uint256 floorSigma = sigmaStrike / 10;
             sigmaStrike = sigmaStrike > impact ? sigmaStrike - impact : floorSigma;
             if (sigmaStrike < floorSigma) sigmaStrike = floorSigma;
-        }
-
-        premiumWad = SmileMath.premium(t.spotWad, t.strike, timeToExpiry, sigmaStrike, t.isCall, isBuy);
-
-        // R3/R4: half-spread floor + staleness slope, capped at 20%.
-        uint256 halfSpreadBps =
-            uint256(t.baseSpreadBps) + (uint256(t.stalenessSpreadBpsPerHour) * t.ageSec) / 3600;
-        if (halfSpreadBps > MAX_HALF_SPREAD_BPS) halfSpreadBps = MAX_HALF_SPREAD_BPS;
-        if (halfSpreadBps > 0) {
-            premiumWad = isBuy
-                ? Math.ceilDiv(premiumWad * (1e4 + halfSpreadBps), 1e4)
-                : (premiumWad * (1e4 - halfSpreadBps)) / 1e4;
         }
     }
 

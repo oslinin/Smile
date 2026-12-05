@@ -362,9 +362,75 @@ with:
 To enable it at deploy time, set `PYTH` (the Pyth contract address on your
 target chain) and `PYTH_PRICE_ID` (the feed id, e.g. ETH/USD) in `.env` —
 `script/Deploy.s.sol` then deploys `PythSpotAdapter` and wires it in as the
-quoting oracle in place of the raw Chainlink feed. Leave both unset to use
-Chainlink Data Feeds for quoting (the default, and what the Sepolia
+quoting oracle of the main vault, SpreadVault and RfqVault in place of the
+raw Chainlink feed, and sets their allowed price age to `PYTH_MAX_PRICE_AGE`
+seconds, 10 by default (`setMaxSpotStaleness`): the taker chooses which
+signed update to post, so that bound is what stops them shopping for a stale
+price. MarginVault stays on Chainlink for both its mark and its quotes,
+because the worst-of-hour mark walks Chainlink rounds. Leave both unset to
+use Chainlink Data Feeds for quoting (the default, and what the Sepolia
 addresses above run).
+
+**Landing the update and the trade within 10 seconds.** The bound counts
+from Pyth's publish time to the block that runs the trade, so the update
+and the trade must reach the chain close together:
+
+- On fast-block chains (Base, about 2-second blocks; Anvil) a plain wallet
+  can send two transactions, `PythSpotAdapter.refresh` (or
+  `Pyth.updatePriceFeeds`) and then the trade, and both fit inside 10 seconds.
+- On 12-second-block chains (Ethereum mainnet, Sepolia) two transactions
+  always see at least 12 seconds, so the trade reverts with a stale price.
+  The taker must batch the update and the trade in ONE transaction: an
+  EIP-5792 `wallet_sendCalls` batch or a smart-account batch calling
+  `Pyth.updatePriceFeeds` (or `PythSpotAdapter.refresh`) and then the trade.
+  Nothing in this repo batches them for a plain EOA.
+- Otherwise a keeper pushes Pyth updates on a schedule, and the operator
+  deploys with a longer `PYTH_MAX_PRICE_AGE` and a nonzero
+  `PYTH_DEVIATION_BPS` sized for the move that age can hide: at 80% annual
+  volatility ETH moves about 0.1% in a typical minute, so a 60-second age
+  wants at least 10 bps, with room for fast markets. The agents planned for
+  the hackathon can act as that keeper.
+
+`PYTH_MAX_PRICE_AGE` must be 1 to 65,535 seconds and `PYTH_DEVIATION_BPS`
+at most 2,000; `Deploy.s.sol` rejects anything else before deploying. Both
+apply only to the three vaults that quote from Pyth.
+
+Every pricing path also sizes its half-spread for the oracle it quotes from
+(F2c and F2f of Fix 2 in `docs/plans/2026-12-04-agentic-markets.md`). Both
+are owner defaults set with `setOracleSpreadDefaults(deviationBps, confMulBps)`
+and copied into each new range, like the other spread settings:
+
+- **Behind Chainlink (F2c).** The ETH/USD feed posts a new round only after
+  a 0.5% move, so its answer can lag spot by that much with no on-chain
+  signal. With `deviationBps = 50` every half-spread is at least
+  delta × 0.5% × spot / price, about 3% on a 30-day at-the-money call
+  instead of the flat 0.5%. A taker who sees spot move before the feed does
+  then cannot buy below the true value. `Deploy.s.sol` sets 50 on every
+  vault that quotes from Chainlink, MarginVault included.
+- **SpreadVault structures** get the same protection once per structure,
+  not per leg: the legs are quoted with their base spreads only, and the
+  net premium gets one edge of |net delta| × 0.5% × spot, where net delta
+  sums the legs' signed deltas (an iron condor's four legs included). A
+  30-day 3,000/3,200 call spread pays about $1.66 for it, not the $14.71
+  two separately floored legs would charge. The debit is then capped at the
+  structure's maximum payoff (width × units), so a deep in-the-money spread
+  never costs more than it can pay out.
+- **Behind Pyth (F2f).** `deviationBps` is `PYTH_DEVIATION_BPS`, 0 by
+  default (the price age is the bound there). Instead, k × Pyth's
+  confidence band (`PythSpotAdapter.confidenceBps()`, conf / price in bps)
+  is added to the half-spread on the Ask and the Bid. k is `confMulBps`
+  (10,000 = 1.0, the default). Feeds without a band add nothing. k should
+  later be set from the F2e fill markouts (`keeper/markouts.mjs`, which
+  groups fills by band; see `keeper/README.md`).
+
+Both stay inside the 20% half-spread cap. The cap leaves one gap: on
+short-dated options slightly out of the money the delta-sized floor needs
+more than 20%, so it is cut short and the edge is below the move the
+feed can hide. At S = 3,000 a 1-day K = 3,300 call needs about 34% and a
+1-day K = 2,700 put about 33%; from 7 days out the floor fits under the cap
+across strikes 2,400 to 3,600 (`test/OracleSpread.t.sol`). A wider base
+spread does not help, since the cap applies to the whole half-spread;
+quoting from Pyth's fresh prices (`deviationBps` 0) avoids the gap.
 
 ---
 

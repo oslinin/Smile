@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
 
+import { Math } from "@openzeppelin/contracts/utils/math/Math.sol";
+
 /// @notice Minimal interface of the Pyth pull oracle (pyth-sdk-solidity's
 /// IPyth), declared locally to avoid vendoring the SDK for three functions.
 interface IPyth {
@@ -29,6 +31,9 @@ interface IPyth {
 ///
 /// Scope: QUOTING only. Settlement stays on Chainlink rounds, whose on-chain
 /// round history is what makes permissionless expiry bracketing verifiable.
+///
+/// F2f: Pyth also publishes a confidence band with each price; {confidenceBps}
+/// exposes it so the pricing paths can widen quotes by it (SmileMath.readConfSpreadBps).
 contract PythSpotAdapter {
     IPyth public immutable pyth;
     bytes32 public immutable priceId;
@@ -59,10 +64,25 @@ contract PythSpotAdapter {
         view
         returns (uint80 roundId, int256 answer, uint256 startedAt, uint256 updatedAt, uint80 answeredInRound)
     {
-        IPyth.Price memory p = pyth.getPriceUnsafe(priceId);
+        IPyth.Price memory p = _price();
+        return (0, int256(p.price), 0, p.publishTime, 0);
+    }
+
+    /// @notice F2f: Pyth's confidence band for the price {latestRoundData}
+    /// returns, as bps of that price, rounded up: ceil(conf * 1e4 / price).
+    /// Same `getPriceUnsafe` struct, so the band always belongs to the posted
+    /// price the spot comes from, and the same validity checks. Pyth widens
+    /// the band when its publishers disagree or the market moves fast.
+    function confidenceBps() external view returns (uint256) {
+        IPyth.Price memory p = _price();
+        return Math.ceilDiv(uint256(p.conf) * 1e4, uint256(uint64(p.price)));
+    }
+
+    /// @dev The freshest posted Pyth price, checked: positive, pinned exponent.
+    function _price() internal view returns (IPyth.Price memory p) {
+        p = pyth.getPriceUnsafe(priceId);
         require(p.price > 0, BadPythPrice(p.price));
         require(p.expo == -int32(uint32(priceDecimals)), UnexpectedExponent(p.expo, priceDecimals));
-        return (0, int256(p.price), 0, p.publishTime, 0);
     }
 
     /// @notice Convenience for takers: post a signed Hermes update (paying

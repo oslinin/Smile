@@ -131,6 +131,9 @@ contract AquaCollateralVault is AquaApp, Ownable {
         uint128 maxBlockNotional;          // R1: collateral units per block; 0 = uncapped
         uint128 blockNotional;             // R1: running total for lastTradeBlock
         uint64 lastTradeBlock;
+        // Appended so the getter's tuple prefix stays ABI-compatible.
+        uint16 deviationBps;               // F2c: largest spot move the oracle can hide (bps)
+        uint16 confMulBps;                 // F2f: k on the oracle's confidence band (1e4 = 1.0)
     }
 
     struct SeriesRef {
@@ -153,9 +156,13 @@ contract AquaCollateralVault is AquaApp, Ownable {
     uint16 public defaultBaseSpreadBps;
     uint16 public defaultStalenessSpreadBpsPerHour;
     uint64 public defaultImpactPerUnit;
+    /// @notice F2c/F2f defaults snapshotted into NEW authorizations
+    /// (see {setOracleSpreadDefaults}).
+    uint16 public defaultDeviationBps;
+    uint16 public defaultConfMulBps = 10_000;
     /// @notice S2: firmness bond as bps of maxCollateral (1e4 scale); 0 = disabled.
     uint16 public firmnessBondBps;
-    /// @dev Spread caps mirror the instruction's MAX_HALF_SPREAD_BPS.
+    /// @dev Spread caps mirror BlackScholes.MAX_HALF_SPREAD_BPS (every pricing path's cap).
     uint16 internal constant MAX_HALF_SPREAD_BPS = 2000;
     uint16 internal constant MAX_BOND_BPS = 500; // 5% of maxCollateral
     // authId => strike (WAD) => OptionToken address (deployed lazily on first buy)
@@ -219,6 +226,28 @@ contract AquaCollateralVault is AquaApp, Ownable {
         defaultBaseSpreadBps = baseSpreadBps_;
         defaultStalenessSpreadBpsPerHour = stalenessSpreadBpsPerHour_;
         defaultImpactPerUnit = impactPerUnit_;
+    }
+
+    /// @notice F2c/F2f oracle defenses snapshotted into NEW authorizations,
+    /// like the spreads (a shipped call strategy commits to them).
+    /// @param deviationBps_ F2c: the largest spot move the quoting oracle can
+    /// hide, bps. Every half-spread is at least
+    /// ceil(delta x deviationBps x spot / price), so a taker who sees spot
+    /// move before the feed does cannot buy below the true value. 50 for
+    /// Chainlink ETH/USD (it posts after a 0.5% move); 0 when quoting from
+    /// fresh Pyth prices. At most the 20% cap.
+    /// @param confMulBps_ F2f: k, the multiple of the oracle's confidence band
+    /// (Pyth's conf / price, in bps) added to the half-spread on both sides,
+    /// inside the 20% cap; 1e4 = 1.0 (the default), 0 = off. Feeds without a
+    /// band add nothing whatever k is. Set k from F2e's markouts
+    /// (keeper/markouts.mjs): bucket fills quoted from Pyth by the band at
+    /// fill time and raise k until the wide-band buckets' mean 1- and
+    /// 5-minute LP markouts are no longer negative; lower it if they stay
+    /// well positive while fill volume suffers.
+    function setOracleSpreadDefaults(uint16 deviationBps_, uint16 confMulBps_) external onlyOwner {
+        require(deviationBps_ <= MAX_HALF_SPREAD_BPS, "spread too high");
+        defaultDeviationBps = deviationBps_;
+        defaultConfMulBps = confMulBps_;
     }
 
     /// @notice S2: set the firmness bond rate for NEW authorizations.
@@ -286,6 +315,8 @@ contract AquaCollateralVault is AquaApp, Ownable {
         pricing.impactPerUnit = defaultImpactPerUnit;
         pricing.sigmaMulBps = sigmaMulBps;
         pricing.maxBlockNotional = maxBlockNotional;
+        pricing.deviationBps = defaultDeviationBps;
+        pricing.confMulBps = defaultConfMulBps;
         LPAuthorization storage auth = authorizations[authId];
         auth.lp = msg.sender;
         auth.strikeMin = strikeMin;
@@ -368,7 +399,9 @@ contract AquaCollateralVault is AquaApp, Ownable {
             pricing.baseSpreadBps,
             pricing.stalenessSpreadBpsPerHour,
             pricing.impactPerUnit,
-            pricing.sigmaMulBps
+            pricing.sigmaMulBps,
+            pricing.deviationBps,
+            pricing.confMulBps
         );
         bytes memory program = abi.encodePacked(
             uint8(20), uint8(8), uint64(authId),                        // Controls._salt
@@ -982,7 +1015,8 @@ contract AquaCollateralVault is AquaApp, Ownable {
     /// isBuy, Bid otherwise) — the vault-side twin of the SwapVM instruction,
     /// including its hardening layers: the LP vol multiplier (S5), the
     /// size-convex impact for a trade of `amountWad` units (R2), and the
-    /// staleness-scaled half-spread over a base floor (R3/R4).
+    /// half-spread: staleness-scaled over a base floor (R3/R4), at least the
+    /// delta-sized floor (F2c), plus the confidence band (F2f).
     function _putUnitPremiumWad(
         uint256 authId,
         LPAuthorization storage auth,
@@ -1011,16 +1045,14 @@ contract AquaCollateralVault is AquaApp, Ownable {
             if (sigmaStrike < floorSigma) sigmaStrike = floorSigma;
         }
 
-        premiumWad = SmileMath.premium(spot, strike, timeToExpiry, sigmaStrike, false, isBuy);
-
-        // R3/R4: half-spread floor + staleness slope, capped at 20%.
-        uint256 halfSpreadBps = uint256(pricing.baseSpreadBps) + (uint256(pricing.stalenessSpreadBpsPerHour) * ageSec) / 3600;
-        if (halfSpreadBps > MAX_HALF_SPREAD_BPS) halfSpreadBps = MAX_HALF_SPREAD_BPS;
-        if (halfSpreadBps > 0) {
-            premiumWad = isBuy
-                ? Math.ceilDiv(premiumWad * (1e4 + halfSpreadBps), 1e4)
-                : (premiumWad * (1e4 - halfSpreadBps)) / 1e4;
-        }
+        // R3/R4: half-spread floor + staleness slope; F2c: at least the
+        // delta-sized floor; F2f: plus the confidence band; capped at 20%.
+        premiumWad = SmileMath.quote(
+            spot, strike, timeToExpiry, sigmaStrike, false, isBuy,
+            uint256(pricing.baseSpreadBps) + (uint256(pricing.stalenessSpreadBpsPerHour) * ageSec) / 3600,
+            pricing.deviationBps,
+            SmileMath.readConfSpreadBps(address(oracle), pricing.confMulBps)
+        );
     }
 
     function _spotWad(uint256 maxStaleness) internal view returns (uint256 spotWad, uint256 ageSec) {

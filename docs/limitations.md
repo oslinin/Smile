@@ -155,8 +155,19 @@ of any kind**. No contract check can detect what the chain has never been
 told; this window is invisible *by definition*, not by implementation. The
 only defense is pricing: the LP's edge per trade must exceed the expected
 adverse move within the threshold — roughly **Δ × 0.5% × spot** of premium per
-option. The current spread (asymmetric Ask/Bid rounding plus the smile
-markup) is not explicitly calibrated to this floor.
+option. The spread as first built (asymmetric Ask/Bid rounding plus the smile
+markup) was not explicitly calibrated to this floor.
+
+> **Addressed by Fix 2 (December 2026)** — see R4 below. Every pricing path
+> now floors its half-spread at ceil(Δ × deviationBps × spot / price), with
+> `deviationBps = 50` on every vault that quotes from Chainlink, so the edge
+> covers the hidden move on the Ask and the Bid. SpreadVault sizes one such
+> edge per structure from its net delta and caps the debit at the maximum
+> payoff. **Caveat:** the floor stays inside the 20% half-spread cap, which
+> cuts it short on short-dated options slightly out of the money (at
+> S = 3,000, a 1-day K = 3,300 call or K = 2,700 put needs about a third);
+> there the edge is still below Δ × 0.5% × spot. Behind Pyth, the window
+> shrinks to the allowed price age instead (R5).
 
 ### L3. Repricing happens after the trade, not during it
 
@@ -475,6 +486,23 @@ the pre-bump price. Change to `SmileMath` + `OptionPremiumInstruction`.
 as an instruction arg). This is the L2 insurance premium made explicit — the
 minimum edge at which quoting inside the invisible window is
 positive-expected-value.
+
+> **Implemented (Fix 2, December 2026)** — F2c in
+> `docs/plans/2026-12-04-agentic-markets.md`. The rule lives in one place,
+> `BlackScholes.quote` (reached through `SmileMath.quote` by the SwapVM call
+> instruction, the main vault's puts and `SmilePremiumLib`):
+> half-spread = min(20%, max(base + staleness slope,
+> ceil(Δ × deviationBps × spot / price)) + k × confidence band). `deviationBps`
+> is an owner default (`setOracleSpreadDefaults`) snapshotted into each new
+> range, like the other spread knobs, and is carried in the shipped call
+> strategy as a SwapVM instruction arg. `Deploy.s.sol` sets 50 behind
+> Chainlink and `PYTH_DEVIATION_BPS` (default 0) behind Pyth. SpreadVault
+> does not floor each leg: it adds one edge of |net delta| × deviationBps ×
+> spot to the structure's net premium and caps the debit at the structure's
+> maximum payoff. **Caveat:** the 20% half-spread cap wins over the floor,
+> so short-dated, slightly out-of-the-money options (1 day, about 10% out of
+> the money) are quoted below it. `test/OracleSpread.t.sol` checks the floor
+> on a strike grid at 30, 7 and 1 days.
 
 ### Phase 2 — Shrink the staleness window itself
 
