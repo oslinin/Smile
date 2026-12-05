@@ -260,7 +260,7 @@ Passive LPs on the formula get the flow the agents pass on. `keeper/spreads.mjs`
    - Hedera testnet: `DeployAgents` plus the demo with `HCS_TOPIC=0.0.11746620`, so the HCS record includes bids.
    - Optionally Sepolia: Bloxchain is official there, so the A5a flow can run without a fork.
    - Then update the subgraph's RfqVault address and the frontend address maps.
-3. **Submission write-up**, refreshed against the final numbers (last).
+3. **Submission write-up:** refreshed on December 5 ([submission-agentic-markets.md](../submission-agentic-markets.md): outcome, demo, app, limitations AM1 to AM12). Update the addresses after the final deploy.
 4. **Vercel unfreeze.** Delete `frontend/vercel.json`, push, and switch the production branch (version 1, "Deployment during the hackathon").
 5. **Video** (the user records it). The script is in version 1's A6. Add step 7b and the open-interest line if the Bloxchain mode is shown.
 

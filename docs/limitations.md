@@ -1,5 +1,7 @@
 # Known Limitations, Risks, and Recommendations
 
+> L1 to L15 cover versions 1 and 2. Version 3 (Agentic Markets 2026) has its own list, AM1 to AM12, in [submission-agentic-markets.md](submission-agentic-markets.md#limitations).
+
 This document is the honest record of Smile's design trade-offs. It captures a
 series of design discussions from development so the reasoning survives the
 sessions that produced it. It is written for three audiences:

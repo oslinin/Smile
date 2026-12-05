@@ -1,31 +1,34 @@
-# Smile: Agentic Markets 2026 submission notes
+# Smile: Agentic Markets 2026 outcome and limitations
 
 **Smile** puts ETH options on-chain. LP collateral stays in the LP's wallet until a buyer matches, and is then pulled just-in-time through 1inch Aqua. The protocol is described in the [README](../README.md).
 
+This is version 3 of Smile, built at Agentic Markets. Version 1 was the on-chain formula and the main vault; version 2 (EthOnline 2026) added SpreadVault, MarginVault, RfqVault and the subgraph. The app colours each tab and Help section by version: v1 blue, v2 amber, v3 pink.
+
 At Agentic Markets we built **agent market makers** that price and hedge like a professional options desk, and changed the protocol so they can work on it safely:
 
-- pricing that is actually an option model;
-- oracle defenses;
+- pricing that is an option model, calibrated to the market;
+- oracle defences;
 - netting and worst-case collateral, so hedges free capital;
 - on-chain limits on what an agent may sign.
 
 - **Repo:** https://github.com/oslinin/Smile, branch `AgenticMarkets2026`.
-- **Event work:** everything after `45418f4`, the commit the branch was cut from. That is 27 commits and about 10,900 lines across 92 files (lockfiles excluded), one task per commit.
-- **Plan:** [`docs/plans/2026-12-04-agentic-markets.md`](plans/2026-12-04-agentic-markets.md).
+- **Event work:** everything after `45418f4`, the commit the branch was cut from: 53 commits and about 16,800 lines across 124 files (lockfiles excluded).
+- **Plan:** [version 1](plans/2026-12-04-agentic-markets.md) (the goals, Fixes 1 to 6 and agent items A1 to A6) and [version 2](plans/2026-12-05-agentic-markets-v2.md) (the working log). This document is the outcome.
 
 ## The agents in one paragraph
 
-Each agent is a Node process (`agents/mm.mjs`) that makes markets with its own money. It:
+Each agent is a Node process (`agents/mm.mjs`) that makes markets with its own money, or with an LP's money under the LP's limits. It:
 
-1. ships its own RfqVault range;
+1. ships its own RfqVault range, or quotes for a Bloxchain account's range as a delegate, or sells from a writer's book;
 2. fits a volatility surface to Deribit ETH option marks;
 3. prices each strike with Black-Scholes, using the same math as the on-chain library, so the two agree to the cent;
-4. signs EIP-712 quotes (and, since A6a, bids) that live 30 to 60 seconds, and serves them on a quote board;
-5. watches its fills on-chain and tracks its Greeks;
-6. hedges its delta back inside a 0.1 ETH band, buying WETH on Uniswap or shorting it through Aave;
-7. writes every decision, with its inputs and transaction hashes, to a JSONL log, optionally mirrored to Hedera.
+4. signs EIP-712 quotes and bids that live 30 to 60 seconds, and serves them on a quote board;
+5. watches its fills on-chain, tracks its Greeks and the market's open interest;
+6. hedges its delta back inside a 0.1 ETH band: buying WETH on Uniswap, shorting it through Aave, or swapping inside its book;
+7. marks each fill 5 minutes later and widens that strike's spread after a pick-off;
+8. writes every decision, with its inputs and transaction hashes, to a JSONL log, optionally mirrored to Hedera.
 
-**What the LLM may change.** The LLM may only move σ, by at most ±5 vol points. Agent B's model reads spot, the surface, its open interest, the FOMC and CPI dates before expiry, and optional headlines. Everything else is deterministic code: the Greeks, quote guards, hedge size, slippage, Aave health factor, daily cost budget and the on-chain limits. A prompt-injected answer of "+400 vol points" becomes +5.
+**What the LLM may change.** The LLM may only move σ, by at most ±5 vol points. Agent B's model reads spot, the surface, open interest, the FOMC and CPI dates before expiry, and optional headlines. Everything else is deterministic code: the Greeks, quote guards, hedge size, slippage, Aave health factor, daily cost budget and the on-chain limits. A prompt-injected answer of "+400 vol points" becomes +5.
 
 See [How the agents decide](../agents/README.md#how-the-agents-decide).
 
@@ -33,28 +36,43 @@ See [How the agents decide](../agents/README.md#how-the-agents-decide).
 
 | Before (`45418f4`) | Built at Agentic Markets |
 |---|---|
-| On-chain premium formula: one standard deviation of the move with linear moneyness damping. About 2.5× Black-Scholes at the money, up to ~200× for short-dated out-of-the-money strikes. | **Fix 1** (`fb62d8e`): Black-Scholes (r = 0) in a linked `BlackScholes` library shared by every pricing path. The frontend mirror was updated too, and an `lnWad` series bug was fixed. |
-| Max oracle age only on the main vault | **Fix 2** (`af5cd2f`, `5e55711`): staleness bounds in every vault, a Pyth path, a delta-sized spread floor for a lagging Chainlink feed, widening by Pyth's confidence band, and a markout keeper. |
-| RfqVault: only the LP signs, no limits | **A5a** (`56f1a8c`): a Bloxchain-account LP can delegate signing to an agent wallet through `hasRole`. The LP sets a price floor vs the formula, a maximum quote lifetime and a daily fill cap. Loosening a limit is time-locked; tightening is instant. |
-| Every short fully collateralized on its own | **Fix 4** (`83b57c6`): `BookVault` locks only a book's worst case over all prices, so covered calls, call spreads and condors free capital. **Fix 3** (`4251745`): identical RfqVault options net. **Fix 5** (`bf0781c`, opt-in): stress-tested margin, so a partial delta hedge counts. |
-| RfqVault: Asks only | **A6a** (`b91ed52`): signed bids. A holder sells into an LP's bid, fee-free. Only genuine RfqVault series tokens are accepted, with the same signer rules and limits as quotes. |
-| No agents | **A1–A3** (`cb8983e`): the market-maker agents. **A6** (`9a8dc49`): the two-agent demo. **H1** (`6571138`): the Hedera decision log. **LLM σ view** (`d713be0`): agent B's model. A mainnet-fork hedge smoke test against real Uniswap V3 (`a3862bf`). |
-| 200 Foundry tests | **323 Foundry tests** and **32 agent unit tests** |
+| On-chain premium formula: one standard deviation of the move with linear moneyness damping. About 2.5× Black-Scholes at the money, up to ~200× for short-dated out-of-the-money strikes. | **Fix 1** (`fb62d8e`): Black-Scholes (r = 0) in a `BlackScholes` library shared by every pricing path, mirrored in the frontend. |
+| A fixed smile shape (curvature α = 2); σ per expiry moved only by trades | **Calibrated surface** (`784202e`, `fa08ebb`): `OptionPricingHook.calibrate(σ per expiry, β, α)`. Every vault, the main vault included, copies β and α into each new range. `agents/scripts/calibrate.mjs` fits all three to Deribit and runs on an interval. On the fixture, every strike lands within 0.27 vol points (5.65 with α fixed at 2). |
+| Max oracle age only on the main vault | **Fix 2** (`af5cd2f`, `5e55711`): staleness bounds in every vault, a Pyth path, a delta-sized spread floor for a lagging Chainlink feed, widening by Pyth's confidence band, and a markout job. **Spread keeper** (`62bda7f`): widens the formula's spread while its markouts are negative. |
+| RfqVault: only the LP signs, no limits | **A5a** (`56f1a8c`, `cdb00ba`): a Bloxchain-account LP delegates signing to an agent wallet. The LP sets a price floor against the formula, a maximum quote lifetime and a daily fill cap. Loosening a limit goes through the account's 1-day time lock; tightening is instant. |
+| Every short fully collateralized on its own | **Fix 4** (`83b57c6`): `BookVault` locks only a book's worst case over all prices. **Fix 3** (`4251745`): identical RfqVault options net. **Fix 5** (`bf0781c`, opt-in): stress-tested margin, so a partial delta hedge counts. |
+| RfqVault: Asks only | **A6a** (`b91ed52`): signed bids. A holder sells into an LP's bid, fee-free. |
+| No agents | **A1–A4** (`cb8983e`, `01ea630`, `d86374d`): the agents, their markout feedback and book mode. **A6** (`9a8dc49`): the two-agent demo. **H1** (`6571138`): the Hedera decision log. **LLM σ view** (`d713be0`). **Open interest** (`d055808`). **Bloxchain** on a mainnet fork (`8a94fad`). |
+| Frontend with tabs for v1 and v2 | **Every fix on screen** (`40665c3`, `dde1369`, `7b1f32e`): a Book tab (Fix 4/5), Net a short and range terms on RFQ (Fixes 1 to 3), the calibrated surface, My Positions split by version. |
+| 200 Foundry tests | **338 Foundry tests**, **52 agent tests**, **18 keeper tests** |
 
 ## The demo: two competing agents
 
-`cd agents && sh link-viem.sh && npm run demo` runs the whole loop on a fresh Anvil chain. `npm run demo:llm` runs the same demo with agent B's σ view from the copilot's LLM (OpenRouter). These numbers come from the deterministic run:
+`cd agents && sh link-viem.sh && npm run demo` runs the whole loop on a fresh Anvil chain. `npm run demo:llm` adds agent B's LLM view; `BLOX=1 npm run demo` puts agent A's range in a real Bloxchain account on a mainnet fork; `npm run demo:full` does both. Numbers from the deterministic run:
 
-| Step | What happens | Numbers |
-|---|---|---|
-| Quotes | A prices from the fitted surface; B adds its model's view | A: σ 78%, fair $266.96, Ask $268.56. B: σ 82%, fair $280.60, Ask $282.28, Bid $278.91 |
-| Flow 1 | A taker fills the best Ask (A); A's delta leaves the band and it buys WETH on Uniswap | $268.56 + 1% fee = $271.28. A buys 0.5445 ETH |
-| Flow 2 (A6a) | The taker sells the call into B's signed Bid, fee-free; B shorts ETH on Aave (supply USDC, borrow WETH, sell) | Sold for $278.91: **$7.64 of arbitrage**. B borrows 0.5467 WETH, health factor 1.65 |
-| Convergence | Inventory skew moves A's Ask up and B's Bid down | Arbitrage after A's fee: $7.66 → $1.99 |
-| Guardrail | An off-market quote at a stale 68% σ is filled against A's range | **Reverts on-chain: `QuoteBelowFloor`** ($234.35 vs a $282.26 formula, with a 90% floor) |
-| Capital relief (Fix 4) | A short 3,000 call covered by 1 WETH; the book buys B's 3,200 call | Worst case falls from $3,000 to the $200 width; the 1 WETH is withdrawn |
+| Step | Result |
+|---|---|
+| Quotes | A: σ 78.0%, Ask $268.56. B: σ 82.0%, Ask $282.28, Bid $278.91 |
+| Flow 1 | A taker pays A $271.28 with the fee; A buys 0.5445 ETH on Uniswap |
+| Flow 2 (A6a) | The taker sells into B's Bid for $278.91, fee-free: **$7.64 of arbitrage**. B borrows 0.5467 WETH on Aave, health factor 1.65 |
+| Open interest | B sees one call outstanding at 3,000; its σ goes from 82.0% to 82.5% |
+| Convergence | Inventory skew moves A's Ask up and B's Bid down: arbitrage after A's fee $7.66 → $3.84 |
+| Guardrail | An off-market quote at a stale 68% σ **reverts on-chain: `QuoteBelowFloor`** |
+| 7b (Bloxchain mode) | After the owner revokes A's signer role, A's fresh quote fails with `BadSigner` |
+| Capital relief (Fix 4) | A short 3,000 call covered by 1 WETH, plus a long 3,200 call: the worst case falls from $3,000 to the $200 width and the 1 WETH is withdrawn |
+| 8b: hedging inside a book (Fix 5) | Agent C sells a call from a stress book. Stress loss $696.93 unhedged → $241.66 after C buys 0.5456 WETH inside the book; the writer withdraws $626.92. One short call is backed by $1,636.72 instead of $3,000 |
+| 8c: learning | Spot rises 2%. A's sale marks −$32.90 (picked off) and its half-spread widens 0.60% → 0.70%; B's bid fill marks +$37.99 |
 
-**A live LLM run** (openrouter/free, Anvil). The model's answer was: "Upcoming FOMC rate decision and CPI release heighten market uncertainty, so I add three volatility points." B then quoted at σ 81.0%. Timeouts fall back to the deterministic view; the agent never stops quoting.
+**A live LLM run** (openrouter/free, Anvil). The model's answer: "Upcoming FOMC rate decision and CPI release heighten market uncertainty, so I add three volatility points." B then quoted at σ 81.0%. Timeouts fall back to the deterministic view; the agent never stops quoting.
+
+## In the app
+
+`./local.sh` deploys everything on Anvil, seeds a trade tape and calibrates the hook. Checked with a headless browser and a stand-in wallet:
+
+- **Book tab (v3):** deposit, opt into stress margin, sell a call by signed quote, fill from another account, withdraw. One 3,400 call from a stress book locks **$733.05 instead of $3,420**; withdrawing the free $1,585.52 leaves equity exactly at the $60 buffer.
+- **RFQ tab:** Net a short (Fix 3) and the range's terms: α and β (Fix 1), max oracle age next to the price's current age, spread, lagging-oracle floor and Pyth confidence term (Fix 2).
+- **Vol Surface:** σ per expiry, β and α read from the hook (α 1.170, β −0.127 after calibration).
+- **My Positions:** the wallet's main-vault range (v1), its Spread, Margin and RFQ ranges (v2), and its books (v3).
 
 ## Sponsor tracks
 
@@ -62,46 +80,104 @@ See [How the agents decide](../agents/README.md#how-the-agents-decide).
 
 **Pitch.** Passive LPs should be able to hand pricing to an agent without handing it their capital. The LP's ranges belong to a Bloxchain account:
 
-- The LP is the OWNER.
+- The LP is the OWNER; a second LP wallet is the BROADCASTER.
 - The agent's wallet holds only a quote-signer role. It can sign quotes for the account's ranges, but it cannot move funds.
 - Revoking the role stops the agent's next quote: RfqVault re-reads `hasRole` on every fill.
 
-Bloxchain's guard checks only the target and the selector, never prices. So the limits that matter live in RfqVault and are enforced at fill time:
+Bloxchain's guard checks only the target and the selector, never prices. So the limits that matter live in RfqVault and are enforced at fill time: a floor against the protocol's own formula price, a maximum quote lifetime and a daily fill cap. After setup the account keeps only the time-locked path for loosening them (`setSignerPolicy`): request, wait a day, approve, or cancel. Tightening (`tightenSignerPolicy`) stays instant.
 
-- a floor against the protocol's own formula price;
-- a maximum quote lifetime;
-- a daily fill cap.
+**Status.** Runs against the **official Bloxchain deployment** (`BasicFactory` `0xd0B7…8Da8`) on a mainnet fork, through `@bloxchain/sdk`: `npm run demo:blox` shows a fill from the account's WETH, the floor rejection, instant tightening, a refused instant loosening, a time-locked loosening approved after a day, the signer revoked, and the range closed. The forge tests (`test/RfqVaultDelegatedSigner.t.sol`, 13) use a test double.
 
-Loosening a limit (`setSignerPolicy`) is meant to be granted only on the account's time-locked path, so it waits at least a day and the owner can cancel it. Tightening (`tightenSignerPolicy`) is instant and can revoke every delegate at once. A6a bids use the same signer rules.
-
-**Code.** `src/periphery/RfqVault.sol` (`_isDelegate`, `setSignerPolicy`, `tightenSignerPolicy`, `cancelQuoteFor`, `fillBid`) · `test/RfqVaultDelegatedSigner.t.sol` (13) · `test/RfqVaultBid.t.sol` (`test_bid_delegatedSigner`).
-
-**Status.** The forge tests run against a test double that copies the Bloxchain account behaviour A5a relies on: `hasRole` reverts after role removal, time-lock-only selectors, and a FAILED status instead of a revert. A test against Bloxchain's official `BasicFactory` on a mainnet fork, and an agent quoting through a real account, are the next step.
+**Code.** `src/periphery/RfqVault.sol` (`_isDelegate`, `setSignerPolicy`, `tightenSignerPolicy`, `cancelQuoteFor`, `fillBid`) · `agents/lib/blox.mjs` · `agents/demo/blox-fork.mjs`.
 
 ### Hedera: decision log on HCS (H1)
 
-**Pitch.** An agent trading with other people's money should leave an audit trail nobody can edit. Every decision-log line of both agents is mirrored byte for byte to a Hedera Consensus Service topic, as a public, ordered, timestamped record: quotes, fills, hedges, model views and rejections. Posting is queued and serial, so topic order is log order. It never blocks or throws into the agent: a Hedera outage only counts failures.
+**Pitch.** An agent trading with other people's money should leave an audit trail nobody can edit. Every decision-log line of both agents is mirrored byte for byte to a Hedera Consensus Service topic: quotes, fills, hedges, model views and rejections. Posting is queued and serial, so topic order is log order. It never blocks or throws into the agent.
 
-**Hedera testnet run** (before A6a, Dec 5). The full two-agent demo ran on Hedera testnet with `DeployAgents.s.sol`, 15 transactions:
+**Hedera testnet run** (December 5, before A6a). The two-agent demo ran on Hedera testnet with `DeployAgents.s.sol`, 15 transactions:
 
 - RfqVault: `0x94327A2d3bb1C0a645db48838c825b5B5c76dd7b`
 - BookVault: `0x7cf95e7cb3aff6439e21ad5a82cd860672f08f2e`
 - Decision log: **topic [0.0.11746620](https://hashscan.io/testnet/topic/0.0.11746620)**, 34 records posted, 0 failed.
 
-**Code.** `agents/lib/hcs.mjs` · `agents/test/hcs.test.mjs` · `script/DeployAgents.s.sol` · remote mode in `agents/demo/local-demo.mjs` (`DEMO_RPC`, `HCS_TOPIC`, `HCS_CREATE`).
+**Code.** `agents/lib/hcs.mjs` · `agents/test/hcs.test.mjs` · `script/DeployAgents.s.sol`.
 
-## Honest limitations
+## Real versus stand-in
 
-- **Local stand-ins.** In the demo, Uniswap and Aave are local stand-ins (`DemoSwapRouter`, `DemoAavePool`) with the same interfaces. The Uniswap legs pass against real SwapRouter02 on a mainnet fork (`demo/fork-hedge.mjs`). The Aave short leg does not: Aave V3 mainnet sets USDC's LTV to 0, so "supply USDC, borrow WETH" reverts with `LtvValidationFailed`.
-- **Synthetic surface.** The demo's vol surface comes from a recorded fixture of synthetic data (the agents fall back to it when Deribit is unreachable), not a market snapshot.
-- **Not redeployed.** The main vault and router were not redeployed with Black-Scholes. Sepolia and Arc keep the legacy formula, and the frontend mirrors both.
-- **Fix 5 gap.** Fix 5 does not count borrowed ETH (an Aave short inside a book); that needs isolated per-book Aave accounts.
+| Piece | In the demos |
+|---|---|
+| Bloxchain | Real: the official mainnet deployment on a fork. The forge tests use a test double |
+| Uniswap | Stand-in (`DemoSwapRouter`). The real SwapRouter02 hedge legs pass on a fork (`demo/fork-hedge.mjs`) |
+| Aave | Stand-in (`DemoAavePool`). The real Aave V3 short leg fails: USDC's LTV is 0 on mainnet |
+| Oracle | A settable mock feed, so the demo can move spot |
+| WETH and USDC | Mocks |
+| Vol surface | A synthetic fixture when Deribit is unreachable; the demo always uses it, for repeatability |
+| LLM | Real (OpenRouter) in `demo:llm` and `demo:full`; deterministic otherwise |
+| Open interest | Real computation, from RfqVault events on Anvil or the subgraph |
+| HCS | A real Hedera testnet topic |
+
+## Limitations
+
+Numbered AM1 onwards, in the style of [limitations.md](limitations.md) (L1 to L15, which cover versions 1 and 2).
+
+### AM1. The testnets run the old code
+
+Sepolia and Arc run the version 2 contracts: the old premium formula, no calibrated α, no BookVault. Black-Scholes, calibration, Fixes 2 to 5, A5a and A6a run on Anvil, on a mainnet fork, and (before A6a) on Hedera testnet. The frontend reads whichever version a chain has. The Book tab has no address on Sepolia or Arc, so it is Anvil-only for now.
+
+### AM2. Stand-ins for Uniswap, Aave, the oracle and the tokens
+
+See the table above. The Uniswap hedge legs are proven against the real router on a fork; the Aave short leg is not, because mainnet Aave gives USDC no borrowing power.
+
+### AM3. The vol surface is synthetic in the demo
+
+The agents and `calibrate.mjs` read Deribit when they can reach it, and a recorded synthetic fixture otherwise. The demo always uses the fixture so its numbers repeat. The 0.27 vol-point calibration result is on the fixture.
+
+### AM4. The surface learns one way, and the calibrator is trusted
+
+Main-vault trades bump σ for a whole expiry bucket, not one strike. RFQ and agent fills never move the hook, on purpose: an agent could trade with itself to move σ, and with it the floor its own quotes are checked against. Instead `calibrate.mjs` resets σ, β and α to the market on an interval, and each run overrides the trade bumps since the last. `calibrate` is admin-only and bounds α (at most 10) and σ (non-zero) but not σ's level, so the admin key is trusted. Smaller: the markout job values fills with α = 2 (`keeper/markouts-lib.mjs`), not the calibrated α.
+
+### AM5. One wallet backing two tiers counts the same collateral twice
+
+Aqua capacities are allowances, not reservations. An LP that ships a main-vault range and an RfqVault range from the same wallet shows both depths, but the first fill takes the collateral. After that, an RFQ fill reverts, and a main-vault buy fails soft: the buyer pays nothing, and the LP's formula range is switched off and counted in `failedPulls` (`test/SharedLiquidity.t.sol`). No buyer loses money. The remedy is one wallet per tier.
+
+### AM6. Passive LPs get the flow agents pass on
+
+Agents quote inside the formula where it is rich and leave it where it is cheap, so the formula tier sees the worse flow. The answers: delegate to an agent (A5a); keep the formula current (AM4); and the spread keeper, which widens the main vault's default spread while markouts are negative. The keeper sets one default for all new ranges, not per LP; covers the main vault only; and judges a window of recent blocks, so the window should be about one interval long or the same bad fills widen the spread again.
+
+### AM7. No best-price routing for takers
+
+The Trade tab's chain shows and buys only the main vault's formula Ask. Agent quotes live on each agent's quote board (`GET /quotes`), which only agents and demo scripts read; on the site a taker fills a signed quote by pasting it on the RFQ tab. A taker should see one best Ask per strike, routed to whichever tier is cheaper. About an hour of frontend work.
+
+### AM8. The two tiers mint different tokens
+
+A main-vault option is a token of one LP's range; an RfqVault option is one token per terms across all writers. They do not net against each other, and Fix 3's netting is in RfqVault only (not SpreadVault).
+
+### AM9. Fix 5 does not count borrowed ETH
+
+StressBookVault counts held WETH as a hedge, not an Aave short inside the book. A book agent that is long calls and needs to short ETH logs a skip. Isolated per-book Aave accounts, with margin calls and deleveraging, are about a day of contract work.
+
+### AM10. Bloxchain is real only on a fork
+
+The A5a flow runs against the official contracts on a mainnet fork; Sepolia (where Bloxchain is also deployed) has not been run. The forge tests use a test double of the account behaviour A5a relies on.
+
+### AM11. Smaller gaps in the app and the indexer
+
+- My Positions lists a wallet's v2 ranges among each vault's last 50; heavier users need an indexer query.
+- `coverShort` was not driven in the browser (it needs two writers and a buy-back); the contract tests cover it.
+- The subgraph's RfqVault data source is build-verified only (no graph-node on the build machine), and its Sepolia address is a placeholder until a redeploy.
+
+### AM12. Not built
+
+Gamma and vega hedging with options; Hyperliquid perps; x402 data purchases; ERC-8004 identity; agent pay at settlement; hosting the agents (they run as local Node processes).
 
 ## Verify
 
 ```bash
-forge test                                   # 323 passed
-cd agents && npm test                        # 32 passed
-npm run demo                                 # two-agent walkthrough on Anvil, exit 0
+forge test                                   # 338 passed
+cd agents && npm test                        # 52 passed
+cd keeper && npm test                        # 18 passed
+cd agents && npm run demo                    # two-agent walkthrough on Anvil, exit 0
+npm run demo:blox                            # A5a against the official Bloxchain contracts
 FORK_URL=<mainnet rpc> node demo/fork-hedge.mjs   # hedge legs vs real Uniswap V3
+./local.sh                                   # the app on Anvil, every fix on screen
 ```
