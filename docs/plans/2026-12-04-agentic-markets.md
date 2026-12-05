@@ -168,6 +168,8 @@ Under Black-Scholes, sigma means implied volatility. Today's default (`DEFAULT_S
 - `test_bs_monotoneInStrike`: call prices fall and put prices rise as the strike rises.
 - `test_bs_spreadBounds`: every spread is worth between zero and its strike width.
 - `test_bs_expiryLimit`: as T goes to zero, the price goes to intrinsic value.
+- `test_surface_calibratesAcrossStrikes`: one LP range funds many strikes, all priced from one shared surface (σ per expiry bucket in the hook, skew β, curvature α = 2). Set σ and β from a fit to Deribit marks (the agents' `fitSmile`, where a = σ, b = σ·β, c = σ·α). The formula's implied vol at every market strike must then be within a stated tolerance (about 1 vol point), and an agent quote from the same fit must pass the delegate floor at every strike. Record the error at the far strikes that α = 2 cannot fit.
+- `test_surface_bumpMovesWholeBucket`: a fill at one strike moves σ, and so the price, of every strike in that expiry bucket by the same 0.5 vol points. This documents that order flow sets the level per expiry, not the shape across strikes.
 - Update tests that hard-code formula outputs. Record the new repeat-buy gas from `GasProbe`.
 
 **Verify:** `forge build --sizes`; `forge test`; `cd frontend && npx tsc --noEmit`; on Anvil, `cast call` a put quote and compare it with an off-chain Black-Scholes value.

@@ -190,6 +190,7 @@ The demos:
 - **Gamma and vega hedging** with options, and Hyperliquid perps (optional).
 - **x402** data purchases and forecast sales; **ERC-8004** identity and reputation; **agent pay** (a profit share at settlement).
 - **Fix 3 in SpreadVault:** netting is in RfqVault only.
+- **Vol surface calibration (Fix 1).** No test or script fits the on-chain surface to the market. Trades move σ per expiry bucket (±0.5 vol points per main-vault fill; RfqVault, SpreadVault and MarginVault fills do not feed it). β is set only by the admin, and α is a constant 2. So one LP's range follows the market's level per expiry but not its shape across strikes. That also skews the agents' floor and bid cap, which are measured against `formulaQuote`. Version 1 now lists the two missing tests under Fix 1.
 - **Fix 1 redeploy:** the main vault and router were not redeployed (the planned fallback).
 
 ## Demo numbers (Anvil, deterministic view)
