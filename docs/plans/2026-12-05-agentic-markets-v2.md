@@ -5,7 +5,7 @@ This version records where each item of [version 1](2026-12-04-agentic-markets.m
 - **Deadline:** December 6 at noon Eastern (17:00 UTC).
 - **Branch:** `AgenticMarkets2026`. Nothing pushed yet.
 - **Rule since December 5:** no testnet deploys until everything works on Anvil (the user's call). One final deploy at the end, with the user's OK.
-- **Tests:** forge 330 passed; agents 49 passed (with markout feedback); before that, agents 47 (after merging the review fixes, `d7a39ce`). The plain Anvil demo, the `BLOX=1` demo and `demo:blox` all exit 0.
+- **Tests:** forge 330 passed; agents 50 passed (with markout feedback and book mode); before that, agents 47 (after merging the review fixes, `d7a39ce`). The plain Anvil demo, the `BLOX=1` demo and `demo:blox` all exit 0.
 - **Pushed:** `AgenticMarkets2026` at `d7a39ce`. Vercel builds for the branch are still off (`frontend/vercel.json`).
 
 ## How a signed quote works, and what delegation adds
@@ -69,10 +69,10 @@ The merge added:
 | Fix 3: netting in RfqVault | Done | `4251745` | Was in the cut order; built anyway |
 | Fix 4: vault-held book account | Done | `83b57c6` | |
 | Fix 5: stress-tested margin | Done, opt-in | `bf0781c` | Borrowed ETH inside a book is not built |
-| A1–A3: market-maker agents | Done, except hedging inside a book | `cb8983e` | Gamma/vega hedging with options and Hyperliquid perps are not built. The agents hedge from a separate wallet, so the hedge earns no collateral relief (A3's last bullet); see "Not built" |
+| A1–A3: market-maker agents | Done | `cb8983e`, book mode in the December 5 late commits | Book mode hedges inside a stress-margin book for collateral relief (agent C). Gamma/vega hedging with options, Hyperliquid perps, and short-ETH hedges inside a book are not built |
 | A4: data and learning | Partly | `d055808`, `01ea630` | Subgraph open interest feeds B's quotes; markout feedback adjusts spreads (below). x402 data purchases are not built |
 | A5: open participation, business models | Partly | | Open quote boards and signed quotes, yes. x402, ERC-8004 identity and profit-share pay are not built |
-| A5a: Bloxchain-governed signer | Done, **real contracts on a mainnet fork** | `56f1a8c`, `8a94fad`, `e95370a`, and the time-lock commit | See "Bloxchain on the fork" and "Time-locked loosening" |
+| A5a: Bloxchain-governed signer | Done, **real contracts on a mainnet fork** | `56f1a8c`, `8a94fad`, `e95370a`, `cdb00ba` | See "Bloxchain on the fork" and "Time-locked loosening" |
 | A6: two-agent demo | Done | `9a8dc49` and later | Numbers below |
 | A6a: signed bids | Done | `b91ed52` | Was in the cut order; built anyway |
 | H1: HCS decision log | Done, one testnet run | `6571138`, `20e545c` | That run predates A6a |
@@ -154,7 +154,7 @@ The demos:
 - **Inputs:** sold fills are marked at the LP premium without the protocol fee (`QuoteFilled`).
 - **Relation to F2e:** `keeper/markouts.mjs` (F2e) measures the same thing for every fill on the protocol; the agents now act on their own.
 - **No ML:** no weights are trained; it is a bounded feedback rule.
-- **Demo step 8b:** spot rises 2% and the agents' clock moves 5 minutes. A's sale marks −$32.90 (picked off) and its 3000 half-spread widens from 0.60% to 0.70%. B's bid fill marks +$37.99, and B's spread stays at the base.
+- **Demo step 8c:** spot rises 2% and the agents' clock moves 5 minutes. A's sale marks −$32.90 (picked off) and its 3000 half-spread widens from 0.60% to 0.70%. B's bid fill marks +$37.99, and B's spread stays at the base.
 
 ### Time-locked loosening and the account's other calls (A5a)
 
@@ -167,10 +167,26 @@ The demos:
   - **7:** the fork's clock moves 1 day and a requested loosening is approved. The account closes the range with `revokeRange` and Aqua `dock`.
 - **Two-agent demo:** in the `BLOX=1` demo, A's limits are locked the same way after setup.
 
+### Agents hedging inside a book (A3, Fix 5)
+
+- **Book mode.** `cfg.book = { address, writer }` makes an agent a book's named agent instead of an RfqVault LP:
+  - it signs BookVault quotes for the writer;
+  - it books `OptionSold` fills;
+  - it hedges with `BookVault.swap` inside the book, within the writer's slippage limit;
+  - it sells only the WETH it bought.
+- **Collateral relief.** In a StressBookVault book the hedge WETH counts in the stress test, so it frees collateral. This is version 1's A3 rule that "hedges count only inside the vault-held book account".
+- **Short-ETH hedges** (for long calls) would need an Aave position inside the book. That is not built, so the agent logs a `skip` and sends nothing.
+- **Demo step 8b (agent C):**
+  - The writer opts a book into stress margin, deposits $2,000 and names agent C.
+  - C signs a book quote; the taker pays $268.56.
+  - Unhedged stress loss: $696.93. C buys 0.5456 WETH inside the book, and the stress loss falls to $241.66.
+  - The writer withdraws the spare $626.92. One short call is now backed by 0.5456 WETH ($1,636.72) instead of Fix 4's 1 WETH ($3,000).
+- **Supporting change:** the demo links the `BlackScholes` library when it deploys StressBookVault.
+
 ### Not built (corrected list)
 
 - **Aave short inside a book (Fix 5).** Version 1 put the Aave position (USDC supplied, WETH borrowed) inside the book, with margin calls and deleveraging. StressBookVault handles partial hedges with held WETH only. This is new contract work, about a day.
-- **Agents hedging inside a book (A3).** Version 1: hedges count for collateral only inside the vault-held book. The agents quote from RfqVault ranges and hedge from a separate wallet, so their hedge lowers risk but frees no collateral. **In progress** (the user asked for it on December 5).
+- ~~Agents hedging inside a book (A3).~~ **Built late on December 5** (see "Agents hedging inside a book" above). Agents A and B still hedge from their own wallets; agent C shows the book version.
 - **Gamma and vega hedging** with options, and Hyperliquid perps (optional).
 - **x402** data purchases and forecast sales; **ERC-8004** identity and reputation; **agent pay** (a profit share at settlement).
 - **Fix 3 in SpreadVault:** netting is in RfqVault only.
@@ -188,7 +204,8 @@ The demos:
 | Guardrail | 68%-vol quote fails with `QuoteBelowFloor` |
 | 7b (BLOX only) | Revoked signer: A's fresh quote fails with `BadSigner` |
 | Capital relief (Fix 4) | Worst case falls from $3,000 to the $200 width; the 1 WETH is withdrawn |
-| 8b: learning | A's sale marks −$32.90 after a 2% spot rise: half-spread 0.60% → 0.70%. B's bid fill marks +$37.99 |
+| 8b: hedging inside a book | C's short call: stress loss $696.93 unhedged → $241.66 after buying 0.5456 WETH in the book; the writer withdraws $626.92; backing $1,636.72 vs $3,000 under Fix 4 |
+| 8c: learning | A's sale marks −$32.90 after a 2% spot rise: half-spread 0.60% → 0.70%. B's bid fill marks +$37.99 |
 
 ## Real versus stand-in
 

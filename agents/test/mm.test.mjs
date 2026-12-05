@@ -39,6 +39,7 @@ function fakeChain({ spot = 3000, updatedAt = NOW, hf = 2, logs = [], fail = [] 
         case "decimals": return 8;
         case "getUserAccountData": return [0n, 0n, 0n, 0n, 0n, BigInt(Math.round(chain.hf * 1e18))];
         case "balanceOf": return chain.balances.get(address.toLowerCase()) ?? 0n;
+        case "bookOf": return { usdc: 0n, weth: chain.bookWeth ?? 0n, settled: false, settlementPrice: 0n };
         default: throw new Error(`fake chain: unexpected read ${functionName}`);
       }
     },
@@ -53,6 +54,7 @@ function fakeChain({ spot = 3000, updatedAt = NOW, hf = 2, logs = [], fail = [] 
         const k = p.tokenOut.toLowerCase();
         chain.balances.set(k, (chain.balances.get(k) ?? 0n) + p.amountOutMinimum);
       }
+      if (req.functionName === "swap" && req.args[2] === false) chain.bookWeth = (chain.bookWeth ?? 0n) + req.args[4]; // book: USDC -> WETH
       chain.writes.push(req.functionName);
       return `0x${chain.writes.length.toString(16).padStart(64, "0")}`;
     },
@@ -212,4 +214,22 @@ test("markout feedback: a fill picked off by a spot jump widens that strike's sp
   assert.equal(agent.state.marks.length, 0);
   const q = agent.state.quotes[0];
   assert.ok(Math.abs(q.ask / q.mid - 1.007) < 1e-9, "the new quote uses the wider spread");
+});
+
+test("book mode: the agent hedges by swapping inside the book, never through its own wallet or Aave", async () => {
+  const fake = fakeChain({ spot: 3000 });
+  const agent = makeAgent(fake, { book: { address: ADDR.aqua, writer: ADDR.usdc } });
+  await agent.start();
+  agent.state.positions.push({ strike: 3000, expiry: EXPIRY, isCall: true, units: -1 });
+  const r = await agent.tick(NOW);
+  assert.equal(r.hedge.decision.action, "buy");
+  assert.deepEqual(fake.chain.writes.filter((w) => w !== "approve"), ["swap"], "one swap inside the book");
+  assert.ok(agent.state.hedge.held > 0.5, `hedge read back from the book (${agent.state.hedge.held})`);
+  assert.equal(agent.state.quotes[0].quote.writer, ADDR.usdc, "quotes are BookVault quotes for the writer");
+  // Long calls want a short-ETH hedge: not available inside a book, so nothing is sent.
+  agent.state.positions = [{ strike: 3000, expiry: EXPIRY, isCall: true, units: 1 }];
+  agent.state.hedge.held = 0;
+  const before = fake.chain.writes.length;
+  await agent.tick(NOW + 1);
+  assert.equal(fake.chain.writes.length, before, "no Aave or router call in book mode");
 });

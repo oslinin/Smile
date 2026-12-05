@@ -33,6 +33,29 @@ export const RFQ_ABI = parseAbi([
   "error QuoteUsed()",
 ]);
 
+// BookVault / StressBookVault (Fix 4 / Fix 5): the vault-held book an agent can quote and hedge from.
+const BOOK_QUOTE = "(address writer, uint256 expiry, uint256 strike, bool isCall, uint256 maxAmount, uint256 premiumPerUnit, uint256 ttl, uint256 nonce)";
+export const BOOK_ABI = parseAbi([
+  `function fill(${BOOK_QUOTE} q, bytes signature, uint256 amount, uint256 maxPremium) returns (address token, uint256 premiumPaid)`,
+  `function fillCost(${BOOK_QUOTE} q, uint256 amount) view returns (uint256 lpPremium, uint256 fee)`,
+  "function swap(address writer, uint256 expiry, bool wethToUsdc, uint256 amountIn, uint256 minOut) returns (uint256 amountOut)",
+  "function bookOf(address writer, uint256 expiry) view returns ((uint256 usdc, uint256 weth, bool settled, uint256 settlementPrice))",
+  "function deposit(uint256 expiry, uint256 usdcAmount, uint256 wethAmount)",
+  "function withdraw(uint256 expiry, uint256 usdcAmount, uint256 wethAmount)",
+  "function setLimits(address agent, uint16 maxSlippageBps, uint256 dailyBuyCap)",
+  "function setSellCap(uint256 dailySellCap)",
+  "function enableStress(uint256 expiry)",
+  "function stressOf(address writer, uint256 expiry) view returns (int256 minEquityWad, int256 bufferWad, uint8 status)",
+  "function worstCase(address writer, uint256 expiry) view returns (int256 minValueWad, int256 slopeUnits, bool ok)",
+  "function equityAt(address writer, uint256 expiry, uint256 spotWad, uint256 sigmaWad) view returns (int256)",
+  "function stressParamsOf(address writer, uint256 expiry) view returns (uint256 sigma, uint256 volShift, uint256 bufferBps)",
+  "event OptionSold(address indexed writer, uint256 indexed expiry, address indexed token, address buyer, uint256 strike, bool isCall, uint256 amount, uint256 lpPremium, uint256 fee)",
+  "error StressMarginShort(int256 minEquityWad, int256 bufferWad)",
+  "error BookUndercollateralized(int256 worstValueWad, int256 slopeUnits)",
+  "error MinOutBelowLimit()",
+  "error SellCapExceeded()",
+]);
+
 export const AQUA_ABI = parseAbi([
   "function ship(address app, bytes strategy, address[] tokens, uint256[] amounts) returns (bytes32)",
   "function dock(address app, bytes32 strategyHash, address[] tokens)",

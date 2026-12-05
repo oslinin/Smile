@@ -54,6 +54,7 @@ const KEYS = [
   "0x92db14e403b83dfe3df233f83dfa3a0d7096f21ca9b0d6d6b8d88b2b4ec1564e", // book writer (Fix 4)
   "0x4bbbf85ce3377467afe5d46f804f221813b2bb87f24d81f60f1fcdbf7cbf4356", // BLOX: A's account broadcaster
   "0xdbda1821b80551c9d65939329250298aa3472ba22feea921c0cf5d620ea67b97", // BLOX: A's account recovery
+  "0x2a871d0798f97d79848a013d4936a73bf4cc922c825d33c1cf7073dff6d409c6", // agent C (a stress book's named agent)
 ];
 if (REMOTE) {
   if (!process.env.DEMO_KEY) throw new Error("remote mode needs DEMO_KEY");
@@ -89,9 +90,17 @@ function deploySmile() {
 
 const artifact = (file, name) => JSON.parse(readFileSync(join(REPO, "out", file, `${name}.json`), "utf8"));
 
-async function deployArtifact(clients, file, name, args) {
+/** Deploy a forge artifact; `libs` maps library names to deployed addresses for linking. */
+async function deployArtifact(clients, file, name, args, libs = {}) {
   const art = artifact(file, name);
-  const hash = await clients.walletClient.deployContract({ abi: art.abi, bytecode: art.bytecode.object, args });
+  let code = art.bytecode.object;
+  for (const refs of Object.values(art.bytecode.linkReferences ?? {})) {
+    for (const [lib, spots] of Object.entries(refs)) {
+      if (!libs[lib]) throw new Error(`${name} needs library ${lib}`);
+      for (const { start, length } of spots) code = code.slice(0, 2 + start * 2) + libs[lib].slice(2).toLowerCase() + code.slice(2 + (start + length) * 2);
+    }
+  }
+  const hash = await clients.walletClient.deployContract({ abi: art.abi, bytecode: code, args });
   const rc = await clients.publicClient.waitForTransactionReceipt({ hash });
   return rc.contractAddress;
 }
@@ -106,7 +115,7 @@ function revertName(err) {
 }
 
 async function main() {
-  const logs = { A: join(HERE, "..", "logs", "demo-agent-A.jsonl"), B: join(HERE, "..", "logs", "demo-agent-B.jsonl") };
+  const logs = { A: join(HERE, "..", "logs", "demo-agent-A.jsonl"), B: join(HERE, "..", "logs", "demo-agent-B.jsonl"), C: join(HERE, "..", "logs", "demo-agent-C.jsonl") };
   for (const p of Object.values(logs)) rmSync(p, { force: true });
 
   step(1, "Start anvil; deploy Smile, the Uniswap/Aave mocks and BookVault (Fix 4)");
@@ -143,6 +152,7 @@ async function main() {
     const aavePool = await deployArtifact(deployer, "DemoAavePool.sol", "DemoAavePool", [oracle, usdc, weth]);
     const factory = await deployArtifact(deployer, "OptionTokenFactory.sol", "OptionTokenFactory", []);
     const BOOK_ABI = artifact("BookVault.sol", "BookVault").abi;
+    const SBOOK_ABI = artifact("StressBookVault.sol", "StressBookVault").abi;
     const SETTLE_ABI = artifact("AquaOptionSettlement.sol", "AquaOptionSettlement").abi;
     const book = await deployArtifact(deployer, "BookVault.sol", "BookVault", [usdc, weth, oracle, rfq, router, 500, factory, deployer.account.address]);
     const bookSettlement = await deployArtifact(deployer, "AquaOptionSettlement.sol", "AquaOptionSettlement", [deployer.account.address, deployer.account.address, oracle]);
@@ -310,7 +320,45 @@ async function main() {
     console.log(`  withdrew 1 WETH: book now ${done.weth} WETH, ${usd(done.usdc)} USDC, rule holds: ${done.ok}`);
     console.log(`  (a partial 0.55 ETH delta hedge would count only under Fix 5's stress-tested margin)`);
 
-    step("8b", "Learning: five minutes on, spot is up 2%; each agent marks its fills to market");
+    step("8b", "Hedging inside the book (Fix 5): agent C sells from a stress-margin book and hedges in it");
+    const bsLib = await deployArtifact(deployer, "BlackScholes.sol", "BlackScholes", []);
+    const sbook = await deployArtifact(deployer, "StressBookVault.sol", "StressBookVault", [usdc, weth, oracle, rfq, router, 500, factory, deployer.account.address], { BlackScholes: bsLib });
+    const sSettle = await deployArtifact(deployer, "AquaOptionSettlement.sol", "AquaOptionSettlement", [deployer.account.address, deployer.account.address, oracle]);
+    await send(deployer, { address: sSettle, abi: SETTLE_ABI, functionName: "setRegistrar", args: [sbook] });
+    await send(deployer, { address: sbook, abi: BOOK_ABI, functionName: "setSettlement", args: [sSettle] });
+    const agentC = makeClients(RPC, CHAIN_ID, KEYS[9]).account.address;
+    await mint(usdc, writer.account.address, 2_000n * E6);
+    await send(writer, { address: usdc, abi: ERC20_ABI, functionName: "approve", args: [sbook, maxUint256] });
+    await send(writer, { address: sbook, abi: SBOOK_ABI, functionName: "enableStress", args: [BigInt(expiry)] });
+    await send(writer, { address: sbook, abi: SBOOK_ABI, functionName: "deposit", args: [BigInt(expiry), 2_000n * E6, 0n] });
+    await send(writer, { address: sbook, abi: SBOOK_ABI, functionName: "setLimits", args: [agentC, 100, 0n] }); // C may swap within 1% of the oracle, buy no options
+    await send(writer, { address: sbook, abi: SBOOK_ABI, functionName: "setSellCap", args: [E18] });          // and sell at most 1 option a day
+    console.log(`  the writer opts a book into stress margin (StressBookVault ${sbook}), deposits $2,000 USDC, names agent C ${agentC}`);
+    const C = createAgent({ ...common, name: "agent-C", persona: "A", lpKey: KEYS[9], hedgeKey: KEYS[9], strikes: [3000], boardPort: 8603, logPath: logs.C, book: { address: sbook, writer: writer.account.address } });
+    agents.push(C);
+    await C.start();
+    await C.tick();
+    const cq = C.state.quotes[0];
+    await send(taker, { address: usdc, abi: ERC20_ABI, functionName: "approve", args: [sbook, maxUint256] });
+    await send(taker, { address: sbook, abi: SBOOK_ABI, functionName: "fill", args: [cq.quote, cq.signature, E18, BigInt(Math.ceil(cq.ask * 1.02 * 1e6))] });
+    const stressView = async () => {
+      const [minEq, buf, status] = await deployer.publicClient.readContract({ address: sbook, abi: SBOOK_ABI, functionName: "stressOf", args: [writer.account.address, BigInt(expiry)] });
+      const [sig] = await deployer.publicClient.readContract({ address: sbook, abi: SBOOK_ABI, functionName: "stressParamsOf", args: [writer.account.address, BigInt(expiry)] });
+      const now = await deployer.publicClient.readContract({ address: sbook, abi: SBOOK_ABI, functionName: "equityAt", args: [writer.account.address, BigInt(expiry), 3000n * E18, sig] });
+      const b = await deployer.publicClient.readContract({ address: sbook, abi: SBOOK_ABI, functionName: "bookOf", args: [writer.account.address, BigInt(expiry)] });
+      return { minEq: Number(minEq) / 1e18, buf: Number(buf) / 1e18, status: ["NONE", "HEALTHY", "MARGIN_CALL", "LIQUIDATABLE"][Number(status)], loss: Number(now - minEq) / 1e18, usdc: Number(b.usdc) / 1e6, weth: Number(b.weth) / 1e18 };
+    };
+    const s0 = await stressView();
+    console.log(`  C (not the writer) signed the book quote; the taker paid ${usd(cq.ask)}. Unhedged: stress loss ${usd(s0.loss)} (spot ±30%, σ ±10 pts), ${s0.status}`);
+    const tC = await C.tick();
+    const s1 = await stressView();
+    console.log(`  C: net delta ${tC.hedge.risk.delta.toFixed(3)} ETH -> bought ${s1.weth.toFixed(4)} WETH inside the book (BookVault.swap); stress loss ${usd(s0.loss)} -> ${usd(s1.loss)}, ${s1.status}`);
+    const free = Math.floor(Math.min(s1.usdc, s1.minEq - s1.buf) * 1e6) - 1;
+    await send(writer, { address: sbook, abi: SBOOK_ABI, functionName: "withdraw", args: [BigInt(expiry), BigInt(free), 0n] });
+    const s2 = await stressView();
+    console.log(`  the writer withdraws ${usd(free / 1e6)}: one short call now backed by ${s2.weth.toFixed(4)} WETH + ${usd(s2.usdc)} USDC (${usd(s2.weth * 3000 + s2.usdc)}), ${s2.status}; Fix 4's full cover would lock 1 WETH (${usd(3000)})`);
+
+    step("8c", "Learning: five minutes on, spot is up 2%; each agent marks its fills to market");
     await send(deployer, { address: oracle, abi: ORACLE_ABI, functionName: "setAnswer", args: [3060n * 10n ** 8n] });
     const later = Math.floor(Date.now() / 1000) + 301; // the agents' clock jumps past the 5-minute markout horizon
     const hs = (ag) => `${((ag.state.halfSpread[3000] ?? 0.006) * 100).toFixed(2)}%`;

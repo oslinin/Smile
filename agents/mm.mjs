@@ -9,13 +9,13 @@ import { decodeEventLog, maxUint256 } from "viem";
 import { bookRisk, applyFill, applyPurchase, shortUnitsAt } from "./lib/risk.mjs";
 import { greeks, yearsUntil } from "./lib/pricing.mjs";
 import { loadSurface, fitFor, sigmaFromFit } from "./lib/surface.mjs";
-import { adjustHalfSpread, priceAsk, priceBid, rfqDomain, signBid, signQuote, strikeWad, usdToBidPerUnit, usdToPremiumPerUnit } from "./lib/quotes.mjs";
+import { adjustHalfSpread, bookDomain, signBookQuote, priceAsk, priceBid, rfqDomain, signBid, signQuote, strikeWad, usdToBidPerUnit, usdToPremiumPerUnit } from "./lib/quotes.mjs";
 import { DEFAULT_LIMITS, decideHedge, planLegs, minOut, collateralForShort } from "./lib/hedge.mjs";
 import { createLog, readLog } from "./lib/log.mjs";
 import { createModelAdjuster, modelConfigFromEnv } from "./lib/model.mjs";
 import { openInterestSource } from "./lib/oi.mjs";
 import { startBoard } from "./lib/board.mjs";
-import { AAVE_ABI, AQUA_ABI, ERC20_ABI, RFQ_ABI, ROUTER_ABI, makeClients, readSpot, send } from "./lib/chain.mjs";
+import { AAVE_ABI, AQUA_ABI, BOOK_ABI, ERC20_ABI, RFQ_ABI, ROUTER_ABI, makeClients, readSpot, send } from "./lib/chain.mjs";
 
 const WAD = 10n ** 18n;
 const STRIKE_ABI = [{ type: "function", name: "strikePrice", inputs: [], outputs: [{ type: "uint256" }], stateMutability: "view" }];
@@ -28,8 +28,15 @@ export function fallbackAdjust({ openInterest = 0, baseShift = 0.04 }) {
 }
 export const clampAdjust = (x, max = 0.05) => (Number.isFinite(x) ? Math.max(-max, Math.min(max, x)) : 0);
 
+/**
+ * cfg.book = { address, writer }: book mode (Fix 4 / Fix 5). The agent is the book's named
+ * agent: it signs BookVault quotes for the writer's book and hedges by swapping inside the
+ * book (BookVault.swap), so the hedge counts toward the book's collateral rule. A short-ETH
+ * hedge needs an Aave position inside the book, which is not built: the agent logs and skips it.
+ */
 export function createAgent(cfg) {
   const name = cfg.name ?? "agent-A";
+  const book = cfg.book;
   const mk = cfg.makeClients ?? makeClients; // the injection point for tests
   const lp = mk(cfg.rpcUrl, cfg.chainId, cfg.lpKey);
   const hedger = mk(cfg.rpcUrl, cfg.chainId, cfg.hedgeKey ?? cfg.lpKey);
@@ -57,11 +64,14 @@ export function createAgent(cfg) {
   async function start() {
     state.surface = await loadSurface({ fixturePath: cfg.fixturePath, live: cfg.liveData ?? true });
     log.write("surface", { source: state.surface.source, spot: state.surface.spot, expiries: state.surface.expiries.length, reason: `vol surface from ${state.surface.source}` });
-    if (state.authId === undefined) await openAndShip();
-    if (cfg.authId !== undefined) await recoverState(); // a restart on an existing range
-    else state.lastBlock = await lp.publicClient.getBlockNumber({ cacheTime: 0 });
+    if (book) state.lastBlock = await lp.publicClient.getBlockNumber({ cacheTime: 0 }); // the writer set the book up
+    else if (state.authId === undefined) await openAndShip();
+    if (!book && cfg.authId !== undefined) await recoverState(); // a restart on an existing range
+    else if (!book) state.lastBlock = await lp.publicClient.getBlockNumber({ cacheTime: 0 });
     if (cfg.boardPort) {
-      state.board = await startBoard(cfg.boardPort, () => ({ agent: name, lp: lp.account.address, rfq: a.rfq, chainId: cfg.chainId, quotes: state.quotes, bids: state.bids }));
+      state.board = await startBoard(cfg.boardPort, () => (book
+        ? { agent: name, venue: "book", book: book.address, writer: book.writer, chainId: cfg.chainId, quotes: state.quotes, bids: [] }
+        : { agent: name, lp: lp.account.address, rfq: a.rfq, chainId: cfg.chainId, quotes: state.quotes, bids: state.bids }));
       log.write("board", { port: cfg.boardPort, reason: `quote board on http://127.0.0.1:${cfg.boardPort}/quotes` });
     }
     // A6a: bids are paid from the LP wallet's USDC.
@@ -159,7 +169,7 @@ export function createAgent(cfg) {
     markToMarket(spot, now);
     if (cfg.persona === "B" && cfg.openInterest) await readOpenInterest();
     if (cfg.persona === "B" && cfg.model) await askModel(spot, now);
-    const domain = rfqDomain(cfg.chainId, a.rfq);
+    const domain = book ? bookDomain(cfg.chainId, book.address) : rfqDomain(cfg.chainId, a.rfq);
     const quotes = [];
     const bids = [];
     for (const K of cfg.strikes) {
@@ -168,17 +178,19 @@ export function createAgent(cfg) {
       const inv = -shortUnitsAt(state.positions, K, true);
       const px = priceAsk({ fair: g.price, spot, halfSpread: hsFor(K), inventoryUnits: inv });
       if (!px.ok) { log.write("skip", { strike: K, sigma, fair: g.price, reason: px.reason }); continue; }
-      const quote = {
-        authId: state.authId,
+      const terms = {
         strike: strikeWad(K),
         maxAmount: BigInt(Math.round((cfg.maxUnits ?? 1) * 1e6)) * 10n ** 12n,
         premiumPerUnit: usdToPremiumPerUnit(px.ask),
         ttl: BigInt(now + (cfg.ttlSec ?? 45)),
         nonce: state.nonce++,
       };
-      const signature = await signQuote(lp.account, domain, quote);
+      const quote = book
+        ? { writer: book.writer, expiry: BigInt(state.expiry), strike: terms.strike, isCall: true, maxAmount: terms.maxAmount, premiumPerUnit: terms.premiumPerUnit, ttl: terms.ttl, nonce: terms.nonce }
+        : { authId: state.authId, ...terms };
+      const signature = book ? await signBookQuote(lp.account, domain, quote) : await signQuote(lp.account, domain, quote);
       quotes.push({ strike: K, isCall: true, expiry: state.expiry, sigma, fair: g.price, mid: px.mid, ask: px.ask, delta: g.delta, quote, signature });
-      const bidUsd = cfg.bids ? priceBid({ mid: px.mid, fair: g.price, halfSpread: hsFor(K) }) : null;
+      const bidUsd = cfg.bids && !book ? priceBid({ mid: px.mid, fair: g.price, halfSpread: hsFor(K) }) : null;
       if (bidUsd) {
         const bid = { authId: state.authId, strike: strikeWad(K), maxAmount: quote.maxAmount, pricePerUnit: usdToBidPerUnit(bidUsd), ttl: quote.ttl, nonce: state.nonce++ };
         bids.push({ strike: K, isCall: true, expiry: state.expiry, sigma, fair: g.price, bidUsd, bid, signature: await signBid(lp.account, domain, bid) });
@@ -202,6 +214,14 @@ export function createAgent(cfg) {
     return true;
   }
 
+  /** Book mode: this writer's OptionSold call at our expiry as a fill, or null. */
+  function decodeBookFill(l) {
+    let ev;
+    try { ev = decodeEventLog({ abi: BOOK_ABI, data: l.data, topics: l.topics }); } catch { return null; }
+    if (ev.eventName !== "OptionSold" || ev.args.writer.toLowerCase() !== book.writer.toLowerCase() || Number(ev.args.expiry) !== state.expiry || !ev.args.isCall) return null;
+    return { strike: Number(ev.args.strike / WAD), expiry: state.expiry, isCall: true, units: Number(ev.args.amount) / 1e18, premium: Number(ev.args.lpPremium) / 1e6, buyer: ev.args.buyer, tx: l.transactionHash };
+  }
+
   /** This range's OptionBought event as a fill, or null for any other log. */
   function decodeOwnFill(l) {
     let ev;
@@ -214,9 +234,20 @@ export function createAgent(cfg) {
   async function scanFills(now) {
     const to = await lp.publicClient.getBlockNumber({ cacheTime: 0 });
     if (state.lastBlock !== undefined && to <= state.lastBlock) return [];
-    const logs = await lp.publicClient.getLogs({ address: a.rfq, fromBlock: (state.lastBlock ?? 0n) + 1n, toBlock: to });
+    const logs = await lp.publicClient.getLogs({ address: book ? book.address : a.rfq, fromBlock: (state.lastBlock ?? 0n) + 1n, toBlock: to });
     state.lastBlock = to;
     const fills = [];
+    if (book) {
+      for (const l of logs) {
+        const fill = decodeBookFill(l);
+        if (!fill) continue;
+        applyFill(state.positions, fill);
+        fills.push(fill);
+        state.marks.push({ strike: fill.strike, side: "sold", perUnit: fill.premium / fill.units, at: now });
+        log.write("fill", { ...fill, reason: `book sold ${fill.units} x ${fill.strike} call to ${fill.buyer} for $${fill.premium.toFixed(2)} (LP premium)` });
+      }
+      return fills;
+    }
     const lpPremium = new Map(); // tx -> the LP's premium without the protocol fee (QuoteFilled)
     for (const l of logs) {
       if (await recordBidFill(l, now)) continue; // A6a: a taker sold into our bid
@@ -287,6 +318,7 @@ export function createAgent(cfg) {
   }
 
   async function executeLeg(leg, spot) {
+    if (book) return executeBookLeg(leg, spot);
     const me = hedger.account.address;
     const ethWei = BigInt(Math.round(leg.eth * 1e9)) * 10n ** 9n;
     const swap = async (wethToUsdc, amountIn) => {
@@ -345,6 +377,29 @@ export function createAgent(cfg) {
       persistHedge("repaid");
       return [h, r.hash];
     }
+    return [];
+  }
+
+  /**
+   * Book mode: the hedge trades inside the book (BookVault.swap, the agent's permission),
+   * so the WETH counts toward the book's collateral rule. Held WETH is read from the book.
+   */
+  async function executeBookLeg(leg, spot) {
+    const bookWeth = async () => (await lp.publicClient.readContract({ address: book.address, abi: BOOK_ABI, functionName: "bookOf", args: [book.writer, BigInt(state.expiry)] })).weth;
+    const swap = async (wethToUsdc, amountIn) => {
+      const before = await bookWeth();
+      const { hash } = await send(hedger, { address: book.address, abi: BOOK_ABI, functionName: "swap", args: [book.writer, BigInt(state.expiry), wethToUsdc, amountIn, minOut({ amountIn, spot, wethToUsdc, slippageBps: limits.slippageBps })] });
+      state.hedge.held += Number((await bookWeth()) - before) / 1e18;
+      persistHedge(wethToUsdc ? "sold WETH in the book" : "bought WETH in the book");
+      return [hash];
+    };
+    if (leg.kind === "buy") return swap(false, BigInt(Math.ceil(leg.eth * spot * (1 + limits.slippageBps / 1e4) * 1e6)));
+    if (leg.kind === "sell") {
+      const want = BigInt(Math.round(leg.eth * 1e9)) * 10n ** 9n;
+      const held = BigInt(Math.floor(state.hedge.held * 1e9)) * 10n ** 9n; // only the hedge's own WETH, never the writer's collateral
+      return swap(true, want < held ? want : held);
+    }
+    log.write("skip", { leg: leg.kind, eth: leg.eth, reason: `${leg.kind}: a short-ETH hedge needs an Aave position inside the book, which is not built (Fix 5 gap)` });
     return [];
   }
 

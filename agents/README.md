@@ -38,6 +38,16 @@ data -> surface -> σ -> fair value -> quote -> (fill) -> risk -> hedge -> log
    - **Unwinding:** it unwinds first, selling held WETH before shorting and repaying the short before buying more.
 9. **Log.** `logs/<agent>.jsonl` gets one JSON line per decision (quote, skip, fill, risk, hedge, deleverage, rejected, stop, error), with its inputs and transaction hashes. Keys are never logged.
 
+### Book mode: hedging inside a vault-held book
+
+With `cfg.book = { address, writer }`, the agent is a BookVault or StressBookVault book's named agent instead of an RfqVault LP:
+
+- **Quotes:** it signs BookVault quotes for the writer's book. BookVault caps what the agent sells per day and refuses its own fills.
+- **Fills:** it reads `OptionSold` events for the writer and expiry.
+- **Hedge:** it trades inside the book with `BookVault.swap`, within the writer's slippage limit. In a stress-margin book (Fix 5), the hedge WETH counts in the stress test, so it frees collateral. A hedge in the agent's own wallet would lower its risk but free nothing.
+- **Selling hedge WETH:** it sells only the WETH it bought, never the writer's deposit.
+- **No short-ETH hedge:** a hedge for long calls needs an Aave position inside the book, which is not built (the Fix 5 gap). The agent logs a `skip` and sends nothing.
+
 ### Deterministic vs model-driven
 
 | Model may change | Deterministic code decides |
@@ -97,8 +107,9 @@ The demo runs the A6 walkthrough on a fresh Anvil chain:
 6. **Convergence.** After Flow 1, B sees market open interest of 1 call at the 3000 strike, and its σ rises from 82.0% to 82.5%. Inventory skew moves A's Ask from $268.56 to $271.25 (short 1 call) and B's Bid from $278.91 to $277.80 (long 1 call, partly offset by the open-interest view). The arbitrage, B's Bid minus A's Ask with its 1% fee, falls from $7.66 to $3.84.
 7. **Guardrail.** An off-market quote at a stale 68% σ ($234.35) is rejected on-chain with `QuoteBelowFloor`.
 8. **Capital relief (Fix 4).** A short 3,000 call is covered by 1 WETH ($3,000 of ETH locked). The book buys B's 3,200 call, the worst case becomes the $200 width, and the 1 WETH is withdrawn.
-9. **Learning (8b).** Spot rises 2% and the agents' clock moves 5 minutes on. A marks its sale: sold at $268.56, fair now $301.47, markout −$32.90, picked off, so A's 3000 half-spread widens from 0.60% to 0.70%. B's bid fill marks +$37.99, a good fill, and B's spread stays at the base.
-10. **Summary.** The demo prints both decision logs.
+9. **Hedging inside the book (8b, Fix 5).** A writer opts a book into stress margin (StressBookVault), deposits $2,000 USDC and names agent C as the book's agent (swaps within 1% of the oracle, at most 1 option sold a day). C, not the writer, signs a book quote; the taker pays $268.56. Unhedged, the stress test (spot ±30%, σ ±10 points) loses $696.93. C hedges by buying 0.5456 WETH inside the book with `BookVault.swap`, and the stress loss falls to $241.66. The writer withdraws the spare $626.92: one short call is now backed by 0.5456 WETH ($1,636.72) instead of Fix 4's full 1 WETH ($3,000).
+10. **Learning (8c).** Spot rises 2% and the agents' clock moves 5 minutes on. A marks its sale: sold at $268.56, fair now $301.47, markout −$32.90, picked off, so A's 3000 half-spread widens from 0.60% to 0.70%. B's bid fill marks +$37.99, a good fill, and B's spread stays at the base.
+11. **Summary.** The demo prints the three decision logs.
 
 Set `SOLC_USE=<path to solc 0.8.30>` if forge cannot download the compiler.
 
