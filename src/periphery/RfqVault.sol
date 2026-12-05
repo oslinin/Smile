@@ -25,6 +25,13 @@ interface IBetaSource {
     function beta() external view returns (int256);
 }
 
+/// @notice The one Bloxchain account view A5a reads: whether `wallet` holds
+/// `roleHash` (BaseStateMachine.hasRole; public, no permission needed). It
+/// reverts once the role itself is removed, so callers wrap it.
+interface IBloxRoles {
+    function hasRole(bytes32 roleHash, address wallet) external view returns (bool);
+}
+
 /// @notice Hybrid RFQ tier (R6 in docs/limitations.md — tradfi's "NBBO +
 /// price improvement"). Tier 1 is the formula-priced on-chain surface the
 /// main vault runs: permissionless, always live, the guaranteed fallback.
@@ -117,6 +124,23 @@ contract RfqVault is AquaApp, Ownable, EIP712 {
     /// @notice lp => nonce => consumed (filled or cancelled).
     mapping(address => mapping(uint256 => bool)) public nonceUsed;
 
+    /// @dev A5a: per-range quote limits and delegated signers, set by the
+    /// range's LP. All zero = today's behaviour (only the LP signs, no limits).
+    /// For a Bloxchain-account LP, {setSignerPolicy} (which can loosen) is
+    /// meant to be granted only on the account's time-locked request path,
+    /// and {tightenSignerPolicy} on the instant meta path; Bloxchain's guard
+    /// cannot see parameters, so the limits themselves live here.
+    struct SignerPolicy {
+        bytes32 role;          // wallets holding this role on r.lp (a Bloxchain account) may sign for it; 0 = only r.lp
+        uint16 floorBps;       // a fill's LP premium must be >= floorBps/1e4 x formulaQuote's; 0 = off
+        uint32 maxQuoteLife;   // a quote's ttl may be at most this many seconds after the fill; 0 = off
+        uint128 dailyCap;      // option units filled per UTC day on the range; 0 = off
+        uint64 day;            // day index of filledToday
+        uint128 filledToday;
+    }
+
+    mapping(uint256 => SignerPolicy) public signerPolicy;
+
     error ExpiryInPast();
     error ZeroCapacity();
     error ZeroAmount();
@@ -136,10 +160,16 @@ contract RfqVault is AquaApp, Ownable, EIP712 {
     error NotSettled();
     error NothingToReclaim();
     error StalenessTooLong();
+    error QuoteBelowFloor(uint256 lpPremium, uint256 formulaLpPremium);
+    error QuoteLifeTooLong();
+    error DailyCapExceeded();
+    error NotTighter();
+    error NotSigner();
 
     event RangeOpened(uint256 indexed authId, address indexed lp, uint256 strikeMin, uint256 strikeMax, uint256 expiry, bool isCall, uint256 maxCollateral);
     event RangeRevoked(uint256 indexed authId);
     event QuoteCancelled(address indexed lp, uint256 indexed nonce);
+    event SignerPolicySet(uint256 indexed authId, bytes32 role, uint16 floorBps, uint32 maxQuoteLife, uint128 dailyCap);
     /// @dev Same ABI as AquaCollateralVault.OptionBought; `premium` includes the fee.
     event OptionBought(uint256 indexed authId, address indexed optionToken, address indexed buyer, uint256 strike, uint256 amount, uint256 premium);
     /// @dev `premium` is the signed LP premium (fee excluded); `formulaPremium`
@@ -257,6 +287,67 @@ contract RfqVault is AquaApp, Ownable, EIP712 {
         emit QuoteCancelled(msg.sender, nonce);
     }
 
+    /// @notice A5a: burn a quote for range `authId`'s LP. The LP or any wallet
+    /// currently allowed to sign for it may call; {cancelQuote} would burn the
+    /// nonce under the caller's own key, which a delegated signer's quotes
+    /// do not use.
+    function cancelQuoteFor(uint256 authId, uint256 nonce) external {
+        address lp = ranges[authId].lp;
+        require(lp != address(0), UnknownRange());
+        require(msg.sender == lp || _isDelegate(signerPolicy[authId].role, lp, msg.sender), NotSigner());
+        nonceUsed[lp][nonce] = true;
+        emit QuoteCancelled(lp, nonce);
+    }
+
+    // ── A5a: signer policy ───────────────────────────────────────────────────
+
+    /// @notice Set range `authId`'s delegated-signer role and quote limits to
+    /// any values, looser or stricter. A Bloxchain-account LP grants this
+    /// selector only on the time-locked request path, so loosening waits out
+    /// the account's time lock and the owner can cancel it.
+    function setSignerPolicy(uint256 authId, bytes32 role, uint16 floorBps, uint32 maxQuoteLife, uint128 dailyCap)
+        external
+    {
+        require(ranges[authId].lp == msg.sender, NotLp());
+        SignerPolicy storage sp = signerPolicy[authId];
+        sp.role = role;
+        sp.floorBps = floorBps;
+        sp.maxQuoteLife = maxQuoteLife;
+        sp.dailyCap = dailyCap;
+        emit SignerPolicySet(authId, role, floorBps, maxQuoteLife, dailyCap);
+    }
+
+    /// @notice Tighten range `authId`'s limits; never loosens, so it is safe
+    /// on the account's instant meta path. Each value must be at least as
+    /// strict as the current one (for maxQuoteLife and dailyCap, 0 means
+    /// "off", the loosest). `clearRole` revokes every delegated signer at once.
+    function tightenSignerPolicy(uint256 authId, bool clearRole, uint16 floorBps, uint32 maxQuoteLife, uint128 dailyCap)
+        external
+    {
+        require(ranges[authId].lp == msg.sender, NotLp());
+        SignerPolicy storage sp = signerPolicy[authId];
+        require(floorBps >= sp.floorBps, NotTighter());
+        require(sp.maxQuoteLife == 0 || (maxQuoteLife != 0 && maxQuoteLife <= sp.maxQuoteLife), NotTighter());
+        require(sp.dailyCap == 0 || (dailyCap != 0 && dailyCap <= sp.dailyCap), NotTighter());
+        if (clearRole) sp.role = bytes32(0);
+        sp.floorBps = floorBps;
+        sp.maxQuoteLife = maxQuoteLife;
+        sp.dailyCap = dailyCap;
+        emit SignerPolicySet(authId, sp.role, floorBps, maxQuoteLife, dailyCap);
+    }
+
+    /// @dev True when `who` holds `role` on the Bloxchain account `lp`. A
+    /// role of 0, an EOA LP, a removed role (hasRole reverts) or a short
+    /// return all read as false.
+    function _isDelegate(bytes32 role, address lp, address who) internal view returns (bool) {
+        if (role == bytes32(0) || lp.code.length == 0) return false;
+        try IBloxRoles(lp).hasRole(role, who) returns (bool ok) {
+            return ok;
+        } catch {
+            return false;
+        }
+    }
+
     // ── Quotes ───────────────────────────────────────────────────────────────
 
     /// @notice EIP-712 digest an LP signs for `q` (domain: "Smile RFQ" v1, this chain, this vault).
@@ -302,8 +393,11 @@ contract RfqVault is AquaApp, Ownable, EIP712 {
     // ── Fill ─────────────────────────────────────────────────────────────────
 
     /// @notice Take an LP's signed quote for `amount` units. Verifies the
-    /// EIP-712 signature against the range's LP, the ttl, the size cap and
-    /// the nonce, then settles exactly like a tier-1 fill: premium (+ fee)
+    /// EIP-712 signature against the range's LP (or, A5a, a wallet holding
+    /// the range's role on a Bloxchain-account LP), the ttl, the size cap,
+    /// the nonce and the range's signer-policy limits (floor vs
+    /// formulaQuote, maximum quote lifetime, daily fill cap), then settles
+    /// exactly like a tier-1 fill: premium (+ fee)
     /// from the taker, collateral pulled JIT from the LP wallet through
     /// this vault's Aqua strategy, one OptionToken series per (range, strike).
     function fill(Quote calldata q, bytes calldata signature, uint256 amount, uint256 maxPremium)
@@ -322,28 +416,59 @@ contract RfqVault is AquaApp, Ownable, EIP712 {
 
         bytes32 digest = quoteHash(q);
         address signer = ECDSA.recover(digest, signature);
-        require(signer == r.lp, BadSigner(signer, r.lp));
+        SignerPolicy storage sp = signerPolicy[q.authId];
+        // A5a: a wallet holding the range's role on a Bloxchain-account LP may
+        // sign for it; revoking the wallet from the role stops the next quote.
+        require(signer == r.lp || _isDelegate(sp.role, r.lp, signer), BadSigner(signer, r.lp));
         nonceUsed[r.lp][q.nonce] = true;
+        _enforceLifeAndCap(sp, q.ttl, amount);
 
         (uint256 lpPremium, uint256 fee) = fillCost(q, amount);
         premiumPaid = lpPremium + fee;
         require(premiumPaid <= maxPremium, PremiumAboveMax());
+        uint256 formulaPremium = _formulaForFill(sp.floorBps, q, amount, lpPremium);
 
         uint256 collateral = r.isCall ? amount : (q.strike * amount) / 1e30;
         this.execPull(r.lp, r.strategyHash, msg.sender, r.feeRecipient, r.premiumToken, r.collateralToken, lpPremium, fee, collateral);
 
         token = _mintSeries(q.authId, r, q.strike, amount, collateral, msg.sender);
 
-        // Reference only: the signed price needs no oracle, so the fill must
-        // not depend on the formula being able to quote. With a stale price
-        // (beyond the range's bound, 10 s behind Pyth) formulaQuote reverts
-        // and the event records 0; the formula Ask is never 0 otherwise.
-        uint256 formulaPremium;
-        try this.formulaQuote(q.authId, q.strike, amount) returns (uint256 f, uint256) {
-            formulaPremium = f;
-        } catch { }
         emit QuoteFilled(digest, q.authId, msg.sender, amount, lpPremium, formulaPremium);
         emit OptionBought(q.authId, token, msg.sender, q.strike, amount, premiumPaid);
+    }
+
+    /// @dev A5a: the quote-lifetime and daily-fill limits (each off at 0).
+    function _enforceLifeAndCap(SignerPolicy storage sp, uint256 ttl, uint256 amount) internal {
+        if (sp.maxQuoteLife != 0) require(ttl <= block.timestamp + sp.maxQuoteLife, QuoteLifeTooLong());
+        if (sp.dailyCap != 0) {
+            uint64 today = uint64(block.timestamp / 1 days);
+            uint256 filled = (sp.day == today ? sp.filledToday : 0) + amount;
+            require(filled <= sp.dailyCap, DailyCapExceeded());
+            sp.day = today;
+            sp.filledToday = uint128(filled);
+        }
+    }
+
+    /// @dev The formula LP premium for the QuoteFilled event, and A5a's price
+    /// floor. Without a floor it is reference only: the signed price needs no
+    /// oracle, so the fill must not depend on the formula being able to quote;
+    /// with a stale price (beyond the range's bound, 10 s behind Pyth)
+    /// formulaQuote reverts and the event records 0 (the formula Ask is never
+    /// 0 otherwise). With a floor the formula is required: a floor that cannot
+    /// be checked fails closed.
+    function _formulaForFill(uint16 floorBps, Quote calldata q, uint256 amount, uint256 lpPremium)
+        internal
+        view
+        returns (uint256 formulaPremium)
+    {
+        if (floorBps == 0) {
+            try this.formulaQuote(q.authId, q.strike, amount) returns (uint256 f, uint256) {
+                formulaPremium = f;
+            } catch { }
+            return formulaPremium;
+        }
+        (formulaPremium,) = formulaQuote(q.authId, q.strike, amount);
+        require(lpPremium * 1e4 >= formulaPremium * floorBps, QuoteBelowFloor(lpPremium, formulaPremium));
     }
 
     /// @dev Self-call under the official per-strategy reentrancy guard.
