@@ -1,5 +1,7 @@
 # Agentic Markets 2026: Hackathon Plan
 
+> Superseded in part by [version 2](2026-12-05-agentic-markets-v2.md) (status, December 5 additions, new terms). The designs below still apply.
+
 **Goal:** Bring retail options liquidity on-chain with agent market makers that price and hedge like professional options firms. The steps are in dependency order:
 
 1. Fix 1 replaces the on-chain formula, which is not an option-pricing model, with Black-Scholes.

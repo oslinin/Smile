@@ -1,0 +1,151 @@
+# Agentic Markets 2026: Hackathon Plan, version 2 (December 5)
+
+This version records where each item of [version 1](2026-12-04-agentic-markets.md) stands, what was added on December 5, the new terms, and what is left. Version 1 still holds the design of each item; this file does not repeat it.
+
+- **Deadline:** December 6 at noon Eastern (17:00 UTC).
+- **Branch:** `AgenticMarkets2026`. Nothing pushed yet.
+- **Rule since December 5:** no testnet deploys until everything works on Anvil (the user's call). One final deploy at the end, with the user's OK.
+- **Tests:** forge 323 passed; agents 35 passed. The plain Anvil demo and the mainnet-fork Bloxchain demo both exit 0.
+
+## Status of version 1's items
+
+| Item | Status | Commit(s) | Notes |
+|---|---|---|---|
+| Fix 1: Black-Scholes | Done | `fb62d8e` | The main vault and router were not redeployed (fallback: the frontend mirrors both formulas) |
+| Fix 2: oracle defenses (F2a–F2f) | Done | `af5cd2f`, `5e55711` | |
+| Fix 3: netting in RfqVault | Done | `4251745` | Was in the cut order; built anyway |
+| Fix 4: vault-held book account | Done | `83b57c6` | |
+| Fix 5: stress-tested margin | Done, opt-in | `bf0781c` | Borrowed ETH inside a book is not built |
+| A1–A3: market-maker agents | Done | `cb8983e` | Gamma/vega hedging with options and Hyperliquid perps are not built |
+| A4: data and learning | Partly | `d055808` | Subgraph open interest feeds B's quotes (below). x402 data purchases and learning from F2e markouts are not built |
+| A5: open participation, business models | Partly | | Open quote boards and signed quotes, yes. x402, ERC-8004 identity and profit-share pay are not built |
+| A5a: Bloxchain-governed signer | Done, **real contracts on a mainnet fork** | `56f1a8c`, `8a94fad`, `e95370a` | See "Bloxchain on the fork" |
+| A6: two-agent demo | Done | `9a8dc49` and later | Numbers below |
+| A6a: signed bids | Done | `b91ed52` | Was in the cut order; built anyway |
+| H1: HCS decision log | Done, one testnet run | `6571138`, `20e545c` | That run predates A6a |
+| Vercel unfreeze | Not done | | At the end |
+| Submission write-up | Draft | `b5c0fcc` | Refresh last, against the final numbers |
+| Video | Not done | | The user records it |
+
+## Added on December 5 (not in version 1)
+
+### Remote-network mode and DeployAgents (`6571138`, `bfee64b`)
+
+- `local-demo.mjs` runs against any EVM RPC, given `DEMO_RPC`, `DEMO_CHAIN_ID` and one funded `DEMO_KEY`. The other six keys are derived from it and funded with native gas.
+- `script/DeployAgents.s.sol` deploys only the agents' slice of Smile: 15 transactions and 9.43M gas, against 54 and 35.4M for `Deploy.s.sol`.
+
+### Hedera testnet run and its fixes (`20e545c`)
+
+The first full run happened before A6a:
+
+- RfqVault: `0x94327A2d3bb1C0a645db48838c825b5B5c76dd7b`
+- HCS topic: `0.0.11746620`, 34 records, 0 failed.
+
+Two fixes came out of it:
+
+- **Relay lag.** Hashio's `eth_call` reads a mirror node that trails consensus, so a fill simulated right after its `approve` saw zero allowance. `send()` re-simulates up to `SEND_RETRIES` times; remote mode sets 5.
+- **Dated prompt.** Given only a day count, the model guessed the expiry date and dropped FOMC and CPI. The prompt now states today's date and the expiry date.
+
+The Hedera key is kept outside the repository, in `~/.config/smile/hedera-testnet.env` (mode 600).
+
+### Persona B's σ from an LLM (`d713be0`)
+
+- `lib/model.mjs` uses the copilot's own configuration: `COPILOT_PROVIDER=openrouter`, `COPILOT_MODEL` and `OPENROUTER_API_KEY`, from `frontend/.env.local`.
+- The model returns `{volPoints, reason}`. Code clamps the answer to ±5 vol points, caches it per strike, and logs it as a `model` record.
+- A timeout, an HTTP error or an unparseable answer leaves the deterministic view in charge.
+- `npm run demo:llm` runs the demo with the model. A sample answer: "+4 vol points: FOMC on December 9 and CPI on December 10 before expiry."
+
+### Market open interest in B's quotes (`d055808`)
+
+This is version 1's A2 "premium for crowded strikes".
+
+- `lib/oi.mjs` returns every LP's outstanding calls by strike for the expiry.
+- With `SUBGRAPH_URL` set, it reads the subgraph's `Instrument.openInterest`. Otherwise it replays RfqVault's events: `OptionBought` adds; `Redeemed` and `ShortCovered` subtract. The fallback is what runs on Anvil.
+- B's deterministic view is +4 vol points, plus 0.5 per option of open interest at the strike, up to +2. The model sees market and own open interest, and is asked again when they move.
+- **Subgraph:** a new RfqVault data source (`subgraph/src/rfq.ts`) feeds the same entities. Its ranges have ids `rfq-<authId>` and `venue: "rfq"`. It is build-verified only: graph-node does not run on the arm64 build box.
+- The Sepolia RfqVault address in `subgraph/networks.json` is a zero placeholder until the final deploy.
+
+### Bloxchain on the fork (`8a94fad`, `e95370a`)
+
+Version 1's open questions on Bloxchain are answered:
+
+- **The official factory is on mainnet.** `BasicFactory` `0xd0B7fb73518a6F02A06213c909EcB9F410C48Da8` exists on mainnet, so an Anvil mainnet fork has it.
+- **Osaka bytecode runs on the fork.** Its bytecode runs there, and Smile's Cancun contracts run alongside it.
+- **Smile reaches it through the SDK.** Smile uses `@bloxchain/sdk` (MPL-2.0, called and not copied) plus the official address catalog, saved as `agents/fixtures/bloxchain-official-addresses.json`.
+- **The broadcaster** is a second wallet the LP holds.
+
+The flow, in `agents/lib/blox.mjs`:
+
+1. **Mint.** The LP mints a BasicAccount with `cloneBlox`, sent from the owner's wallet. The time lock is 1 day.
+2. **Guard batch.** Register and whitelist the four calls the account may make: WETH `approve`, RfqVault `openRange` and `setSignerPolicy`, and Aqua `ship`.
+3. **Role batch.** Grant OWNER `SIGN_META_REQUEST_AND_APPROVE` and BROADCASTER `EXECUTE_META_REQUEST_AND_APPROVE` on each of those calls. Each grant names its own selector as its handler, because the selectors were registered at run time. Then create `SMILE_QUOTE_SIGNER` and add the agent's wallet.
+4. **Calls.** Each call is owner-signed and broadcaster-submitted (`requestAndApproveExecution`, no time lock).
+5. **Revoke.** A role batch with `REVOKE_WALLET`.
+
+Findings:
+
+- **Gas.** Config batches with 8 to 10 actions need far more gas than the SDK's one-action envelope: 8M for the guard batch, 12M for the role batch.
+- **Dev keys on mainnet.** On mainnet, Anvil's public dev addresses carry EIP-7702 delegations set by sweeper bots. ERC-1271-aware checks (BookVault's `SignatureChecker`) then treat them as contracts. The fork demos clear their code with `anvil_setCode`. RfqVault uses plain `ECDSA.recover`, so it was unaffected.
+
+The demos:
+
+- **`npm run demo:blox`:** Bloxchain alone. The account's range fills from its WETH ($271.39); a 68%-vol quote fails with `QuoteBelowFloor`; after the revoke, the agent's quote fails with `BadSigner`.
+- **`BLOX=1 npm run demo`** (or **`npm run demo:full`**, which adds B's LLM): the whole two-agent demo with agent A's range owned by the account. A's key holds only the role. A new step 7b revokes it.
+
+## Demo numbers (Anvil, deterministic view)
+
+| Step | Result |
+|---|---|
+| Quotes | A σ 78.0%, Ask $268.56. B σ 82.0%, Ask $282.28, Bid $278.91 |
+| Flow 1 | Taker pays A $271.28 with the fee; A buys 0.5445 ETH |
+| Flow 2 (A6a) | Taker sells into B's Bid for $278.91, fee-free: $7.64 of arbitrage. B borrows 0.5467 WETH on the demo Aave pool, health factor 1.65 |
+| Open interest | B sees `3000: 1`; its σ goes from 82.0% to 82.5% |
+| Convergence | Arbitrage after A's fee: $7.66 → $3.84 |
+| Guardrail | 68%-vol quote fails with `QuoteBelowFloor` |
+| 7b (BLOX only) | Revoked signer: A's fresh quote fails with `BadSigner` |
+| Capital relief (Fix 4) | Worst case falls from $3,000 to the $200 width; the 1 WETH is withdrawn |
+
+## Real versus stand-in
+
+| Piece | In the demos |
+|---|---|
+| Bloxchain | Real: the official mainnet deployment on a fork (`demo:blox`, `demo:full`). The forge tests use a test double |
+| Uniswap | Stand-in (`DemoSwapRouter`) in the demo. The real SwapRouter02 hedge legs pass on a fork (`demo/fork-hedge.mjs`) |
+| Aave | Stand-in (`DemoAavePool`). The real Aave V3 short leg fails: USDC's LTV is 0 on mainnet |
+| Oracle | A settable mock feed, so the demo can move spot. Chainlink is frozen on a fork |
+| WETH and USDC | Mocks in Smile's demo deployments |
+| Vol surface | A synthetic fixture when Deribit is unreachable (the demo always uses it, for repeatability) |
+| LLM | Real (OpenRouter `openrouter/free`) in `demo:llm` and `demo:full`; deterministic otherwise |
+| Open interest | Real computation. RfqVault events on Anvil, the subgraph where one is indexed |
+| HCS | Real Hedera testnet topic, in remote mode only |
+
+## New words
+
+- **Persona:** an agent's pricing style. Persona A uses the fitted surface as is; persona B adds a σ shift from a model.
+- **σ view:** persona B's σ shift in vol points, from the LLM or the deterministic fallback, clamped to ±5.
+- **Market open interest:** every LP's outstanding options at a strike and expiry, as opposed to one agent's own inventory.
+- **Signed bid (A6a):** an LP's EIP-712 offer to buy options of its range's terms. A holder sells into it with `RfqVault.fillBid`, fee-free.
+- **BasicAccount / BasicFactory:** Bloxchain's official account contract and the factory that mints it (EIP-1167 clone plus `initialize` in one transaction).
+- **Guard batch / role batch:** Bloxchain configuration transactions. The guard batch registers functions and whitelists their targets; the role batch grants roles actions on functions and manages role members. The owner signs each one and the broadcaster submits it.
+- **Request-and-approve (meta):** Bloxchain's instant path. The owner signs a call and the broadcaster submits it, with no time lock.
+- **Remote mode:** the demo against a real RPC instead of a local Anvil.
+- **Relay lag:** an RPC whose reads trail the chain's head (Hedera's Hashio reads a mirror node).
+- **EIP-7702 delegation:** code an externally owned address can point at. Sweeper bots set it on well-known test keys on mainnet.
+- **Venue (subgraph):** which vault an `Authorization` belongs to; `"rfq"` for RfqVault, null for the main vault.
+
+## Left before the deadline
+
+1. **Anything else on Anvil**, if the user asks. Not planned: Vercel-hosted agents (a cron tick with KV state, about 2 to 3 hours) and gamma/vega hedging.
+2. **Final testnet deploy, with the user's OK.**
+   - Hedera testnet: `DeployAgents` plus the demo with `HCS_TOPIC=0.0.11746620`, so the HCS record includes bids.
+   - Optionally Sepolia: Bloxchain is official there, so the A5a flow can run without a fork.
+   - Then update the subgraph's RfqVault address and the frontend address maps.
+3. **Submission write-up**, refreshed against the final numbers (last).
+4. **Vercel unfreeze.** Delete `frontend/vercel.json`, push, and switch the production branch (version 1, "Deployment during the hackathon").
+5. **Video** (the user records it). The script is in version 1's A6. Add step 7b and the open-interest line if the Bloxchain mode is shown.
+
+## Open questions (still open)
+
+- Whether one project can enter several sponsor tracks (ParticleCS and Hedera).
+- Whether ParticleCS accepts a mainnet-fork demo, or wants Sepolia (see item 2 above).
+- Whether to redeploy the main vault and router with Black-Scholes.
