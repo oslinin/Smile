@@ -6,7 +6,7 @@
 
 import { decodeEventLog, maxUint256 } from "viem";
 
-import { bookRisk, applyFill, shortUnitsAt } from "./lib/risk.mjs";
+import { bookRisk, applyFill, applyPurchase, shortUnitsAt } from "./lib/risk.mjs";
 import { greeks, yearsUntil } from "./lib/pricing.mjs";
 import { loadSurface, fitFor, sigmaFromFit } from "./lib/surface.mjs";
 import { priceAsk, rfqDomain, signQuote, strikeWad, usdToPremiumPerUnit } from "./lib/quotes.mjs";
@@ -50,7 +50,7 @@ export function createAgent(cfg) {
     state.surface = await loadSurface({ fixturePath: cfg.fixturePath, live: cfg.liveData ?? true });
     log.write("surface", { source: state.surface.source, spot: state.surface.spot, expiries: state.surface.expiries.length, reason: `vol surface from ${state.surface.source}` });
     if (state.authId === undefined) await openAndShip();
-    state.lastBlock = await lp.publicClient.getBlockNumber();
+    state.lastBlock = await lp.publicClient.getBlockNumber({ cacheTime: 0 });
     if (cfg.boardPort) {
       state.board = await startBoard(cfg.boardPort, () => ({ agent: name, lp: lp.account.address, rfq: a.rfq, chainId: cfg.chainId, quotes: state.quotes }));
       log.write("board", { port: cfg.boardPort, reason: `quote board on http://127.0.0.1:${cfg.boardPort}/quotes` });
@@ -116,7 +116,7 @@ export function createAgent(cfg) {
 
   /** New fills against this LP's range since the last check. */
   async function scanFills() {
-    const to = await lp.publicClient.getBlockNumber();
+    const to = await lp.publicClient.getBlockNumber({ cacheTime: 0 });
     if (state.lastBlock !== undefined && to <= state.lastBlock) return [];
     const logs = await lp.publicClient.getLogs({ address: a.rfq, fromBlock: (state.lastBlock ?? 0n) + 1n, toBlock: to });
     state.lastBlock = to;
@@ -228,7 +228,13 @@ export function createAgent(cfg) {
     log.write("stop", { reason: "agent stopped" });
   }
 
-  return { start, tick, stop, state, log, lp, hedger, sigmaFor };
+  /** Record an option the agent bought as a taker (it is now long). */
+  function recordPurchase(fill) {
+    applyPurchase(state.positions, fill);
+    log.write("bought", { ...fill, reason: `bought ${fill.units} x ${fill.strike} ${fill.isCall ? "call" : "put"} for $${fill.premium.toFixed(2)} (incl. fee)` });
+  }
+
+  return { start, tick, stop, state, log, lp, hedger, sigmaFor, recordPurchase };
 }
 
 // CLI: node mm.mjs (config from env; see agents/README.md)

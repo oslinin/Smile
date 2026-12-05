@@ -60,3 +60,24 @@ export const quoteFromJson = (q) => ({
   ttl: BigInt(q.ttl),
   nonce: BigInt(q.nonce),
 });
+
+// BookVault (Fix 4) quotes: EIP712("Smile Book", "1") and
+// Quote(address writer,uint256 expiry,uint256 strike,bool isCall,uint256 maxAmount,uint256 premiumPerUnit,uint256 ttl,uint256 nonce).
+export const BOOK_TYPES = {
+  Quote: [
+    { name: "writer", type: "address" },
+    { name: "expiry", type: "uint256" },
+    { name: "strike", type: "uint256" },
+    { name: "isCall", type: "bool" },
+    { name: "maxAmount", type: "uint256" },
+    { name: "premiumPerUnit", type: "uint256" },
+    { name: "ttl", type: "uint256" },
+    { name: "nonce", type: "uint256" },
+  ],
+};
+
+export const bookDomain = (chainId, verifyingContract) => ({ name: "Smile Book", version: "1", chainId, verifyingContract });
+
+export async function signBookQuote(account, domain, quote) {
+  return account.signTypedData({ domain, types: BOOK_TYPES, primaryType: "Quote", message: quote });
+}

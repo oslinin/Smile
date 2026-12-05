@@ -47,3 +47,12 @@ test("persona B: the model's adjustment cannot escape its clamp", () => {
   assert.equal(clampAdjust(NaN), 0);
   assert.ok(Math.abs(clampAdjust(fallbackAdjust({ openInterest: 0 })) - 0.04) < 1e-12, "default view: +4 vol points (78% -> 82%)");
 });
+
+test("a purchase makes the agent long: delta flips sign, so the hedge is a short", async () => {
+  const { applyPurchase } = await import("../lib/risk.mjs");
+  const now = 1_800_000_000, expiry = now + 30 * 86400;
+  const pos = applyPurchase([], { strike: 3000, expiry, isCall: true, units: 1 });
+  const r = bookRisk({ positions: pos, spot: 3000, now, sigmaFor: () => 0.82 });
+  assert.ok(Math.abs(r.delta - 0.5468) < 1e-3);
+  assert.equal(decideHedge({ netDelta: r.delta, spot: 3000, limits: L }).action, "sell");
+});

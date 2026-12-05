@@ -33,3 +33,11 @@ export function applyFill(positions, { strike, expiry, isCall, units }) {
 /** Net short option units at a strike (for inventory skew); positive = short. */
 export const shortUnitsAt = (positions, strike, isCall) =>
   -positions.filter((p) => p.strike === strike && p.isCall === isCall).reduce((s, p) => s + p.units, 0);
+
+/** Add a purchase (the agent bought `units`, so it is long). */
+export function applyPurchase(positions, { strike, expiry, isCall, units }) {
+  const p = positions.find((x) => x.strike === strike && x.expiry === expiry && x.isCall === isCall);
+  if (p) p.units += units;
+  else positions.push({ strike, expiry, isCall, units });
+  return positions;
+}

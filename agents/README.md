@@ -68,18 +68,23 @@ You need Foundry (`forge`, `anvil`) and Node 22. Nothing else needs the network.
 ```bash
 cd agents
 sh link-viem.sh          # or: npm install
-npm test                 # 21 unit tests
-npm run demo             # anvil + deploy + agent + taker + hedge + rejected quote
+npm test                 # 23 unit tests
+npm run demo             # two agents, fills, hedges, a rejected quote, capital relief
 ```
 
-The demo:
+The demo runs the A6 walkthrough on a fresh Anvil chain:
 
-1. starts Anvil on port 8547 and deploys Smile with `script/Deploy.s.sol`, plus `DemoSwapRouter` and `DemoAavePool` (local stand-ins for Uniswap and Aave);
-2. Agent A opens and ships a call range and sets a 90% floor;
-3. Agent A quotes the 30-day 3,000 call at σ 78% (Ask about $268.56) and a taker fills it (about $271.28 with the 1% fee);
-4. Agent A sees the fill, its net delta is about −0.545, and it buys about 0.545 ETH;
-5. the off-market quote is rejected on-chain;
-6. the demo prints a summary and the decision log.
+1. **Deploy.** Smile (`script/Deploy.s.sol`), `DemoSwapRouter` and `DemoAavePool` (local stand-ins for Uniswap and Aave), and BookVault (Fix 4) with its settlement.
+2. **Ranges.** Agents A and B each open and ship an RfqVault range. A sets a 90% floor on-chain (A5a).
+3. **Quotes.** Both quote the 30-day 3,000 call:
+   - A at σ 78%: fair $266.96, Ask $268.56.
+   - B at σ 82%: fair $280.60, Ask $282.28.
+4. **Flow 1.** A taker fills the lower Ask (A) for $271.28 with the 1% fee. A's net delta goes to −0.544, so A buys 0.5445 ETH.
+5. **Flow 2.** RfqVault has no bid side yet (A6a), so B lifts A's skewed Ask itself, paying $273.99 for an option it marks at $280.60. B then shorts 0.547 ETH on Aave: supply USDC, borrow WETH, sell. Health factor 1.65.
+6. **Convergence.** Inventory skew moves A's Ask from $268.56 to $273.93 and B's from $282.28 to $279.29. The gap falls from $13.72 to $5.35.
+7. **Guardrail.** An off-market quote at a stale 68% σ ($234.35) is rejected on-chain with `QuoteBelowFloor`.
+8. **Capital relief (Fix 4).** A short 3,000 call is covered by 1 WETH ($3,000 of ETH locked). The book buys B's 3,200 call, the worst case becomes the $200 width, and the 1 WETH is withdrawn.
+9. **Summary.** The demo prints both decision logs.
 
 Set `SOLC_USE=<path to solc 0.8.30>` if forge cannot download the compiler.
 
@@ -105,5 +110,5 @@ On a fork, Chainlink's price is frozen. Point Smile at a mock feed if you want t
 ## Not yet done
 
 - Persona B's live model call. The adjustment hook (`cfg.adjust`) and its clamp are in place; only the deterministic fallback runs today.
-- The second agent and the bid-side flow (A6a).
+- The bid-side flow (A6a). Until it exists, Flow 2 is B lifting A's Ask.
 - Fork mode is configured but untested here: the build container has no mainnet RPC.

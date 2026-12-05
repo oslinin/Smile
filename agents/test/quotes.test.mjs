@@ -47,3 +47,11 @@ test("premium rounding never undercharges; JSON round trip", () => {
   const q = { authId: 3n, strike: 1n, maxAmount: 2n, premiumPerUnit: 4n, ttl: 5n, nonce: 6n };
   assert.deepEqual(quoteFromJson(JSON.parse(JSON.stringify(quoteToJson(q)))), q);
 });
+
+test("BookVault EIP-712 type string and domain match BookVault.sol", async () => {
+  const { BOOK_TYPES } = await import("../lib/quotes.mjs");
+  const src = readFileSync(new URL("../../src/periphery/BookVault.sol", import.meta.url), "utf8");
+  const typeStr = /"(Quote\(address writer[^"]+\))"/.exec(src)[1];
+  assert.equal(`Quote(${BOOK_TYPES.Quote.map((f) => `${f.type} ${f.name}`).join(",")})`, typeStr);
+  assert.match(src, /EIP712\("Smile Book", "1"\)/);
+});
