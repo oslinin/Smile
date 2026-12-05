@@ -12,6 +12,7 @@ import { loadSurface, fitFor, sigmaFromFit } from "./lib/surface.mjs";
 import { priceAsk, rfqDomain, signQuote, strikeWad, usdToPremiumPerUnit } from "./lib/quotes.mjs";
 import { DEFAULT_LIMITS, decideHedge, planLegs, minOut, collateralForShort } from "./lib/hedge.mjs";
 import { createLog } from "./lib/log.mjs";
+import { createModelAdjuster, modelConfigFromEnv } from "./lib/model.mjs";
 import { startBoard } from "./lib/board.mjs";
 import { AAVE_ABI, AQUA_ABI, ERC20_ABI, RFQ_ABI, ROUTER_ABI, makeClients, readSpot, send } from "./lib/chain.mjs";
 
@@ -78,9 +79,23 @@ export function createAgent(cfg) {
   function sigmaFor(strike, expiry, spot) {
     const fit = fitFor(state.surface, expiry);
     let s = sigmaFromFit(fit, spot, strike);
-    if (cfg.persona === "B") s += clampAdjust(cfg.adjust ? cfg.adjust({ strike, expiry, spot }) : fallbackAdjust({ openInterest: shortUnitsAt(state.positions, strike, true) }));
+    if (cfg.persona === "B") {
+      const m = cfg.model?.get(strike);
+      s += clampAdjust(m ? m.shift : cfg.adjust ? cfg.adjust({ strike, expiry, spot }) : fallbackAdjust({ openInterest: shortUnitsAt(state.positions, strike, true) }));
+    }
     if (cfg.sigmaOverride) s = cfg.sigmaOverride; // demo only: the off-market quote
     return s;
+  }
+
+  /** Persona B: refresh the model's σ view per strike (cached; never throws). */
+  async function askModel(spot, now) {
+    for (const K of cfg.strikes) {
+      const sigma = sigmaFromFit(fitFor(state.surface, state.expiry), spot, K);
+      const r = await cfg.model.refresh({ strike: K, expiry: state.expiry, spot, sigma, days: yearsUntil(state.expiry, now) * 365, openInterest: shortUnitsAt(state.positions, K, true) }, now);
+      if (r.cached) continue;
+      if (r.error) log.write("model", { strike: K, model: cfg.model.model, error: r.error, reason: `model unavailable, fallback σ shift: ${r.error}` });
+      else log.write("model", { strike: K, model: r.model, volPoints: +(r.shift * 100).toFixed(2), applied: +(clampAdjust(r.shift) * 100).toFixed(2), reason: `model: ${(r.shift * 100).toFixed(1)} vol pts (clamped ${(clampAdjust(r.shift) * 100).toFixed(1)}): ${r.reason}` });
+    }
   }
 
   /** Re-price and re-sign every strike's quote. */
@@ -91,6 +106,7 @@ export function createAgent(cfg) {
       log.write("stop", { spot, updatedAt, reason: `oracle spot is ${now - updatedAt}s old: stop quoting` });
       return;
     }
+    if (cfg.persona === "B" && cfg.model) await askModel(spot, now);
     const domain = rfqDomain(cfg.chainId, a.rfq);
     const quotes = [];
     for (const K of cfg.strikes) {
@@ -261,6 +277,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     boardPort: Number(env.BOARD_PORT ?? 8601),
     fixturePath: new URL("./fixtures/deribit-eth-synthetic.json", import.meta.url).pathname,
     logPath: env.LOG_PATH ?? `logs/${env.AGENT_NAME ?? "agent-A"}.jsonl`,
+    model: env.PERSONA === "B" && modelConfigFromEnv(env) ? createModelAdjuster({ ...modelConfigFromEnv(env), news: (env.AGENT_NEWS ?? "").split("|").map((s) => s.trim()).filter(Boolean) }) : undefined,
   });
   await agent.start();
   const every = Number(env.TICK_MS ?? 15000);

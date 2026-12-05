@@ -19,7 +19,7 @@ data -> surface -> σ -> fair value -> quote -> (fill) -> risk -> hedge -> log
 2. **Surface.** For each expiry, a quadratic smile in log-moneyness is fitted to the out-of-the-money marks by least squares: iv = a + b·k + c·k², with k = ln(K/S). The resulting σ is clamped to the range 5% to 500%.
 3. **σ: the only thing a model may change.**
    - **Persona A** uses the surface as is.
-   - **Persona B** adds a σ adjustment, from an optional model reading news and subgraph open interest, or a deterministic fallback when no model is configured. Code clamps the adjustment to ±5 vol points. A parse failure, NaN or a huge value becomes 0 or the clamp, so prompt-injected text cannot move a quote further.
+   - **Persona B** adds a σ adjustment proposed by an LLM (`lib/model.mjs`). It uses the copilot's own config (`COPILOT_PROVIDER=openrouter`, `COPILOT_MODEL`, `OPENROUTER_API_KEY`) and sends spot, the surface σ, days to expiry, B's open interest at the strike, the FOMC and CPI dates before expiry (the copilot's macro calendar) and optional headlines (`AGENT_NEWS`, `|`-separated). The model answers `{"volPoints", "reason"}`; each answer is cached per strike, logged as a `model` record with its reason, and refreshed at most once a minute. With no key, or on a timeout, HTTP error or unparseable answer, B uses a deterministic fallback from open interest. Code clamps the adjustment to ±5 vol points. A parse failure, NaN or a huge value becomes 0 or the clamp, so prompt-injected text cannot move a quote further.
 4. **Fair value.** Black-Scholes with r = 0 and T = seconds / 365 days. It uses the same math and the same normal-CDF approximation as Smile's on-chain `BlackScholes` library (`lib/pricing.mjs` reuses the keeper's port), so at equal σ the agent and the protocol agree to the cent.
 5. **Quote.**
    - The mid is shaded against inventory: short inventory raises it, by up to 10%.
@@ -68,8 +68,9 @@ You need Foundry (`forge`, `anvil`) and Node 22. Nothing else needs the network.
 ```bash
 cd agents
 sh link-viem.sh          # or: npm install
-npm test                 # 26 unit tests
+npm test                 # 30 unit tests
 npm run demo             # two agents, fills, hedges, a rejected quote, capital relief
+npm run demo:llm         # the same, with B's σ view from the copilot's LLM (reads ../frontend/.env.local)
 ```
 
 The demo runs the A6 walkthrough on a fresh Anvil chain:
@@ -124,6 +125,5 @@ On a fork, Chainlink's price is frozen. Point Smile at a mock feed if you want t
 
 ## Not yet done
 
-- Persona B's live model call. The adjustment hook (`cfg.adjust`) and its clamp are in place; only the deterministic fallback runs today.
 - The bid-side flow (A6a). Until it exists, Flow 2 is B lifting A's Ask.
 - The Aave short leg on mainnet. Aave V3 sets USDC's and USDT's LTV to 0 (checked on a fork at block 26,561,897), so "supply USDC, borrow WETH" reverts with `LtvValidationFailed`. The short leg runs only against the demo pool until it moves to another venue.

@@ -7,6 +7,7 @@
     "link-viem": "sh ./link-viem.sh",
     "test": "node --test test/*.test.mjs",
     "demo": "node demo/local-demo.mjs",
+    "demo:llm": "node --env-file=../frontend/.env.local demo/local-demo.mjs",
     "mm": "node mm.mjs",
     "taker": "node taker.mjs"
   },

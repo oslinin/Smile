@@ -12,6 +12,7 @@
 // Remote mode (e.g. Hedera testnet): DEMO_RPC, DEMO_CHAIN_ID, DEMO_KEY (a funded key). The other
 // six keys are derived from DEMO_KEY and funded with DEMO_GAS_EACH native coins (default 15).
 // DEPLOY_SCRIPT=script/DeployAgents.s.sol:DeployAgents deploys only the agents' slice of Smile.
+// OPENROUTER_API_KEY (+ COPILOT_MODEL) gives B a live LLM σ view, as the copilot uses (npm run demo:llm).
 // HCS_TOPIC (or HCS_CREATE=1) mirrors both decision logs to a Hedera Consensus Service topic (H1).
 
 import { spawn, execFileSync } from "node:child_process";
@@ -22,6 +23,7 @@ import { fileURLToPath } from "node:url";
 import { BaseError, ContractFunctionRevertedError, concat, keccak256, maxUint256, numberToHex, parseEther } from "viem";
 
 import { createAgent } from "../mm.mjs";
+import { createModelAdjuster, modelConfigFromEnv } from "../lib/model.mjs";
 import { bestAsk, fetchBoard, fillQuote } from "../taker.mjs";
 import { AAVE_ABI, ERC20_ABI, ORACLE_ABI, makeClients, send } from "../lib/chain.mjs";
 import { createTopic, hashscanTopic, hcsSink, hederaClient, topicSubmitter } from "../lib/hcs.mjs";
@@ -163,7 +165,8 @@ async function main() {
       logSink: hcs?.sink,
     };
     const A = createAgent({ ...common, name: "agent-A", persona: "A", lpKey: KEYS[1], hedgeKey: KEYS[2], strikes: [3000], boardPort: 8601, floorBps: 9000, logPath: logs.A });
-    const B = createAgent({ ...common, name: "agent-B", persona: "B", lpKey: KEYS[4], hedgeKey: KEYS[5], strikes: [3000, 3200], boardPort: 8602, logPath: logs.B });
+    const B = createAgent({ ...common, name: "agent-B", persona: "B", lpKey: KEYS[4], hedgeKey: KEYS[5], strikes: [3000, 3200], boardPort: 8602, logPath: logs.B, model: modelConfigFromEnv() ? createModelAdjuster({ ...modelConfigFromEnv(), refreshSec: 3600 }) : undefined });
+    console.log(modelConfigFromEnv() ? `B's σ view: LLM ${modelConfigFromEnv().model} (clamped to ±5 vol pts)` : "B's σ view: deterministic fallback (set OPENROUTER_API_KEY, or npm run demo:llm)");
     agents.push(A, B);
     await A.start();
     await B.start();
