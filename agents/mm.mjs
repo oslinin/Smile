@@ -9,7 +9,7 @@ import { decodeEventLog, maxUint256 } from "viem";
 import { bookRisk, applyFill, applyPurchase, shortUnitsAt } from "./lib/risk.mjs";
 import { greeks, yearsUntil } from "./lib/pricing.mjs";
 import { loadSurface, fitFor, sigmaFromFit } from "./lib/surface.mjs";
-import { priceAsk, priceBid, rfqDomain, signBid, signQuote, strikeWad, usdToBidPerUnit, usdToPremiumPerUnit } from "./lib/quotes.mjs";
+import { adjustHalfSpread, priceAsk, priceBid, rfqDomain, signBid, signQuote, strikeWad, usdToBidPerUnit, usdToPremiumPerUnit } from "./lib/quotes.mjs";
 import { DEFAULT_LIMITS, decideHedge, planLegs, minOut, collateralForShort } from "./lib/hedge.mjs";
 import { createLog, readLog } from "./lib/log.mjs";
 import { createModelAdjuster, modelConfigFromEnv } from "./lib/model.mjs";
@@ -37,6 +37,8 @@ export function createAgent(cfg) {
   const limits = { ...DEFAULT_LIMITS, ...(cfg.limits ?? {}) };
   const a = cfg.addresses;
   const state = {
+    marks: [],          // fills waiting to be marked to market (markout feedback)
+    halfSpread: {},     // per-strike half-spread after markout feedback
     authId: cfg.authId !== undefined ? BigInt(cfg.authId) : undefined,
     expiry: cfg.expiry,
     positions: [],
@@ -122,6 +124,29 @@ export function createAgent(cfg) {
     }
   }
 
+  const baseHalfSpread = cfg.halfSpread ?? 0.006;
+  const hsFor = (K) => state.halfSpread[K] ?? baseHalfSpread;
+
+  /**
+   * Markout feedback: each fill older than cfg.markoutSec (default 5 min) is valued
+   * at today's fair price. Sold above today's fair, or bought below it: a good fill.
+   * Otherwise the agent was picked off, and that strike's half-spread widens.
+   */
+  function markToMarket(spot, now) {
+    const due = state.marks.filter((f) => now - f.at >= (cfg.markoutSec ?? 300));
+    if (!due.length) return;
+    state.marks = state.marks.filter((f) => !due.includes(f));
+    for (const f of due) {
+      const fair = greeks(spot, f.strike, yearsUntil(state.expiry, now), sigmaFor(f.strike, state.expiry, spot), true).price;
+      const markout = f.side === "sold" ? f.perUnit - fair : fair - f.perUnit;
+      const from = hsFor(f.strike);
+      const to = adjustHalfSpread({ halfSpread: from, base: baseHalfSpread, markout, step: cfg.markoutStep ?? 0.001, max: cfg.maxHalfSpread ?? 0.03 });
+      state.halfSpread[f.strike] = to;
+      log.write("markout", { strike: f.strike, side: f.side, price: +f.perUnit.toFixed(2), fair: +fair.toFixed(2), markout: +markout.toFixed(2), ageSec: now - f.at, halfSpread: { from, to },
+        reason: `${f.side} ${f.strike} at $${f.perUnit.toFixed(2)}, fair now $${fair.toFixed(2)}: markout ${markout >= 0 ? "+" : "-"}$${Math.abs(markout).toFixed(2)}${markout < 0 ? " (picked off)" : ""}; half-spread ${(from * 100).toFixed(2)}% -> ${(to * 100).toFixed(2)}%` });
+    }
+  }
+
   /** Re-price and re-sign every strike's quote. */
   async function requote(now) {
     const { spot, updatedAt } = await readSpot(lp.publicClient, a.oracle);
@@ -131,6 +156,7 @@ export function createAgent(cfg) {
       log.write("stop", { spot, updatedAt, reason: `oracle spot is ${now - updatedAt}s old: stop quoting` });
       return;
     }
+    markToMarket(spot, now);
     if (cfg.persona === "B" && cfg.openInterest) await readOpenInterest();
     if (cfg.persona === "B" && cfg.model) await askModel(spot, now);
     const domain = rfqDomain(cfg.chainId, a.rfq);
@@ -140,7 +166,7 @@ export function createAgent(cfg) {
       const sigma = sigmaFor(K, state.expiry, spot);
       const g = greeks(spot, K, yearsUntil(state.expiry, now), sigma, true);
       const inv = -shortUnitsAt(state.positions, K, true);
-      const px = priceAsk({ fair: g.price, spot, halfSpread: cfg.halfSpread ?? 0.006, inventoryUnits: inv });
+      const px = priceAsk({ fair: g.price, spot, halfSpread: hsFor(K), inventoryUnits: inv });
       if (!px.ok) { log.write("skip", { strike: K, sigma, fair: g.price, reason: px.reason }); continue; }
       const quote = {
         authId: state.authId,
@@ -152,7 +178,7 @@ export function createAgent(cfg) {
       };
       const signature = await signQuote(lp.account, domain, quote);
       quotes.push({ strike: K, isCall: true, expiry: state.expiry, sigma, fair: g.price, mid: px.mid, ask: px.ask, delta: g.delta, quote, signature });
-      const bidUsd = cfg.bids ? priceBid({ mid: px.mid, fair: g.price, halfSpread: cfg.halfSpread ?? 0.006 }) : null;
+      const bidUsd = cfg.bids ? priceBid({ mid: px.mid, fair: g.price, halfSpread: hsFor(K) }) : null;
       if (bidUsd) {
         const bid = { authId: state.authId, strike: strikeWad(K), maxAmount: quote.maxAmount, pricePerUnit: usdToBidPerUnit(bidUsd), ttl: quote.ttl, nonce: state.nonce++ };
         bids.push({ strike: K, isCall: true, expiry: state.expiry, sigma, fair: g.price, bidUsd, bid, signature: await signBid(lp.account, domain, bid) });
@@ -164,13 +190,14 @@ export function createAgent(cfg) {
   }
 
   /** A6a: if `l` is a BidFilled on this range, book the purchase (we are now long) and return true. */
-  async function recordBidFill(l) {
+  async function recordBidFill(l, now) {
     let ev;
     try { ev = decodeEventLog({ abi: RFQ_ABI, data: l.data, topics: l.topics }); } catch { return false; }
     if (ev.eventName !== "BidFilled" || ev.args.authId !== state.authId) return false;
     const strikeWadV = await lp.publicClient.readContract({ address: ev.args.optionToken, abi: STRIKE_ABI, functionName: "strikePrice" });
     const bought = { strike: Number(strikeWadV / WAD), expiry: state.expiry, isCall: true, units: Number(ev.args.amount) / 1e18, premium: Number(ev.args.paid) / 1e6 };
     applyPurchase(state.positions, bought);
+    if (now !== undefined) state.marks.push({ strike: bought.strike, side: "bought", perUnit: bought.premium / bought.units, at: now });
     log.write("bought", { ...bought, seller: ev.args.seller, tx: l.transactionHash, reason: `bid filled: bought ${bought.units} x ${bought.strike} call from ${ev.args.seller} for $${bought.premium.toFixed(2)} (fee-free)` });
     return true;
   }
@@ -184,18 +211,24 @@ export function createAgent(cfg) {
   }
 
   /** New fills against this LP's range since the last check. */
-  async function scanFills() {
+  async function scanFills(now) {
     const to = await lp.publicClient.getBlockNumber({ cacheTime: 0 });
     if (state.lastBlock !== undefined && to <= state.lastBlock) return [];
     const logs = await lp.publicClient.getLogs({ address: a.rfq, fromBlock: (state.lastBlock ?? 0n) + 1n, toBlock: to });
     state.lastBlock = to;
     const fills = [];
+    const lpPremium = new Map(); // tx -> the LP's premium without the protocol fee (QuoteFilled)
     for (const l of logs) {
-      if (await recordBidFill(l)) continue; // A6a: a taker sold into our bid
+      if (await recordBidFill(l, now)) continue; // A6a: a taker sold into our bid
+      try {
+        const ev = decodeEventLog({ abi: RFQ_ABI, data: l.data, topics: l.topics });
+        if (ev.eventName === "QuoteFilled" && ev.args.authId === state.authId) lpPremium.set(l.transactionHash, Number(ev.args.premium) / 1e6);
+      } catch { /* not ours */ }
       const fill = decodeOwnFill(l);
       if (!fill) continue;
       applyFill(state.positions, fill);
       fills.push(fill);
+      state.marks.push({ strike: fill.strike, side: "sold", perUnit: (lpPremium.get(fill.tx) ?? fill.premium) / fill.units, at: now });
       log.write("fill", { ...fill, reason: `sold ${fill.units} x ${fill.strike} call to ${fill.buyer} for $${fill.premium.toFixed(2)} (incl. fee)` });
     }
     return fills;
@@ -331,7 +364,7 @@ export function createAgent(cfg) {
   /** One full cycle. Errors are logged and the loop stays alive. */
   async function tick(now = Math.floor(Date.now() / 1000)) {
     try {
-      const fills = await scanFills();
+      const fills = await scanFills(now);
       const hedge = await hedgeIfNeeded(now);
       if (now >= state.expiry) withdrawQuotes();
       else await requote(now);
@@ -388,6 +421,7 @@ export function configFromEnv(env = process.env) {
     range: { strikeMin: 2500, strikeMax: 3500, capacityWeth: Number(env.CAPACITY_WETH ?? 2) },
     strikes: (env.STRIKES ?? "2800,3000,3200").split(",").map(Number),
     halfSpread: Number(env.HALF_SPREAD ?? 0.006),
+    markoutSec: Number(env.MARKOUT_SEC ?? 300),
     floorBps: Number(env.FLOOR_BPS ?? 9000) || undefined,
     maxSpotAgeSec: Number(env.MAX_SPOT_AGE_SEC ?? 3600) || undefined,
     boardPort: Number(env.BOARD_PORT ?? 8601),

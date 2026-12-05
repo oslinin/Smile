@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { keccak256, toHex, hashTypedData } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { RFQ_TYPES, rfqDomain, quoteDigest, signQuote, priceAsk, usdToPremiumPerUnit, quoteToJson, quoteFromJson } from "../lib/quotes.mjs";
+import { adjustHalfSpread, RFQ_TYPES, rfqDomain, quoteDigest, signQuote, priceAsk, usdToPremiumPerUnit, quoteToJson, quoteFromJson } from "../lib/quotes.mjs";
 
 test("EIP-712 type string and domain match RfqVault.sol", () => {
   const src = readFileSync(new URL("../../src/periphery/RfqVault.sol", import.meta.url), "utf8");
@@ -65,4 +65,11 @@ test("A6a: Bid type string matches RfqVault.sol; a bid never exceeds fair value"
   assert.ok(priceBid({ mid: 300, fair: 280, halfSpread: 0.006 }) < 280, "a long-inventory skew never bids above fair");
   assert.equal(priceBid({ mid: NaN, fair: 1, halfSpread: 0.006 }), null);
   assert.equal(usdToBidPerUnit(278.929), 278_929_000n);
+});
+
+test("markout feedback: a pick-off widens the half-spread, a good fill tightens it back, within bounds", () => {
+  assert.equal(adjustHalfSpread({ halfSpread: 0.006, base: 0.006, markout: -4 }), 0.007);
+  assert.equal(adjustHalfSpread({ halfSpread: 0.008, base: 0.006, markout: 2 }), 0.007);
+  assert.equal(adjustHalfSpread({ halfSpread: 0.006, base: 0.006, markout: 2 }), 0.006, "never below base");
+  assert.equal(adjustHalfSpread({ halfSpread: 0.03, base: 0.006, markout: -9 }), 0.03, "never above max");
 });

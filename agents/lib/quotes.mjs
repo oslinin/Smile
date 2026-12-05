@@ -38,6 +38,16 @@ export function priceBid({ mid, fair, halfSpread }) {
   return Number.isFinite(bid) && bid > 0 ? bid : null;
 }
 
+/**
+ * Markout feedback: one evaluated fill moves a strike's half-spread one step.
+ * A negative markout (the fill lost value soon after: picked off) widens it, up
+ * to `max`; a non-negative one tightens it back toward `base`, never below.
+ */
+export function adjustHalfSpread({ halfSpread, base, markout, step = 0.001, max = 0.03 }) {
+  const next = markout < 0 ? halfSpread + step : halfSpread - step;
+  return Math.min(max, Math.max(base, next));
+}
+
 /** USD per unit -> USDC (6 dec) per 1e18 units, rounded down (the agent never overpays). */
 export const usdToBidPerUnit = (usd) => BigInt(Math.floor(usd * 1e6));
 

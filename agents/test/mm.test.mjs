@@ -194,3 +194,22 @@ test("a fresh oracle quotes the configured strike", async () => {
   assert.equal(r.quotes.length, 1);
   assert.equal(r.quotes[0].strike, 3000);
 });
+
+test("markout feedback: a fill picked off by a spot jump widens that strike's spread after the horizon", async () => {
+  const fake = fakeChain({ spot: 3000 });
+  const agent = makeAgent(fake);
+  await agent.start();
+  await agent.tick(NOW);
+  const askBefore = agent.state.quotes[0].ask;
+  agent.state.marks.push({ strike: 3000, side: "sold", perUnit: askBefore, at: NOW });
+  fake.chain.spot = 3060;
+  fake.chain.updatedAt = NOW + 100;
+  await agent.tick(NOW + 100);
+  assert.equal(agent.state.halfSpread[3000], undefined, "not marked before the 5-minute horizon");
+  fake.chain.updatedAt = NOW + 301;
+  await agent.tick(NOW + 301);
+  assert.ok(Math.abs(agent.state.halfSpread[3000] - 0.007) < 1e-12, "picked off: 0.6% -> 0.7%");
+  assert.equal(agent.state.marks.length, 0);
+  const q = agent.state.quotes[0];
+  assert.ok(Math.abs(q.ask / q.mid - 1.007) < 1e-9, "the new quote uses the wider spread");
+});

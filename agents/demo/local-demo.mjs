@@ -309,11 +309,21 @@ async function main() {
     console.log(`  withdrew 1 WETH: book now ${done.weth} WETH, ${usd(done.usdc)} USDC, rule holds: ${done.ok}`);
     console.log(`  (a partial 0.55 ETH delta hedge would count only under Fix 5's stress-tested margin)`);
 
+    step("8b", "Learning: five minutes on, spot is up 2%; each agent marks its fills to market");
+    await send(deployer, { address: oracle, abi: ORACLE_ABI, functionName: "setAnswer", args: [3060n * 10n ** 8n] });
+    const later = Math.floor(Date.now() / 1000) + 301; // the agents' clock jumps past the 5-minute markout horizon
+    const hs = (ag) => `${((ag.state.halfSpread[3000] ?? 0.006) * 100).toFixed(2)}%`;
+    const marks = (ag) => readFileSync(ag.log.path, "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((r) => r.type === "markout" && r.strike === 3000);
+    await A.tick(later);
+    await B.tick(later);
+    for (const [n, ag] of [["A", A], ["B", B]]) for (const r of marks(ag)) console.log(`  ${n}: ${r.reason}`);
+    console.log(`  3000-strike half-spread: A ${hs(A)}, B ${hs(B)}  (a pick-off widens it; good fills ease it back to 0.60%)`);
+
     step(9, "Summary");
     for (const [k, p] of Object.entries(logs)) {
       const lines = readFileSync(p, "utf8").trim().split("\n").map((l) => JSON.parse(l));
       const by = (t) => lines.filter((l) => l.type === t).length;
-      console.log(`  agent-${k}: ${p}\n    ${lines.length} records: ${by("quote")} quotes, ${by("fill")} fills, ${by("bought")} bought, ${by("hedge")} hedges, ${by("rejected")} rejected`);
+      console.log(`  agent-${k}: ${p}\n    ${lines.length} records: ${by("quote")} quotes, ${by("fill")} fills, ${by("bought")} bought, ${by("hedge")} hedges, ${by("rejected")} rejected, ${by("markout")} markouts`);
     }
     console.log(`  A hedge: ${A.state.hedge.held.toFixed(4)} WETH held | B hedge: ${B.state.hedge.debt.toFixed(4)} WETH borrowed on Aave`);
     if (hcs) {

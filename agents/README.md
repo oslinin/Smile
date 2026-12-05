@@ -30,6 +30,7 @@ data -> surface -> σ -> fair value -> quote -> (fill) -> risk -> hedge -> log
      - The Ask never goes below 1 bp of spot (Smile's own floor) or above spot.
    - The agent signs the EIP-712 quote. The domain is "Smile RFQ" v1, and the type matches `RfqVault.sol` exactly; a test checks this against the Solidity source. Quotes live 30 to 60 seconds.
 6. **Fill.** A taker fills the quote on-chain through `RfqVault.fill`. The agent reads `OptionBought` events for its range and updates its book. An agent run with `bids: true` also signs a Bid at mid × (1 − half-spread), never above fair value; a holder sells into it with `RfqVault.fillBid` (A6a: fee-free, only genuine RfqVault series tokens, same signer rules and limits as quotes), and the agent books the `BidFilled` as a purchase.
+   - **Markout feedback (learning).** Each fill is marked to market `MARKOUT_SEC` later (default 300 s): sold at more than today's fair value, or bought below it, is a good fill. A negative markout means the agent was picked off (the price moved against a stale quote), and that strike's half-spread widens by 0.1%, up to 3%. A good fill eases it back by 0.1%, never below the base. Each one is logged as a `markout` record. The same measurement for every fill on the protocol runs in `keeper/markouts.mjs` (F2e).
 7. **Risk.** The agent tracks delta, gamma, vega and theta for its options, plus its hedge ETH (WETH held minus WETH borrowed).
 8. **Hedge** (`lib/hedge.mjs`). Nothing happens while |net delta| ≤ band, 0.1 ETH by default. Outside the band, the agent trades back to zero:
    - **Long ETH:** buy WETH with USDC on Uniswap (SwapRouter02 `exactInputSingle`).
@@ -42,6 +43,7 @@ data -> surface -> σ -> fair value -> quote -> (fill) -> risk -> hedge -> log
 | Model may change | Deterministic code decides |
 |---|---|
 | σ adjustment, within ±5 vol points | Greeks, fair value, inventory skew, the quote's price floor and cap |
+| | Half-spread, widened and eased by markout feedback within fixed bounds |
 | | Hedge size, band, maximum trade, slippage `minOut` |
 | | Aave health-factor floor and deleveraging, daily cost budget |
 
@@ -95,7 +97,8 @@ The demo runs the A6 walkthrough on a fresh Anvil chain:
 6. **Convergence.** After Flow 1, B sees market open interest of 1 call at the 3000 strike, and its σ rises from 82.0% to 82.5%. Inventory skew moves A's Ask from $268.56 to $271.25 (short 1 call) and B's Bid from $278.91 to $277.80 (long 1 call, partly offset by the open-interest view). The arbitrage, B's Bid minus A's Ask with its 1% fee, falls from $7.66 to $3.84.
 7. **Guardrail.** An off-market quote at a stale 68% σ ($234.35) is rejected on-chain with `QuoteBelowFloor`.
 8. **Capital relief (Fix 4).** A short 3,000 call is covered by 1 WETH ($3,000 of ETH locked). The book buys B's 3,200 call, the worst case becomes the $200 width, and the 1 WETH is withdrawn.
-9. **Summary.** The demo prints both decision logs.
+9. **Learning (8b).** Spot rises 2% and the agents' clock moves 5 minutes on. A marks its sale: sold at $268.56, fair now $301.47, markout −$32.90, picked off, so A's 3000 half-spread widens from 0.60% to 0.70%. B's bid fill marks +$37.99, a good fill, and B's spread stays at the base.
+10. **Summary.** The demo prints both decision logs.
 
 Set `SOLC_USE=<path to solc 0.8.30>` if forge cannot download the compiler.
 
