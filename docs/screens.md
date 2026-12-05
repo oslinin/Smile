@@ -257,6 +257,31 @@ Per chain. On Anvil, `./script/margin-lifecycle.sh` fills this screen in real ti
 
 Per chain. `RfqVault` is deployed on Arc (recorded fill: 0.688860 USDC versus a 0.695819 formula Ask) and on Anvil; the Sepolia address map leaves it empty, so the tab reports the vault as unset there.
 
+**Net a short (Fix 3)** and **This range's pricing terms**, below the desk (v3):
+
+| Element | What it shows | Where it comes from |
+|---|---|---|
+| **Your range #**, **Strike** | The range and strike to inspect; defaults to the latest range. | Inputs. |
+| **Series token**, **You are short**, **You hold**, **Cover now releases** | The one token for these terms (every writer's), the units you wrote, the units you hold, and the escrow covering would return. | `termsSeriesId`, `tokenOfSeries`, `positions(token, lp)`, `balanceOf`. |
+| **Cover N units** | Burns tokens you hold against your short and returns that escrow now. | `RfqVault.coverShort(authId, strike, amount)`. |
+| **Fix 1 · smile** `α · β` | The range's curvature and skew, copied from the calibrated hook when it opened. | `pricingOf(authId)`. |
+| **Fix 2 · max oracle age**, **half-spread**, **lagging-oracle floor**, **Pyth confidence** | The range's oracle defences, next to the current price's age. | `pricingOf(authId)`; the oracle's `latestRoundData`. |
+
+<a id="tab-book"></a>
+## Book
+
+`StressBookVault` (Fix 4 and Fix 5): a writer keeps USDC, WETH and written options for one expiry in one book, and the vault locks only what the book can lose, not full collateral per option.
+
+| Element | What it shows | Where it comes from |
+|---|---|---|
+| **Book** legs, **USDC**, **WETH** | The book's options and balances. | `bookOf`, `legsOf`. |
+| **Full collateral** vs **Locked** | What a vault without books would lock for these options, and what this book locks: the worst case over every price (Fix 4), or the stress test over spot ×0.7–1.3 and a vol shift plus a buffer (Fix 5). | `worstCase`, `stressOf`. |
+| **Free** | USDC the writer can withdraw. | `freeUsdc`; for a stress book, minimum stressed equity minus the buffer. |
+| **Deposit**, **Opt this book into stress margin**, **Withdraw free** | Approve and deposit; switch the book to Fix 5; withdraw the free part. | `deposit`, `enableStress`, `withdraw`. |
+| **Sign quote as writer**, **Fill as taker** | Sell a call from the book by EIP-712 quote ("Smile Book"); another account fills it. | `useSignTypedData`; `fill`. |
+
+On Anvil one 3,400 call sold from a stress book locks $733.05 instead of $3,420. Deployed by `./local.sh` only.
+
 <a id="tab-lp-position"></a>
 ## My Positions
 

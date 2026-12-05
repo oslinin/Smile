@@ -9,6 +9,7 @@
 import { useEffect, useState } from "react";
 import { useAccount, useReadContract, useWriteContract, useWaitForTransactionReceipt } from "wagmi";
 import { CONTRACTS } from "@/config/wagmi";
+import { VersionBadge } from "@/lib/versions";
 
 const ZERO = "0x0000000000000000000000000000000000000000" as `0x${string}`;
 const WAD = BigInt(10) ** BigInt(18);
@@ -100,7 +101,7 @@ export function RfqNetting({ spot }: { spot: number }) {
   return (
     <div className="rounded-xl border border-gray-800 bg-gray-900/40 p-4 space-y-3">
       <div>
-        <h3 className="text-sm font-semibold text-white">Net a short: cover it with tokens you hold (Fix 3)</h3>
+        <h3 className="text-sm font-semibold text-white">Net a short: cover it with tokens you hold (Fix 3)<VersionBadge v={3} /></h3>
         <p className="text-xs text-gray-500 mt-1">
           Options with the same expiry, strike and type are one token, whichever LP wrote them. If you are short a series and hold its tokens
           (bought from another LP&apos;s quote, or through your own bid), <code>coverShort</code> burns them and returns your escrow now, as a
@@ -128,7 +129,7 @@ export function RfqNetting({ spot }: { spot: number }) {
       )}
       {pricing && (
         <div className="rounded-lg border border-gray-800 p-3 space-y-1">
-          <div className="text-xs font-semibold text-gray-300">This range&apos;s pricing terms (snapshotted when it was opened)</div>
+          <div className="text-xs font-semibold text-gray-300">This range&apos;s pricing terms (snapshotted when it was opened)<VersionBadge v={3} /></div>
           <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs font-mono">
             <span className="text-gray-400">Fix 1 · smile</span>
             <span>α {alpha?.toFixed(3)} · β {beta?.toFixed(3)} <span className="text-gray-500">(from the calibrated hook)</span></span>

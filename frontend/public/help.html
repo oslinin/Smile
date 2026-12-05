@@ -1236,7 +1236,7 @@ side panel. It must be served over HTTP (not opened as a local <code>file://</co
 so the browser can <code>fetch()</code> the JSON; the script handles that. Stop it with
 <code>Ctrl+C</code>.</p>
 <hr>
-<h2 id="-agent-market-makers-agentic-markets-2026">🤖 Agent Market Makers (Agentic Markets 2026)</h2>
+<h2 id="-agent-market-makers-agentic-markets-2026" style="border-left:4px solid #e879f9;padding-left:0.5em">🤖 Agent Market Makers (Agentic Markets 2026) <span style="font-size:0.6em;vertical-align:middle;border:1px solid #e879f9;color:#e879f9;border-radius:4px;padding:1px 6px">v3</span></h2>
 <p><a href="agents/README.md"><code>agents/</code></a> holds reference market-maker agents.</p>
 <ul>
 <li><strong>What an agent does:</strong> it prices calls from a fitted volatility surface and signs short-lived RfqVault quotes on a quote board. It watches its fills and hedges its delta within a band on Uniswap and Aave. Every decision goes in a JSONL log.</li>
@@ -1379,7 +1379,7 @@ so the browser can <code>fetch()</code> the JSON; the script handles that. Stop 
 └── foundry.toml              # solc 0.8.30, via_ir
 </code></pre>
 <hr>
-<h2 id="-ethonline-2026-continuation-track">🧭 EthOnline 2026 — Continuation Track</h2>
+<h2 id="-ethonline-2026-continuation-track" style="border-left:4px solid #f59e0b;padding-left:0.5em">🧭 EthOnline 2026 — Continuation Track <span style="font-size:0.6em;vertical-align:middle;border:1px solid #f59e0b;color:#f59e0b;border-radius:4px;padding:1px 6px">v2</span></h2>
 <p>Everything above this section is the pre-existing protocol. This section is
 what was built during EthOnline 2026 (September 5–13, 2026) on branch
 <code>EthOnline2026_continuation_track</code>, cut from <code>main</code> at <code>5b4cc63</code>. Plans and
@@ -1737,7 +1737,7 @@ how much of it is needed.</p>
 <p>The <strong>Overview</strong> tab shows which chain you are on and what is real there.
 The <strong>Receipts</strong> tab lists every deployed contract and recorded demo
 transaction with explorer links.</p>
-<h2 id="buying-an-option-trade-tab">Buying an option (Trade tab)</h2>
+<h2 id="buying-an-option-trade-tab" style="border-left:4px solid #38bdf8;padding-left:0.5em">Buying an option (Trade tab) <span style="font-size:0.6em;vertical-align:middle;border:1px solid #38bdf8;color:#38bdf8;border-radius:4px;padding:1px 6px">v1</span></h2>
 <p>The tab opens on an ETH/USD candlestick chart (TradingView&#39;s open-source
 Lightweight Charts engine, fed by Coinbase&#39;s public hourly candles with
 Kraken as a fallback). The protocol&#39;s own spot is the dotted blue line;
@@ -1764,7 +1764,7 @@ strategies (20 presets by outlook, or custom legs) and shows the P&amp;L
 curve today / halfway / at expiry, a price × date P&amp;L heat map,
 breakevens, probability of profit, net greeks, and — Smile-specific —
 what a writer would have to lock for each sell leg on each vault.</p>
-<h2 id="earning-as-a-liquidity-provider">Earning as a liquidity provider</h2>
+<h2 id="earning-as-a-liquidity-provider" style="border-left:4px solid #38bdf8;padding-left:0.5em">Earning as a liquidity provider <span style="font-size:0.6em;vertical-align:middle;border:1px solid #38bdf8;color:#38bdf8;border-radius:4px;padding:1px 6px">v1</span></h2>
 <h3 id="one-click-earn-one-click">One-Click (Earn · One-Click)</h3>
 <p>The simplest way in: choose <em>covered calls</em> (hold WETH) or <em>cash-secured
 puts</em> (hold USDC), a delta band and a tenor; the app authorizes a range at
@@ -1949,7 +1949,7 @@ ETH candles.</p>
 </tbody></table>
 <p>Notes. The spot shown here is a display and quoting convenience for the browser. Contracts price against their own oracle: the Chainlink feed on Sepolia, a settable mock aggregator on Anvil and Arc (fixed at $3,000 on Arc unless someone posts a new round). Rounded to whole dollars.</p>
 <p><a id="tab-story"></a></p>
-<h2 id="overview">Overview</h2>
+<h2 id="overview" style="border-left:4px solid #f59e0b;padding-left:0.5em">Overview <span style="font-size:0.6em;vertical-align:middle;border:1px solid #f59e0b;color:#f59e0b;border-radius:4px;padding:1px 6px">v2</span></h2>
 <p>The landing tab. It states the thesis, names the chain you are on, shows the capital-efficiency ladder as live numbers from the connected chain, the protocol&#39;s live counters across every vault, and the recorded testnet receipts.</p>
 <table>
 <thead>
@@ -2047,7 +2047,7 @@ ETH candles.</p>
 </tbody></table>
 <p>Units and rounding. Ladder amounts are whole dollars; counters are whole USDC. Bar widths are <code>value ÷ k</code> as a percentage with a 2% floor so a rung is never invisible.</p>
 <p><a id="tab-chain"></a></p>
-<h2 id="trade">Trade</h2>
+<h2 id="trade" style="border-left:4px solid #38bdf8;padding-left:0.5em">Trade <span style="font-size:0.6em;vertical-align:middle;border:1px solid #38bdf8;color:#38bdf8;border-radius:4px;padding:1px 6px">v1</span></h2>
 <p>The buyer&#39;s tab: the price chart with the strategy drawn on it, the option chain (the matrix of quotes by strike), and the strategy payoff builder.</p>
 <h3 id="price-chart">Price chart</h3>
 <table>
@@ -2240,7 +2240,7 @@ ETH candles.</p>
 </tbody></table>
 <p>Per chain. The chart&#39;s candles are public exchange data on every chain. The tape is the subgraph on Sepolia and Arc and the event log on Anvil; on a public chain without a subgraph the tape stays empty rather than falling back to an RPC scan. Quotes in the matrix depend only on the header spot and the smile constants, so they look the same on every chain; the on-chain price at fill time depends on that chain&#39;s oracle.</p>
 <p><a id="tab-income"></a></p>
-<h2 id="earn-one-click">Earn · One-Click</h2>
+<h2 id="earn-one-click" style="border-left:4px solid #38bdf8;padding-left:0.5em">Earn · One-Click <span style="font-size:0.6em;vertical-align:middle;border:1px solid #38bdf8;color:#38bdf8;border-radius:4px;padding:1px 6px">v1</span></h2>
 <p>The income writer&#39;s front door: pick a side and a risk band, and the app turns a delta target into a strike range, estimates the yield, and runs approve → authorise → ship as one flow.</p>
 <table>
 <thead>
@@ -2323,7 +2323,7 @@ ETH candles.</p>
 </tbody></table>
 <p>Notes. Every estimate here uses the browser&#39;s smile constants and the header spot; the premium a buyer actually pays is set on-chain at fill time. The range only earns when someone buys against it; nothing leaves the wallet until then.</p>
 <p><a id="tab-lp-auth"></a></p>
-<h2 id="earn-write-a-range">Earn · Write a Range</h2>
+<h2 id="earn-write-a-range" style="border-left:4px solid #38bdf8;padding-left:0.5em">Earn · Write a Range <span style="font-size:0.6em;vertical-align:middle;border:1px solid #38bdf8;color:#38bdf8;border-radius:4px;padding:1px 6px">v1</span></h2>
 <p>The manual version of the previous tab: choose strikes, collateral and expiry directly. The copilot&#39;s range prepare card (&quot;Open in Write a Range → review &amp; sign&quot;) prefills this form.</p>
 <table>
 <thead>
@@ -2371,7 +2371,7 @@ ETH candles.</p>
 </tbody></table>
 <p>Per chain. Identical on every chain; on Arc the USDC is Circle&#39;s native USDC (18-decimal native asset, 6-decimal ERC-20 view), which the app already accounts for.</p>
 <p><a id="tab-spreads"></a></p>
-<h2 id="spreads">Spreads</h2>
+<h2 id="spreads" style="border-left:4px solid #f59e0b;padding-left:0.5em">Spreads <span style="font-size:0.6em;vertical-align:middle;border:1px solid #f59e0b;color:#f59e0b;border-radius:4px;padding:1px 6px">v2</span></h2>
 <p><code>SpreadVault</code>: write a credit spread that escrows only its true maximum loss, and buy one.</p>
 <table>
 <thead>
@@ -2459,7 +2459,7 @@ ETH candles.</p>
 </tbody></table>
 <p>Per chain. Sepolia&#39;s <code>SpreadVault</code> collateralizes call credits in WETH. Arc&#39;s is cash-settled (no WETH on the chain): the Arc receipt shows exactly 2.00 USDC pulled for 0.01 units of a 2600/2800 call credit spread, K₂−K₁ per unit, where a naked call would need 0.01 ETH.</p>
 <p><a id="tab-margin"></a></p>
-<h2 id="margin">Margin</h2>
+<h2 id="margin" style="border-left:4px solid #f59e0b;padding-left:0.5em">Margin <span style="font-size:0.6em;vertical-align:middle;border:1px solid #f59e0b;color:#f59e0b;border-radius:4px;padding:1px 6px">v2</span></h2>
 <p><code>MarginVault</code>: write puts against initial margin instead of the full strike, buy one, and watch the health of the resulting position and of the vault as a whole. Two definitions first. <strong>Initial margin (IM)</strong> is what a writer must lock at the fill: <code>min(K, intrinsic + IM buffer × mark)</code> with the buffer at 50%. <strong>Maintenance margin (MM)</strong> is the floor below which the position can be flagged: the same formula with the 30% buffer. The <strong>mark</strong> is the lowest Chainlink answer in the last hour, never the vol surface.</p>
 <table>
 <thead>
@@ -2577,7 +2577,7 @@ ETH candles.</p>
 </tbody></table>
 <p>Per chain. On Arc the recorded fill locked 1.50 USDC for a 0.001-unit $3,000 put against the $3,000 mock mark (intrinsic 0 + 50% × 3,000 × 0.001). On Sepolia the mark comes from the real Chainlink feed. <code>MarginVault.buy</code> reverts when the mark is more than 90 minutes stale, which on Arc happens when nobody has posted a new mock round for a while.</p>
 <p><a id="tab-risk"></a></p>
-<h2 id="risk-monitor">Risk Monitor</h2>
+<h2 id="risk-monitor" style="border-left:4px solid #f59e0b;padding-left:0.5em">Risk Monitor <span style="font-size:0.6em;vertical-align:middle;border:1px solid #f59e0b;color:#f59e0b;border-radius:4px;padding:1px 6px">v2</span></h2>
 <p>Every margined position on this chain with its health against the live mark, the vault&#39;s risk dials, and the liquidation timeline rebuilt from <code>MarginVault</code> events.</p>
 <table>
 <thead>
@@ -2630,7 +2630,7 @@ ETH candles.</p>
 </tbody></table>
 <p>Per chain. On Anvil, <code>./script/margin-lifecycle.sh</code> fills this screen in real time (fill → crash → flag → auction → absorb → settle → finalize → redeem). On Sepolia and Arc only the recorded fill exists, because public chains cannot be time-warped through the grace and auction windows. Arc&#39;s RPC caps log ranges; a failure is shown in the caption rather than hidden.</p>
 <p><a id="tab-rfq"></a></p>
-<h2 id="rfq">RFQ</h2>
+<h2 id="rfq" style="border-left:4px solid #f59e0b;padding-left:0.5em">RFQ <span style="font-size:0.6em;vertical-align:middle;border:1px solid #f59e0b;color:#f59e0b;border-radius:4px;padding:1px 6px">v2</span></h2>
 <p><code>RfqVault</code>: an LP ships a range, then signs price quotes off-chain in the wallet; a taker fills one. The formula tier stays the public floor; a signed quote can only improve on it.</p>
 <table>
 <thead>
@@ -2707,8 +2707,81 @@ ETH candles.</p>
 </tr>
 </tbody></table>
 <p>Per chain. <code>RfqVault</code> is deployed on Arc (recorded fill: 0.688860 USDC versus a 0.695819 formula Ask) and on Anvil; the Sepolia address map leaves it empty, so the tab reports the vault as unset there.</p>
+<p><strong>Net a short (Fix 3)</strong> and <strong>This range&#39;s pricing terms</strong>, below the desk (v3):</p>
+<table>
+<thead>
+<tr>
+<th>Element</th>
+<th>What it shows</th>
+<th>Where it comes from</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Your range #</strong>, <strong>Strike</strong></td>
+<td>The range and strike to inspect; defaults to the latest range.</td>
+<td>Inputs.</td>
+</tr>
+<tr>
+<td><strong>Series token</strong>, <strong>You are short</strong>, <strong>You hold</strong>, <strong>Cover now releases</strong></td>
+<td>The one token for these terms (every writer&#39;s), the units you wrote, the units you hold, and the escrow covering would return.</td>
+<td><code>termsSeriesId</code>, <code>tokenOfSeries</code>, <code>positions(token, lp)</code>, <code>balanceOf</code>.</td>
+</tr>
+<tr>
+<td><strong>Cover N units</strong></td>
+<td>Burns tokens you hold against your short and returns that escrow now.</td>
+<td><code>RfqVault.coverShort(authId, strike, amount)</code>.</td>
+</tr>
+<tr>
+<td><strong>Fix 1 · smile</strong> <code>α · β</code></td>
+<td>The range&#39;s curvature and skew, copied from the calibrated hook when it opened.</td>
+<td><code>pricingOf(authId)</code>.</td>
+</tr>
+<tr>
+<td><strong>Fix 2 · max oracle age</strong>, <strong>half-spread</strong>, <strong>lagging-oracle floor</strong>, <strong>Pyth confidence</strong></td>
+<td>The range&#39;s oracle defences, next to the current price&#39;s age.</td>
+<td><code>pricingOf(authId)</code>; the oracle&#39;s <code>latestRoundData</code>.</td>
+</tr>
+</tbody></table>
+<p><a id="tab-book"></a></p>
+<h2 id="book" style="border-left:4px solid #e879f9;padding-left:0.5em">Book <span style="font-size:0.6em;vertical-align:middle;border:1px solid #e879f9;color:#e879f9;border-radius:4px;padding:1px 6px">v3</span></h2>
+<p><code>StressBookVault</code> (Fix 4 and Fix 5): a writer keeps USDC, WETH and written options for one expiry in one book, and the vault locks only what the book can lose, not full collateral per option.</p>
+<table>
+<thead>
+<tr>
+<th>Element</th>
+<th>What it shows</th>
+<th>Where it comes from</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Book</strong> legs, <strong>USDC</strong>, <strong>WETH</strong></td>
+<td>The book&#39;s options and balances.</td>
+<td><code>bookOf</code>, <code>legsOf</code>.</td>
+</tr>
+<tr>
+<td><strong>Full collateral</strong> vs <strong>Locked</strong></td>
+<td>What a vault without books would lock for these options, and what this book locks: the worst case over every price (Fix 4), or the stress test over spot ×0.7–1.3 and a vol shift plus a buffer (Fix 5).</td>
+<td><code>worstCase</code>, <code>stressOf</code>.</td>
+</tr>
+<tr>
+<td><strong>Free</strong></td>
+<td>USDC the writer can withdraw.</td>
+<td><code>freeUsdc</code>; for a stress book, minimum stressed equity minus the buffer.</td>
+</tr>
+<tr>
+<td><strong>Deposit</strong>, <strong>Opt this book into stress margin</strong>, <strong>Withdraw free</strong></td>
+<td>Approve and deposit; switch the book to Fix 5; withdraw the free part.</td>
+<td><code>deposit</code>, <code>enableStress</code>, <code>withdraw</code>.</td>
+</tr>
+<tr>
+<td><strong>Sign quote as writer</strong>, <strong>Fill as taker</strong></td>
+<td>Sell a call from the book by EIP-712 quote (&quot;Smile Book&quot;); another account fills it.</td>
+<td><code>useSignTypedData</code>; <code>fill</code>.</td>
+</tr>
+</tbody></table>
+<p>On Anvil one 3,400 call sold from a stress book locks $733.05 instead of $3,420. Deployed by <code>./local.sh</code> only.</p>
 <p><a id="tab-lp-position"></a></p>
-<h2 id="my-positions">My Positions</h2>
+<h2 id="my-positions" style="border-left:4px solid #38bdf8;padding-left:0.5em">My Positions <span style="font-size:0.6em;vertical-align:middle;border:1px solid #38bdf8;color:#38bdf8;border-radius:4px;padding:1px 6px">v1</span></h2>
 <p>The LP dashboard: the connected wallet&#39;s own most recent active range on the main vault and the collateral state behind it.</p>
 <table>
 <thead>
@@ -2746,7 +2819,7 @@ ETH candles.</p>
 </tbody></table>
 <p>Per chain. On a public chain without a subgraph this tab shows no range; there is no RPC fallback there by design (limitations L12a).</p>
 <p><a id="tab-surface"></a></p>
-<h2 id="vol-surface">Vol Surface</h2>
+<h2 id="vol-surface" style="border-left:4px solid #38bdf8;padding-left:0.5em">Vol Surface <span style="font-size:0.6em;vertical-align:middle;border:1px solid #38bdf8;color:#38bdf8;border-radius:4px;padding:1px 6px">v1</span></h2>
 <p>A three-dimensional rendering of the implied-volatility surface, drawn in the browser with Plotly and updated as trades execute. No server: it works on the static, Vercel and local builds alike.</p>
 <table>
 <thead>
@@ -2789,7 +2862,7 @@ ETH candles.</p>
 </tbody></table>
 <p>Notes. The surface mirrors the feedback loop of the on-chain <code>OptionPricingHook</code> (each confirmed buy or sell on the Trade tab bumps the leg&#39;s tenor bucket by ±γ); it does not read the hook&#39;s state. The bucket math (<code>SmileMath.sol</code>&#39;s smile, the tenor edges, the ±γ step) is reproduced in TypeScript, so the surface renders identically everywhere with no Python service. (<code>volsurface/</code> — the former Flask/matplotlib renderer — is retained for reference but no longer used by the app.)</p>
 <p><a id="tab-proof"></a></p>
-<h2 id="receipts">Receipts</h2>
+<h2 id="receipts" style="border-left:4px solid #38bdf8;padding-left:0.5em">Receipts <span style="font-size:0.6em;vertical-align:middle;border:1px solid #38bdf8;color:#38bdf8;border-radius:4px;padding:1px 6px">v1</span></h2>
 <p>The recorded on-chain proof for the connected chain: demo transactions, contract addresses and the subgraph endpoint.</p>
 <table>
 <thead>

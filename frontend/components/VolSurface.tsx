@@ -10,6 +10,7 @@
 // renderer (volsurface/server.py):
 //   σ(K,T) = σ_tenor(T) · max(0.1, 1 + α·ln(K/S)² + β·ln(K/S))
 
+import { VersionBadge } from "@/lib/versions";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useReadContract, useReadContracts } from "wagmi";
 import { CONTRACTS } from "@/config/wagmi";
@@ -248,6 +249,7 @@ export function VolSurface({ spot, trade }: { spot: number; trade?: SurfaceTrade
           ) : (
             <span className="text-yellow-500">defaults (no hook on this chain)</span>
           )}
+          <VersionBadge v={3} />
           {chain && chain.alpha === null && <span className="text-yellow-500"> · this hook predates calibration, α = 2</span>}
         </div>
         <p>

@@ -1,5 +1,6 @@
 "use client";
 
+import { VERSIONS, type Version } from "@/lib/versions";
 import { useAccount, useConnect, useDisconnect, useChainId, useChains, useBalance, useReadContract, useSwitchChain } from "wagmi";
 import { OptionMatrix } from "@/components/OptionMatrix";
 import { CONTRACTS, setActiveChainId, arcMainnet } from "@/config/wagmi";
@@ -235,18 +236,18 @@ export default function Home() {
   }, [walletOpen]);
 
   const TABS = [
-    { id: "story",        label: "Overview" },
-    { id: "chain",        label: "Trade" },
-    { id: "income",       label: "Earn · One-Click" },
-    { id: "lp-auth",      label: "Earn · Write a Range" },
-    { id: "spreads",      label: "Spreads" },
-    { id: "margin",       label: "Margin" },
-    { id: "risk",         label: "Risk Monitor" },
-    { id: "rfq",          label: "RFQ" },
-    { id: "book",         label: "Book" },
-    { id: "lp-position",  label: "My Positions" },
-    { id: "surface",      label: "Vol Surface" },
-    { id: "proof",        label: "Receipts" },
+    { id: "story",        label: "Overview", v: 2 },
+    { id: "chain",        label: "Trade", v: 1 },
+    { id: "income",       label: "Earn · One-Click", v: 1 },
+    { id: "lp-auth",      label: "Earn · Write a Range", v: 1 },
+    { id: "spreads",      label: "Spreads", v: 2 },
+    { id: "margin",       label: "Margin", v: 2 },
+    { id: "risk",         label: "Risk Monitor", v: 2 },
+    { id: "rfq",          label: "RFQ", v: 2 },
+    { id: "book",         label: "Book", v: 3 },
+    { id: "lp-position",  label: "My Positions", v: 1 },
+    { id: "surface",      label: "Vol Surface", v: 1 },
+    { id: "proof",        label: "Receipts", v: 1 },
   ] as const;
 
   return (
@@ -437,9 +438,15 @@ export default function Home() {
                   : "border-transparent text-gray-500 hover:text-gray-300 hover:border-gray-700"
               }`}
             >
+              <span className={`inline-block w-1.5 h-1.5 rounded-full mr-1.5 align-middle ${VERSIONS[tab.v as Version].dot}`} />
               {tab.label}
             </button>
           ))}
+          <div className="ml-auto self-center flex gap-3 text-[10px] text-gray-500 pr-1">
+            {([1, 2, 3] as Version[]).map((v) => (
+              <span key={v}><span className={`inline-block w-1.5 h-1.5 rounded-full mr-1 align-middle ${VERSIONS[v].dot}`} />{VERSIONS[v].label}</span>
+            ))}
+          </div>
         </div>
 
         {/* Tab panels */}
