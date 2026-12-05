@@ -11,6 +11,7 @@
 // Env: FORGE, ANVIL (default on PATH), SOLC_USE (passed to forge as --use), DEMO_PORT (8547).
 // Remote mode (e.g. Hedera testnet): DEMO_RPC, DEMO_CHAIN_ID, DEMO_KEY (a funded key). The other
 // six keys are derived from DEMO_KEY and funded with DEMO_GAS_EACH native coins (default 15).
+// DEPLOY_SCRIPT=script/DeployAgents.s.sol:DeployAgents deploys only the agents' slice of Smile.
 // HCS_TOPIC (or HCS_CREATE=1) mirrors both decision logs to a Hedera Consensus Service topic (H1).
 
 import { spawn, execFileSync } from "node:child_process";
@@ -66,7 +67,7 @@ async function waitForRpc(url, ms = 15000) {
 }
 
 function deploySmile() {
-  const args = ["script", "script/Deploy.s.sol:Deploy", "--rpc-url", RPC, "--broadcast", "--slow"];
+  const args = ["script", process.env.DEPLOY_SCRIPT ?? "script/Deploy.s.sol:Deploy", "--rpc-url", RPC, "--broadcast", "--slow"];
   if (process.env.SOLC_USE) args.push("--use", process.env.SOLC_USE);
   const out = execFileSync(process.env.FORGE ?? "forge", args, { cwd: REPO, env: { ...process.env, PRIVATE_KEY: KEYS[0] }, encoding: "utf8", maxBuffer: 64 << 20 });
   const addr = {};

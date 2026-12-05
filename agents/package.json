@@ -11,6 +11,7 @@
     "taker": "node taker.mjs"
   },
   "dependencies": {
+    "@bloxchain/sdk": "^2.0.2",
     "@hashgraph/sdk": "^2.81.0",
     "viem": "^2.52.2"
   }
