@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fitSmile, sigmaFromFit, parseInstrument, surfaceFromDeribit, surfaceFromFixture, fitFor, SIGMA_MIN } from "../lib/surface.mjs";
+import { fitSmile, fitOnchainSmile, sigmaFromFit, parseInstrument, surfaceFromDeribit, surfaceFromFixture, fitFor, SIGMA_MIN } from "../lib/surface.mjs";
 import { readFileSync } from "node:fs";
 
 test("fitSmile recovers known parameters", () => {
@@ -34,4 +34,16 @@ test("fixture surface: ATM 30-day sigma about 78%", () => {
   const s = surfaceFromFixture(fx, now);
   const sig = sigmaFromFit(fitFor(s, now + 30 * 86400), 3000, 3000);
   assert.ok(Math.abs(sig - 0.78) < 0.005, `got ${sig}`);
+});
+
+test("fitOnchainSmile: exact when the market has alpha = 2; fixture miss recorded", () => {
+  const pts = [-0.4, -0.2, 0, 0.15, 0.3].map((k) => ({ k, iv: 0.75 * (1 + 2 * k * k - 0.12 * k) }));
+  const f = fitOnchainSmile(pts);
+  assert.ok(Math.abs(f.sigma - 0.75) < 1e-9 && Math.abs(f.beta + 0.12) < 1e-9 && f.maxErr < 1e-12);
+  // The 30-day fixture: the values test/SurfaceCalibration.t.sol hard-codes.
+  const fx = JSON.parse(readFileSync(new URL("../fixtures/deribit-eth-synthetic.json", import.meta.url)));
+  const e = fx.expiries.find((x) => x.days === 30);
+  const g = fitOnchainSmile(e.marks.map((m) => ({ k: Math.log(m.strike / fx.spot), iv: m.iv })));
+  assert.ok(Math.abs(g.sigma - 0.73887) < 5e-6 && Math.abs(g.beta + 0.14696) < 5e-6, JSON.stringify(g));
+  assert.ok(g.maxErr > 0.05 && g.maxErr < 0.06, "alpha = 2 misses by ~5.7 vol points");
 });

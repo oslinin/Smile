@@ -32,6 +32,25 @@ export function fitSmile(points) {
   return { a, b, c, n: pts.length, rmse };
 }
 
+/**
+ * Fit the on-chain smile, iv = σ (1 + α k² + β k) with α fixed (SmilePremiumLib.ALPHA = 2),
+ * to points [{ k, iv }]: least squares in u = σ and v = σβ over iv = u (1 + α k²) + v k.
+ * Returns the hook's σ (sigmaBuckets) and β (setBeta), plus the worst per-point error.
+ */
+export function fitOnchainSmile(points, alpha = 2) {
+  let suu = 0, suv = 0, svv = 0, sy1 = 0, sy2 = 0;
+  for (const { k, iv } of points) {
+    const x1 = 1 + alpha * k * k;
+    suu += x1 * x1; suv += x1 * k; svv += k * k; sy1 += x1 * iv; sy2 += k * iv;
+  }
+  const d = suu * svv - suv * suv;
+  if (Math.abs(d) < 1e-18) throw new Error("fitOnchainSmile: singular");
+  const sigma = (sy1 * svv - suv * sy2) / d;
+  const beta = (suu * sy2 - suv * sy1) / d / sigma;
+  const maxErr = Math.max(...points.map(({ k, iv }) => Math.abs(sigma * (1 + alpha * k * k + beta * k) - iv)));
+  return { sigma, beta, maxErr };
+}
+
 function solve3(M, y) {
   const det = (m) =>
     m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) -

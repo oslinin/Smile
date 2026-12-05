@@ -5,7 +5,7 @@ This version records where each item of [version 1](2026-12-04-agentic-markets.m
 - **Deadline:** December 6 at noon Eastern (17:00 UTC).
 - **Branch:** `AgenticMarkets2026`. Nothing pushed yet.
 - **Rule since December 5:** no testnet deploys until everything works on Anvil (the user's call). One final deploy at the end, with the user's OK.
-- **Tests:** forge 330 passed; agents 50 passed (with markout feedback and book mode); before that, agents 47 (after merging the review fixes, `d7a39ce`). The plain Anvil demo, the `BLOX=1` demo and `demo:blox` all exit 0.
+- **Tests:** forge 333 passed; agents 51 passed (with the surface calibration tests); before that, forge 330 and agents 50 (with markout feedback and book mode); before that, agents 47 (after merging the review fixes, `d7a39ce`). The plain Anvil demo, the `BLOX=1` demo and `demo:blox` all exit 0.
 - **Pushed:** `AgenticMarkets2026` at `d7a39ce`. Vercel builds for the branch are still off (`frontend/vercel.json`).
 
 ## How a signed quote works, and what delegation adds
@@ -190,7 +190,7 @@ The demos:
 - **Gamma and vega hedging** with options, and Hyperliquid perps (optional).
 - **x402** data purchases and forecast sales; **ERC-8004** identity and reputation; **agent pay** (a profit share at settlement).
 - **Fix 3 in SpreadVault:** netting is in RfqVault only.
-- **Vol surface calibration (Fix 1).** No test or script fits the on-chain surface to the market. Trades move σ per expiry bucket (±0.5 vol points per main-vault fill; RfqVault, SpreadVault and MarginVault fills do not feed it). β is set only by the admin, and α is a constant 2. So one LP's range follows the market's level per expiry but not its shape across strikes. That also skews the agents' floor and bid cap, which are measured against `formulaQuote`. Version 1 now lists the two missing tests under Fix 1.
+- **Vol surface calibration (Fix 1): tested, not fixed.** Trades move σ per expiry bucket (±0.5 vol points per main-vault fill; RfqVault, SpreadVault and MarginVault fills do not feed it); β is set only by the admin; α is a constant 2. `test/SurfaceCalibration.t.sol` (3 tests) and `fitOnchainSmile` measure the result on the fixture's 30-day smile: the best σ and β miss by up to 5.65 vol points (2 of 11 strikes within 1 point), and a fair agent quote falls under the 90% floor from the 4,250 strike up, because α = 2 overprices the wings. So one LP's range follows the market's level per expiry but not its shape, and the agents' floor and bid cap, measured against `formulaQuote`, bind wrongly in the wings. The fix is to make α settable (a contract change, not done). Details under Fix 1 in version 1.
 - **Fix 1 redeploy:** the main vault and router were not redeployed (the planned fallback).
 
 ## Demo numbers (Anvil, deterministic view)
