@@ -30,6 +30,29 @@ The hackathon ends December 6 at noon Eastern (17:00 UTC). The core is Fixes 1, 
 
 **Event:** ETHGlobal Agentic Markets, online, ends Sunday, December 6, 2026 at noon Eastern (12:00 EST, 17:00 UTC). Tracks seen on the dashboard: Hedera "Smartest DeFi Agent" ($7,000), Tachi "Best Agentic App on Bitcoin" ($1,750), ParticleCS, ENS, Uniswap Foundation.
 
+## Words used
+
+- **LP:** liquidity provider, a writer who puts up collateral and sells options from it.
+- **RfqVault:** Smile's request-for-quote vault. An LP opens a range (strikes, expiry, collateral cap) and signs quotes off-chain; a taker's `fill` checks the signature and mints the option.
+- **Aqua:** 1inch's shared-liquidity protocol. An LP "ships" collateral to an app through Aqua and keeps it in its own wallet until a fill pulls it.
+- **EOA:** an ordinary wallet controlled by a private key, as opposed to a contract account.
+- **EIP-712:** the standard for signing typed, structured messages off-chain (a quote, a meta-transaction) that a contract can verify.
+- **Intrinsic value:** what an option pays if it expired now, `max(S - K, 0)` for a call.
+- **Time value:** the part of the price above intrinsic value; what the buyer pays for the chance of a bigger move.
+- **σ (sigma):** the volatility input. Under Black-Scholes it is an implied volatility, the number options markets quote.
+- **Spread (structure):** a long option and a short option at two strikes; its value lies between zero and the strike width.
+- **Half-spread:** how far a quote sits from its own mid. With a 0.6% half-spread, Ask = mid x 1.006 and Bid = mid x 0.994.
+- **Bid side:** quotes to buy. RfqVault today has only Ask-side quotes: an LP signs an offer to sell, and a taker fills it.
+- **Arbitrageur:** a trader who buys where an option is cheap and sells where it is dear, until the gap no longer covers the fee.
+- **Decision log:** an append-only file where an agent records each decision (quote, skip, hedge, stop) with its inputs and transaction hashes.
+- **Bloxchain:** ParticleCS's account framework. An account contract holds the assets, and roles decide who may request, sign, approve or submit each call.
+- **SecureOwnable, RuntimeRBAC, GuardController:** Bloxchain's three building blocks. SecureOwnable holds the fixed owner, broadcaster and recovery roles. RuntimeRBAC holds custom roles and which functions they may call. GuardController holds which target contracts each function may call.
+- **Meta-transaction (meta-sign, meta-execute):** one wallet signs a call off-chain; another wallet submits it and pays the gas.
+- **Broadcaster:** the Bloxchain role that submits signed calls. It can withhold a call but cannot change it.
+- **Time lock:** a wait between requesting a call and running it, during which the owner can cancel. On a `BasicAccount` it is 1 to 90 days.
+- **ERC-1271:** the standard that lets a contract approve a signature as its own (`isValidSignature`). Bloxchain accounts do not implement it.
+- **HCS:** Hedera Consensus Service, an ordered, timestamped message log on Hedera.
+
 ## Sponsor tracks
 
 | Track | Prize |
@@ -71,24 +94,6 @@ Read from the repository at commit `a7fd898` (`github.com/PracticalParticle/Blox
 - Never edit `lib/`.
 - One task, one commit. Write the failing test first.
 - Record `forge build --sizes` in the commit body for every contract whose bytecode changes. The main vault is 24,364 bytes against the 24,576-byte EIP-170 limit.
-
-## Words used
-
-- **Intrinsic value:** what an option pays if it expired now, `max(S - K, 0)` for a call.
-- **Time value:** the part of the price above intrinsic value; what the buyer pays for the chance of a bigger move.
-- **σ (sigma):** the volatility input. Under Black-Scholes it is an implied volatility, the number options markets quote.
-- **Spread (structure):** a long option and a short option at two strikes; its value lies between zero and the strike width.
-- **Half-spread:** how far a quote sits from its own mid. With a 0.6% half-spread, Ask = mid x 1.006 and Bid = mid x 0.994.
-- **Bid side:** quotes to buy. RfqVault today has only Ask-side quotes: an LP signs an offer to sell, and a taker fills it.
-- **Arbitrageur:** a trader who buys where an option is cheap and sells where it is dear, until the gap no longer covers the fee.
-- **Decision log:** an append-only file where an agent records each decision (quote, skip, hedge, stop) with its inputs and transaction hashes.
-- **Bloxchain:** ParticleCS's account framework. An account contract holds the assets, and roles decide who may request, sign, approve or submit each call.
-- **SecureOwnable, RuntimeRBAC, GuardController:** Bloxchain's three building blocks. SecureOwnable holds the fixed owner, broadcaster and recovery roles. RuntimeRBAC holds custom roles and which functions they may call. GuardController holds which target contracts each function may call.
-- **Meta-transaction (meta-sign, meta-execute):** one wallet signs a call off-chain; another wallet submits it and pays the gas.
-- **Broadcaster:** the Bloxchain role that submits signed calls. It can withhold a call but cannot change it.
-- **Time lock:** a wait between requesting a call and running it, during which the owner can cancel. On a `BasicAccount` it is 1 to 90 days.
-- **ERC-1271:** the standard that lets a contract approve a signature as its own (`isValidSignature`). Bloxchain accounts do not implement it.
-- **HCS:** Hedera Consensus Service, an ordered, timestamped message log on Hedera.
 
 ## Fix 1: Black-Scholes pricing
 
