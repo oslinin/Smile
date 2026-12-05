@@ -102,6 +102,20 @@ DEPLOY_SCRIPT=script/DeployAgents.s.sol:DeployAgents HCS_CREATE=1 npm run demo
 - `HCS_CREATE=1` creates a Hedera Consensus Service topic; `HCS_TOPIC=0.0.x` reuses one. Every decision-log line of both agents is then mirrored, byte for byte, to that topic, as a public, ordered, timestamped audit trail (`lib/hcs.mjs`). The demo prints the topic's HashScan link. `HEDERA_NETWORK` is `testnet` by default.
 - Posting is queued and serial, so topic order is log order. It never blocks or throws into the agent: a Hedera outage only counts failures, and the agent keeps quoting and hedging.
 
+## Bloxchain-governed signer on a mainnet fork (A5a, real contracts)
+
+`npm run demo:blox` forks mainnet (`FORK_URL`, default a public RPC) and runs A5a against Bloxchain's official deployment, not a test double:
+
+1. The LP mints a `BasicAccount` from the official `BasicFactory` (`0xd0B7fb73518a6F02A06213c909EcB9F410C48Da8`). The LP is the owner; a second wallet is the broadcaster; the time lock is 1 day.
+2. A guard batch registers and whitelists exactly four calls: WETH `approve`, RfqVault `openRange` and `setSignerPolicy`, and Aqua `ship`.
+3. A role batch grants the owner meta-sign and the broadcaster meta-execute on those four, creates `SMILE_QUOTE_SIGNER` and adds agent A's wallet.
+4. The account opens and ships a range and sets its limits: a 90% floor, a 120 s maximum quote life and a daily cap of 5.
+5. Agent A, which is not the LP, signs a quote. A taker fills it for $271.39, and the WETH collateral comes out of the account.
+6. An off-market quote at a stale 68% σ is rejected: `QuoteBelowFloor`.
+7. The owner revokes the agent's wallet through a role batch. `hasRole` turns false, and the agent's next quote is rejected: `BadSigner`.
+
+Smile's own contracts on the fork use mock WETH and USDC and a settable oracle. `fixtures/bloxchain-official-addresses.json` is Bloxchain's official address catalog, copied from their repository at `a7fd898` (MPL-2.0).
+
 ## Fork mode (real Uniswap and Aave)
 
 Run `./local.sh` with `FORK_URL` set. Then point the agent at the mainnet contracts. The addresses are in `lib/chain.mjs`; verify them on your fork:
