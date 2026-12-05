@@ -31,8 +31,9 @@ export function useLiveSurface(expiry: number): SmileParams & { live: boolean } 
     address: hookAddr, abi: HOOK_ABI, functionName: "beta",
     query: { enabled: hookAddr !== ZERO, refetchInterval: 60_000 },
   });
-  // alpha (curvature) is a per-range maker parameter, not stored on the hook;
-  // every range shipped by the app uses the default.
+  // alpha (curvature): the hook now stores a calibrated alpha that RfqVault,
+  // SpreadVault and MarginVault snapshot per range, but this surface prices the
+  // main vault, which keeps ALPHA = 2 (no bytecode room; not redeployed).
   return {
     sigma: sigma !== undefined ? Number(sigma) / 1e18 : SIGMA_GLOBAL,
     alpha: ALPHA,

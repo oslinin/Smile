@@ -183,6 +183,16 @@ The demos:
   - The writer withdraws the spare $626.92. One short call is now backed by 0.5456 WETH ($1,636.72) instead of Fix 4's 1 WETH ($3,000).
 - **Supporting change:** the demo links the `BlackScholes` library when it deploys StressBookVault.
 
+### The fixes in the frontend
+
+Each fix now has a screen (checked on Anvil with `./local.sh` by a headless browser driving a stand-in wallet):
+
+- **Fix 1, calibrated surface (Vol Surface tab):** reads σ per tenor, β and α from the hook and labels them as on-chain. `local.sh` runs `agents/scripts/calibrate.mjs` after deploying, so Anvil shows α 1.170 and β −0.127. The Trade tab's option chain prices the main vault, so it keeps α = 2.
+- **Fix 1 and Fix 2, range terms (RFQ tab):** the selected range's snapshotted α and β; its maximum oracle age next to the current price's age (F2a); the half-spread and its slope; the lagging-oracle floor (F2c); and the Pyth confidence multiplier (F2f).
+- **Fix 3, netting (RFQ tab, "Net a short"):** the writer's short units and held tokens for a series, what covering releases, and a `coverShort` button.
+- **Fix 4 and Fix 5 (new Book tab):** a writer's book for one expiry: legs, the full collateral a vault without books would lock, what the book locks (the Fix 4 worst case, or the Fix 5 stress test), what is free, and the stress status. Buttons deposit, opt the book into stress margin, withdraw the free USDC, and sell a call by signed quote and fill. On Anvil: one 3,400 call sold from a stress book locks $733.05 instead of $3,420, and withdrawing the free $1,585.52 leaves equity exactly at the $60 buffer.
+- `local.sh` also deploys StressBookVault (`NEXT_PUBLIC_BOOK_VAULT`) and no longer lets the previous run's exported addresses override the new `.env.local`.
+
 ### Not built (corrected list)
 
 - **Aave short inside a book (Fix 5).** Version 1 put the Aave position (USDC supplied, WETH borrowed) inside the book, with margin calls and deleveraging. StressBookVault handles partial hedges with held WETH only. This is new contract work, about a day.

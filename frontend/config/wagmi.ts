@@ -68,7 +68,7 @@ type Addr = `0x${string}`;
 export type ContractKey =
   | "pricingEngine" | "aquaVault" | "settlement" | "aqua" | "swapvmRouter"
   | "spreadVault" | "marginVault" | "marginBackstop" | "marginSettlement" | "rfqVault"
-  | "usdc" | "weth";
+  | "bookVault" | "usdc" | "weth";
 type ContractMap = Record<ContractKey, string>;
 
 // Addresses from the environment — what ./local.sh writes for Anvil, or a
@@ -88,6 +88,8 @@ const ENV_CONTRACTS: ContractMap = {
   marginSettlement: process.env.NEXT_PUBLIC_MARGIN_SETTLEMENT ?? "",
   // R6 hybrid RFQ tier: LP-signed EIP-712 quotes over the formula floor
   rfqVault:         process.env.NEXT_PUBLIC_RFQ_VAULT         ?? "",
+  // Fix 4 / Fix 5: vault-held book account (StressBookVault on Anvil, see local.sh)
+  bookVault:        process.env.NEXT_PUBLIC_BOOK_VAULT        ?? "",
   usdc:             process.env.NEXT_PUBLIC_USDC_ADDRESS      ?? "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",
   weth:             process.env.NEXT_PUBLIC_WETH_ADDRESS      ?? "0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14",
 };
@@ -107,6 +109,7 @@ const DEPLOYED_ADDRESSES: Record<number, ContractMap> = {
     marginBackstop:   "0x6eEE1ec5F1AFA7Fb8353016a50fBA9C50791FdA2",
     marginSettlement: "0x04D174775d651ecB467C70A31166C491aB69FDE9",
     rfqVault:         "",   // not deployed to Sepolia
+    bookVault:        "",   // not deployed to Sepolia
     usdc:             "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",
     weth:             "0x7b79995e5f793A07Bc00c21412e50Ecae098E7f9",
   },
@@ -121,6 +124,7 @@ const DEPLOYED_ADDRESSES: Record<number, ContractMap> = {
     marginBackstop:   "0x65e3aeDD095b5735C5eeF046AFe107B3552f19a6",
     marginSettlement: "0x92e66758Fdd79A592aF2443e7A9Ce299743419aD",
     rfqVault:         "0x269E7008951A01C38FF46e38f2f51009AC4e1879",
+    bookVault:        "",   // not deployed to Arc
     usdc:             "0x3600000000000000000000000000000000000000",
     weth:             "0x9A963e6D53b70C2a6F0F90C0E98877a97B9e0abe",
   },

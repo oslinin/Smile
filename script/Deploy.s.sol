@@ -415,6 +415,7 @@ contract Deploy is Script, StdCheats {
         console.log("NEXT_PUBLIC_MARGIN_BACKSTOP=%s", backstopAddr);
         console.log("NEXT_PUBLIC_MARGIN_SETTLEMENT=%s", marginSettlementAddr);
         console.log("NEXT_PUBLIC_RFQ_VAULT=%s",       rfqAddr);
+        console.log("NEXT_PUBLIC_TOKEN_FACTORY=%s",   address(tokenFactory));
         console.log("NEXT_PUBLIC_CHAIN_ID=%s", block.chainid);
     }
 }

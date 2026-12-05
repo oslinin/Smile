@@ -1236,6 +1236,17 @@ side panel. It must be served over HTTP (not opened as a local <code>file://</co
 so the browser can <code>fetch()</code> the JSON; the script handles that. Stop it with
 <code>Ctrl+C</code>.</p>
 <hr>
+<h2 id="-agent-market-makers-agentic-markets-2026">🤖 Agent Market Makers (Agentic Markets 2026)</h2>
+<p><a href="agents/README.md"><code>agents/</code></a> holds reference market-maker agents.</p>
+<ul>
+<li><strong>What an agent does:</strong> it prices calls from a fitted volatility surface and signs short-lived RfqVault quotes on a quote board. It watches its fills and hedges its delta within a band on Uniswap and Aave. Every decision goes in a JSONL log.</li>
+<li><strong>Model vs code:</strong> the model may only nudge σ, within a clamp. The Greeks, hedge sizing and every limit are deterministic code.</li>
+<li><strong>On-chain limits:</strong> the LP sets them in RfqVault (A5a): a floor against <code>formulaQuote</code>, a maximum quote lifetime, and a daily fill cap. They can be governed by a Bloxchain account whose agent wallet holds a signer role.</li>
+<li><strong>Audit trail on Hedera (H1):</strong> with <code>HCS_CREATE=1</code> every decision-log line is mirrored to a Hedera Consensus Service topic. Posting never blocks trading. See <a href="agents/README.md#remote-networks-and-the-hedera-decision-log-h1">Remote networks</a>.</li>
+<li><strong>Collateral:</strong> Fix 4&#39;s <a href="docs/book-account.md"><code>BookVault</code></a> locks only a book&#39;s worst case.</li>
+<li><strong>Local demo:</strong> <code>cd agents &amp;&amp; sh link-viem.sh &amp;&amp; npm run demo</code> runs the whole loop on Anvil. Agent A quotes, a taker fills, the agent hedges, and an off-market quote is rejected on-chain.</li>
+</ul>
+<p>See <a href="agents/README.md#how-the-agents-decide">How the agents decide</a>.</p>
 <h2 id="end-to-end-demo-walkthrough">End-to-End Demo Walkthrough</h2>
 <table>
 <thead>

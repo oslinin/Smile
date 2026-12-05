@@ -23,6 +23,8 @@ import { AuthorizeRange, type ActiveAuth } from "@/components/AuthorizeRange";
 import { SpreadDesk } from "@/components/SpreadDesk";
 import { MarginDesk } from "@/components/MarginDesk";
 import { RfqDesk } from "@/components/RfqDesk";
+import { RfqNetting } from "@/components/RfqNetting";
+import { BookDesk } from "@/components/BookDesk";
 import { Story } from "@/components/Story";
 import { RiskMonitor } from "@/components/RiskMonitor";
 import { IncomeOneClick } from "@/components/IncomeOneClick";
@@ -138,7 +140,7 @@ export default function Home() {
   const [proposal, setProposal] = useState<{ legs: Omit<Leg, "id">[]; key: number } | null>(null);
   const [builderLegs, setBuilderLegs] = useState<Leg[]>([]);
   const [surfaceTrade, setSurfaceTrade] = useState<SurfaceTrade | null>(null);
-  const [activeTab, setActiveTab] = useState<"story" | "income" | "lp-auth" | "spreads" | "margin" | "risk" | "rfq" | "chain" | "surface" | "lp-position" | "proof">("story");
+  const [activeTab, setActiveTab] = useState<"story" | "income" | "lp-auth" | "spreads" | "margin" | "risk" | "rfq" | "book" | "chain" | "surface" | "lp-position" | "proof">("story");
   // The builder's "Sell spread" button prefills the Spreads form and jumps to it.
   const [spreadPrefill, setSpreadPrefill] = useState<{ isCall: boolean; k1: number; k2: number; units: number; key: number } | null>(null);
   // The copilot's prepare_* cards switch to the form they prefill.
@@ -241,6 +243,7 @@ export default function Home() {
     { id: "margin",       label: "Margin" },
     { id: "risk",         label: "Risk Monitor" },
     { id: "rfq",          label: "RFQ" },
+    { id: "book",         label: "Book" },
     { id: "lp-position",  label: "My Positions" },
     { id: "surface",      label: "Vol Surface" },
     { id: "proof",        label: "Receipts" },
@@ -467,6 +470,13 @@ export default function Home() {
         {activeTab === "rfq" && (
           <div className="space-y-4">
             <RfqDesk spot={spotPrice ?? 3420} />
+            <RfqNetting spot={spotPrice ?? 3420} />
+          </div>
+        )}
+
+        {activeTab === "book" && (
+          <div className="space-y-4">
+            <BookDesk spot={spotPrice ?? 3420} />
           </div>
         )}
 

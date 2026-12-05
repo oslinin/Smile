@@ -16,4 +16,4 @@ console.log(`source ${surface.source}: sigmas ${c.sigmas.map((s) => s.toFixed(4)
 if (process.argv.includes("--dry")) process.exit(0);
 const clients = makeClients(env.RPC_URL ?? "http://127.0.0.1:8545", Number(env.CHAIN_ID ?? 31337), env.ADMIN_KEY);
 const r = await send(clients, { address: env.HOOK, abi: HOOK_ABI, functionName: "calibrate", args: [c.sigmas.map(wad), wad(c.beta), wad(c.alpha)] });
-console.log(`calibrated: ${r.transactionHash ?? r}`);
+console.log(`calibrated: ${r.hash}`);
