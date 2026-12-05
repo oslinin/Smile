@@ -1,6 +1,7 @@
 "use client";
 
 import { VERSIONS, type Version } from "@/lib/versions";
+import { PortfolioByVersion, Section } from "@/components/PortfolioByVersion";
 import { useAccount, useConnect, useDisconnect, useChainId, useChains, useBalance, useReadContract, useSwitchChain } from "wagmi";
 import { OptionMatrix } from "@/components/OptionMatrix";
 import { CONTRACTS, setActiveChainId, arcMainnet } from "@/config/wagmi";
@@ -536,7 +537,10 @@ export default function Home() {
 
         {activeTab === "lp-position" && (
           <section>
-            <LPDashboard />
+            <div className="space-y-4">
+              <Section v={1} title="Main vault range (formula)"><LPDashboard /></Section>
+              <PortfolioByVersion />
+            </div>
           </section>
         )}
 

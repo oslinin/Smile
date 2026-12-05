@@ -297,6 +297,9 @@ The LP dashboard: the connected wallet's own most recent active range on the mai
 
 Per chain. On a public chain without a subgraph this tab shows no range; there is no RPC fallback there by design (limitations L12a).
 
+
+The tab is split by version, coloured like the tab bar: **Main vault range (formula)** (v1, the table above); **Spreads, margin and RFQ ranges** (v2: the wallet's `SpreadVault` structures and `MarginVault` and `RfqVault` ranges among each vault's last 50, read from `structures`/`ranges`); **Books and netting** (v3: each expiry the wallet deposited to a book in, from `BookVault.Deposited` logs, with `bookOf`'s USDC and WETH).
+
 <a id="tab-surface"></a>
 ## Vol Surface
 

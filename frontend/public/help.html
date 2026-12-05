@@ -2818,6 +2818,7 @@ ETH candles.</p>
 </tr>
 </tbody></table>
 <p>Per chain. On a public chain without a subgraph this tab shows no range; there is no RPC fallback there by design (limitations L12a).</p>
+<p>The tab is split by version, coloured like the tab bar: <strong>Main vault range (formula)</strong> (v1, the table above); <strong>Spreads, margin and RFQ ranges</strong> (v2: the wallet&#39;s <code>SpreadVault</code> structures and <code>MarginVault</code> and <code>RfqVault</code> ranges among each vault&#39;s last 50, read from <code>structures</code>/<code>ranges</code>); <strong>Books and netting</strong> (v3: each expiry the wallet deposited to a book in, from <code>BookVault.Deposited</code> logs, with <code>bookOf</code>&#39;s USDC and WETH).</p>
 <p><a id="tab-surface"></a></p>
 <h2 id="vol-surface" style="border-left:4px solid #38bdf8;padding-left:0.5em">Vol Surface <span style="font-size:0.6em;vertical-align:middle;border:1px solid #38bdf8;color:#38bdf8;border-radius:4px;padding:1px 6px">v1</span></h2>
 <p>A three-dimensional rendering of the implied-volatility surface, drawn in the browser with Plotly and updated as trades execute. No server: it works on the static, Vercel and local builds alike.</p>
