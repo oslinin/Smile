@@ -1,6 +1,6 @@
 # Agentic Markets 2026: Hackathon Plan, version 2 (December 5)
 
-This version records where each item of [version 1](2026-12-04-agentic-markets.md) stands, what was added on December 5, the new terms, and what is left. Version 1 still holds the design of each item; this file does not repeat it.
+This version records where each item of [version 1](2026-12-04-agentic-markets.md) stands, what was added on December 5, the new terms, and what is left. Version 1 still holds the design of each item; this file does not repeat it. Version 1's opening lists what each label means: Fix 1 to Fix 5, and agent items A1 to A6, with A5a (the Bloxchain-governed quote signer) and A6a (signed bid quotes).
 
 - **Deadline:** December 6 at noon Eastern (17:00 UTC).
 - **Branch:** `AgenticMarkets2026`. Nothing pushed yet.

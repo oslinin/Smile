@@ -11,6 +11,15 @@
 5. Fix 5 adds stress-tested margin for books a worst case cannot bound: partial delta hedges and borrowed ETH.
 6. Hedge-fund-style agents quote, hedge and learn on top.
 
+The agent work items (detailed under "Hedge-fund-style agents"):
+
+- **A1:** a reference market-maker agent that quotes from its own RfqVault range with its own money.
+- **A2:** pricing and risk models: Black-Scholes on a fitted vol surface, a premium for crowded strikes and hedging cost, and tracking of delta, gamma and vega.
+- **A3:** hedging: delta within a band, gamma and vega with options, guardrails, and collateral relief inside the book account.
+- **A4:** data and learning: data bought over x402, plus learning from the trade history and fill measurements.
+- **A5:** open participation and business models. **A5a** is the part built for the event: the agent's quote signer sits behind a Bloxchain-governed account, so the agent can only sign within on-chain limits set by the LP.
+- **A6:** the demo, with two competing agents. **A6a** adds signed bid quotes to RfqVault, so a holder can sell to an agent (needed for the demo's second flow).
+
 The hackathon ends December 6 at noon Eastern (17:00 UTC). The core is Fixes 1, 2 and 4, the agents (A1 to A3 and A5a) and a demo with one rejected action, so the demo can show hedges reducing collateral. Everything else is in the cut order; A4 and A5 at full scope follow after the event (see Schedule).
 
 **Branch:** `AgenticMarkets2026`, cut from `EthOnline2026_continuation_track` at `45418f4`.
