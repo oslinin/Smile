@@ -55,3 +55,14 @@ test("BookVault EIP-712 type string and domain match BookVault.sol", async () =>
   assert.equal(`Quote(${BOOK_TYPES.Quote.map((f) => `${f.type} ${f.name}`).join(",")})`, typeStr);
   assert.match(src, /EIP712\("Smile Book", "1"\)/);
 });
+
+test("A6a: Bid type string matches RfqVault.sol; a bid never exceeds fair value", async () => {
+  const { BID_TYPES, priceBid, usdToBidPerUnit } = await import("../lib/quotes.mjs");
+  const src = readFileSync(new URL("../../src/periphery/RfqVault.sol", import.meta.url), "utf8");
+  const typeStr = /keccak256\("(Bid\([^"]+\))"\)/.exec(src)[1];
+  assert.equal(`Bid(${BID_TYPES.Bid.map((f) => `${f.type} ${f.name}`).join(",")})`, typeStr);
+  assert.ok(Math.abs(priceBid({ mid: 280.6, fair: 280.6, halfSpread: 0.006 }) - 278.92) < 0.01);
+  assert.ok(priceBid({ mid: 300, fair: 280, halfSpread: 0.006 }) < 280, "a long-inventory skew never bids above fair");
+  assert.equal(priceBid({ mid: NaN, fair: 1, halfSpread: 0.006 }), null);
+  assert.equal(usdToBidPerUnit(278.929), 278_929_000n);
+});

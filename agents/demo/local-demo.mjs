@@ -3,7 +3,7 @@
 //   2. Agents A (fitted surface) and B (surface + model view) open and ship RfqVault ranges
 //   3. both quote; the boards show A's lower Ask
 //   4. Flow 1: a taker fills A; A's net delta leaves its band and A buys ETH on "Uniswap"
-//   5. Flow 2 (no bid side yet, A6a): B lifts A's cheap Ask itself and hedges by shorting ETH on "Aave"
+//   5. Flow 2 (A6a): the taker sells the call into B's signed Bid, fee-free; B hedges by shorting ETH on "Aave"
 //   6. convergence: both agents re-quote toward each other (inventory skew)
 //   7. guardrail: an off-market quote is rejected on-chain by A5a's floor
 //   8. capital relief (Fix 4): a short call covered by 1 WETH, then a long 3200 call releases the WETH
@@ -24,7 +24,7 @@ import { BaseError, ContractFunctionRevertedError, concat, keccak256, maxUint256
 
 import { createAgent } from "../mm.mjs";
 import { createModelAdjuster, modelConfigFromEnv } from "../lib/model.mjs";
-import { bestAsk, fetchBoard, fillQuote } from "../taker.mjs";
+import { bestAsk, bestBid, fetchBoard, fillQuote, sellIntoBid } from "../taker.mjs";
 import { AAVE_ABI, ERC20_ABI, ORACLE_ABI, makeClients, send } from "../lib/chain.mjs";
 import { createTopic, hashscanTopic, hcsSink, hederaClient, topicSubmitter } from "../lib/hcs.mjs";
 import { bsPrice } from "../lib/pricing.mjs";
@@ -49,6 +49,7 @@ const KEYS = [
 ];
 if (REMOTE) {
   if (!process.env.DEMO_KEY) throw new Error("remote mode needs DEMO_KEY");
+  if (!process.env.SEND_RETRIES) process.env.SEND_RETRIES = "5"; // remote relays can trail consensus
   KEYS[0] = process.env.DEMO_KEY;
   for (let i = 1; i < KEYS.length; i++) KEYS[i] = keccak256(concat([KEYS[0], numberToHex(i, { size: 32 })]));
 }
@@ -140,6 +141,7 @@ async function main() {
     await mint(weth, router, 1_000n * E18);
     await mint(weth, aavePool, 500n * E18);
     for (const lp of [1, 4]) await mint(weth, addrOf(lp), 5n * E18);
+    await mint(usdc, addrOf(4), 10_000n * E6); // B's LP wallet pays its bids (A6a)
     for (const h of [2, 5]) await mint(usdc, addrOf(h), 50_000n * E6);
     await mint(usdc, taker.account.address, 100_000n * E6);
     await mint(weth, writer.account.address, 1n * E18);
@@ -165,7 +167,7 @@ async function main() {
       logSink: hcs?.sink,
     };
     const A = createAgent({ ...common, name: "agent-A", persona: "A", lpKey: KEYS[1], hedgeKey: KEYS[2], strikes: [3000], boardPort: 8601, floorBps: 9000, logPath: logs.A });
-    const B = createAgent({ ...common, name: "agent-B", persona: "B", lpKey: KEYS[4], hedgeKey: KEYS[5], strikes: [3000, 3200], boardPort: 8602, logPath: logs.B, model: modelConfigFromEnv() ? createModelAdjuster({ ...modelConfigFromEnv(), refreshSec: 3600 }) : undefined });
+    const B = createAgent({ ...common, name: "agent-B", persona: "B", lpKey: KEYS[4], hedgeKey: KEYS[5], strikes: [3000, 3200], boardPort: 8602, logPath: logs.B, bids: true, model: modelConfigFromEnv() ? createModelAdjuster({ ...modelConfigFromEnv(), refreshSec: 3600 }) : undefined });
     console.log(modelConfigFromEnv() ? `B's σ view: LLM ${modelConfigFromEnv().model} (clamped to ±5 vol pts)` : "B's σ view: deterministic fallback (set OPENROUTER_API_KEY, or npm run demo:llm)");
     agents.push(A, B);
     await A.start();
@@ -179,6 +181,9 @@ async function main() {
     const atm = (b) => b.quotes.find((q) => q.strike === 3000);
     const show = (b) => { const q = atm(b); console.log(`  ${b.agent}: K=3000 σ ${(q.sigma * 100).toFixed(1)}%  fair ${usd(q.fair)}  Ask ${usd(q.ask)}  delta ${q.delta.toFixed(3)}`); };
     show(bA); show(bB);
+    const bidOf = (b) => b.bids?.find((q) => q.strike === 3000);
+    console.log(`  agent-B also bids ${usd(bidOf(bB).bidUsd)} for the 3000 call (A6a)`);
+    const bidBefore = bidOf(bB).bidUsd;
     const askBefore = { A: atm(bA).ask, B: atm(bB).ask };
 
     step(4, "Flow 1: a taker buys the call from the lower Ask (A); A hedges on Uniswap");
@@ -188,26 +193,23 @@ async function main() {
     const tA = await A.tick();
     console.log(`  A: net delta ${tA.hedge.risk.delta.toFixed(3)} ETH -> ${tA.hedge.decision.action} ${tA.hedge.decision.eth.toFixed(4)} ETH; hedge holds ${A.state.hedge.held.toFixed(4)} WETH`);
 
-    step(5, "Flow 2: B lifts A's Ask itself (no bid side until A6a) and shorts ETH on Aave");
+    step(5, "Flow 2: the taker sells the call into B's Bid (A6a, fee-free); B shorts ETH on Aave");
     [bA, bB] = await boards();
-    const qA = atm(bA);
-    const bFair = bsPrice(3000, 3000, (expiry - Math.floor(Date.now() / 1000)) / (365 * 86400), B.sigmaFor(3000, expiry, 3000), true);
-    console.log(`  A's Ask now ${usd(qA.ask)} (+1% fee); B values the call at ${usd(bFair)} (σ ${(B.sigmaFor(3000, expiry, 3000) * 100).toFixed(1)}%)`);
-    const f2 = await fillQuote({ clients: B.hedger, rfq, usdc, quote: qA.quote, signature: qA.signature, units: 1 });
-    B.recordPurchase({ strike: 3000, expiry, isCall: true, units: 1, premium: f2.total });
-    console.log(`  B paid ${usd(f2.total)} for an option it marks at ${usd(bFair)}: edge ${usd(bFair - f2.total)}`);
-    const tB = await B.tick();
+    const bb = bestBid([bA, bB], 3000, 1);
+    const f2 = await sellIntoBid({ clients: taker, rfq, bid: bb.bid, signature: bb.signature, units: 1, expiry });
+    console.log(`  taker sold to ${bb.agent} at ${usd(f2.proceeds)}, no fee (bought from A for ${usd(f1.total)}: ${usd(f2.proceeds - f1.total)})`);
+    const tB = await B.tick(); // B sees BidFilled: it is long 1 call
     const acct = await B.hedger.publicClient.readContract({ address: aavePool, abi: AAVE_ABI, functionName: "getUserAccountData", args: [B.hedger.account.address] });
     console.log(`  B: net delta ${tB.hedge.risk.delta.toFixed(3)} ETH -> ${tB.hedge.decision.action} ${tB.hedge.decision.eth.toFixed(4)} ETH; Aave debt ${B.state.hedge.debt.toFixed(4)} WETH, health factor ${(Number(acct[5]) / 1e18).toFixed(2)}`);
-    await A.tick(); // A sees its second fill and hedges again
 
-    step(6, "Convergence: inventory skew moves both Asks toward each other");
+    step(6, "Convergence: inventory skew moves A's Ask and B's Bid toward each other");
     await A.tick();
     await B.tick();
     [bA, bB] = await boards();
-    console.log(`  A's Ask ${usd(askBefore.A)} -> ${usd(atm(bA).ask)} (short 2 calls)`);
-    console.log(`  B's Ask ${usd(askBefore.B)} -> ${usd(atm(bB).ask)} (long 1 call)`);
-    console.log(`  gap ${usd(askBefore.B - askBefore.A)} -> ${usd(atm(bB).ask - atm(bA).ask)}`);
+    const gap0 = bidBefore - askBefore.A, gap1 = bidOf(bB).bidUsd - atm(bA).ask;
+    console.log(`  A's Ask ${usd(askBefore.A)} -> ${usd(atm(bA).ask)} (short 1 call)`);
+    console.log(`  B's Bid ${usd(bidBefore)} -> ${usd(bidOf(bB).bidUsd)} (long 1 call)`);
+    console.log(`  B's Bid minus A's Ask (with A's 1% fee): ${usd(gap0 - askBefore.A * 0.01)} -> ${usd(gap1 - atm(bA).ask * 0.01)}  (an arbitrage while positive)`);
 
     step(7, "Guardrail: an off-market quote (stale 68% vol) is rejected on-chain");
     const T = 30 / 365;

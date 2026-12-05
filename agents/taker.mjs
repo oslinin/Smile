@@ -4,7 +4,7 @@
 import { maxUint256 } from "viem";
 
 import { ERC20_ABI, RFQ_ABI, makeClients, send } from "./lib/chain.mjs";
-import { quoteFromJson } from "./lib/quotes.mjs";
+import { bidFromJson, quoteFromJson } from "./lib/quotes.mjs";
 
 export async function fetchBoard(url) {
   const res = await fetch(url);
@@ -22,6 +22,31 @@ export function bestAsk(boards, strike, units) {
     }
   }
   return best;
+}
+
+/** A6a: best (highest) live Bid for `strike` across boards, or null. */
+export function bestBid(boards, strike, units) {
+  let best = null;
+  for (const b of boards) {
+    for (const q of b.bids ?? []) {
+      if (q.strike !== strike || Number(q.bid.maxAmount) / 1e18 < units) continue;
+      if (!best || q.bidUsd > best.bidUsd) best = { ...q, agent: b.agent, lp: b.lp, rfq: b.rfq };
+    }
+  }
+  return best;
+}
+
+/** A6a: sell `units` of the series into a signed bid (fee-free); the option token is resolved by terms. */
+export async function sellIntoBid({ clients, rfq, bid, signature, units, expiry, isCall = true, slippage = 0.02 }) {
+  const b = bidFromJson(bid);
+  const amount = BigInt(Math.round(units * 1e6)) * 10n ** 12n;
+  const sid = await clients.publicClient.readContract({ address: rfq, abi: RFQ_ABI, functionName: "termsSeriesId", args: [BigInt(expiry), b.strike, isCall] });
+  const token = await clients.publicClient.readContract({ address: rfq, abi: RFQ_ABI, functionName: "tokenOfSeries", args: [sid] });
+  const proceeds = (b.pricePerUnit * amount) / 10n ** 18n;
+  const minProceeds = proceeds - (proceeds * BigInt(Math.round(slippage * 1e4))) / 10_000n;
+  await send(clients, { address: token, abi: ERC20_ABI, functionName: "approve", args: [rfq, maxUint256] });
+  const { hash } = await send(clients, { address: rfq, abi: RFQ_ABI, functionName: "fillBid", args: [b, signature, amount, minProceeds] });
+  return { hash, token, proceeds: Number(proceeds) / 1e6 };
 }
 
 export async function fillQuote({ clients, rfq, usdc, quote, signature, units, slippage = 0.02 }) {

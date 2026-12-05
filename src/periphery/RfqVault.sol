@@ -79,6 +79,18 @@ contract RfqVault is AquaApp, Ownable, EIP712 {
         uint256 nonce;
     }
 
+    /// @notice A6a: what an LP signs to BUY options of its range's terms back
+    /// (a Bid). `pricePerUnit` is premium-token units per 1e18 option units;
+    /// the LP pays it in full, fee-free (the protocol fee applies only on buys).
+    struct Bid {
+        uint256 authId;
+        uint256 strike;
+        uint256 maxAmount;
+        uint256 pricePerUnit;
+        uint256 ttl;
+        uint256 nonce;
+    }
+
     struct Pricing {
         uint16 baseSpreadBps;
         uint16 stalenessSpreadBpsPerHour;
@@ -97,6 +109,8 @@ contract RfqVault is AquaApp, Ownable, EIP712 {
 
     bytes32 public constant QUOTE_TYPEHASH =
         keccak256("Quote(uint256 authId,uint256 strike,uint256 maxAmount,uint256 premiumPerUnit,uint256 ttl,uint256 nonce)");
+    bytes32 public constant BID_TYPEHASH =
+        keccak256("Bid(uint256 authId,uint256 strike,uint256 maxAmount,uint256 pricePerUnit,uint256 ttl,uint256 nonce)");
     bytes32 private constant RFQ_STRATEGY_TYPE = keccak256("SMILE-RFQ-1");
 
     address public immutable weth;
@@ -185,6 +199,8 @@ contract RfqVault is AquaApp, Ownable, EIP712 {
     /// is {formulaQuote}'s LP premium at fill time, for reference, or 0 when
     /// the formula could not quote (a price older than the range's bound).
     event QuoteFilled(bytes32 indexed quoteHash, uint256 indexed authId, address indexed buyer, uint256 amount, uint256 premium, uint256 formulaPremium);
+    /// @dev A6a: `seller` delivered `amount` of `optionToken` to the range's LP for `paid` (fee-free).
+    event BidFilled(bytes32 indexed bidHash, uint256 indexed authId, address indexed seller, address optionToken, uint256 amount, uint256 paid);
     event Redeemed(address indexed optionToken, address indexed holder, uint256 amount, uint256 payout);
     event CollateralReleased(address indexed optionToken, address indexed lp, uint256 amount);
     event ShortCovered(address indexed optionToken, address indexed lp, uint256 amount, uint256 released);
@@ -445,6 +461,49 @@ contract RfqVault is AquaApp, Ownable, EIP712 {
 
         emit QuoteFilled(digest, q.authId, msg.sender, amount, lpPremium, formulaPremium);
         emit OptionBought(q.authId, token, msg.sender, q.strike, amount, premiumPaid);
+    }
+
+    /// @notice A6a: EIP-712 digest an LP signs for bid `b` (same domain as quotes).
+    function bidHash(Bid memory b) public view returns (bytes32) {
+        return _hashTypedDataV4(
+            keccak256(abi.encode(BID_TYPEHASH, b.authId, b.strike, b.maxAmount, b.pricePerUnit, b.ttl, b.nonce))
+        );
+    }
+
+    /// @notice A6a: sell `amount` option units into an LP's signed bid. The
+    /// taker delivers the series token for the range's terms (only a genuine
+    /// RfqVault token: it is looked up here, never passed in) to the LP and
+    /// receives `pricePerUnit x amount` from the LP's wallet, fee-free. Same
+    /// signer rules (LP or A5a delegate), ttl, size cap and single-use nonce
+    /// as {fill}; the range's quote lifetime and daily cap apply too. The LP
+    /// can then {coverShort} against its own shorts in the series.
+    function fillBid(Bid calldata b, bytes calldata signature, uint256 amount, uint256 minProceeds)
+        external
+        returns (uint256 proceeds)
+    {
+        Range storage r = ranges[b.authId];
+        require(r.lp != address(0), UnknownRange());
+        require(r.active, RangeInactive());
+        require(block.timestamp < r.expiry, Expired());
+        require(amount > 0, ZeroAmount());
+        require(amount <= b.maxAmount, OverQuoteSize());
+        require(block.timestamp <= b.ttl, QuoteExpired());
+        require(!nonceUsed[r.lp][b.nonce], QuoteUsed());
+        address token = _tokenFor(b.authId, b.strike);
+        require(token != address(0), UnknownRange());
+
+        bytes32 digest = bidHash(b);
+        address signer = ECDSA.recover(digest, signature);
+        SignerPolicy storage sp = signerPolicy[b.authId];
+        require(signer == r.lp || _isDelegate(sp.role, r.lp, signer), BadSigner(signer, r.lp));
+        nonceUsed[r.lp][b.nonce] = true;
+        _enforceLifeAndCap(sp, b.ttl, amount);
+
+        proceeds = (b.pricePerUnit * amount) / 1e18;
+        require(proceeds >= minProceeds, PremiumAboveMax());
+        IERC20(token).safeTransferFrom(msg.sender, r.lp, amount);
+        if (proceeds > 0) IERC20(r.premiumToken).safeTransferFrom(r.lp, msg.sender, proceeds);
+        emit BidFilled(digest, b.authId, msg.sender, token, amount, proceeds);
     }
 
     /// @dev A5a: the quote-lifetime and daily-fill limits (each off at 0).

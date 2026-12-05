@@ -16,6 +16,33 @@ export const RFQ_TYPES = {
   ],
 };
 
+// A6a: an LP's signed Bid to buy options of its range's terms back (fee-free).
+export const BID_TYPES = {
+  Bid: [
+    { name: "authId", type: "uint256" },
+    { name: "strike", type: "uint256" },
+    { name: "maxAmount", type: "uint256" },
+    { name: "pricePerUnit", type: "uint256" },
+    { name: "ttl", type: "uint256" },
+    { name: "nonce", type: "uint256" },
+  ],
+};
+
+export async function signBid(account, domain, bid) {
+  return account.signTypedData({ domain, types: BID_TYPES, primaryType: "Bid", message: bid });
+}
+
+/** The agent's Bid for one unit: mid x (1 - halfSpread), never above the fair value; null when unusable. */
+export function priceBid({ mid, fair, halfSpread }) {
+  const bid = Math.min(mid, fair) * (1 - halfSpread);
+  return Number.isFinite(bid) && bid > 0 ? bid : null;
+}
+
+/** USD per unit -> USDC (6 dec) per 1e18 units, rounded down (the agent never overpays). */
+export const usdToBidPerUnit = (usd) => BigInt(Math.floor(usd * 1e6));
+
+export const bidFromJson = (b) => Object.fromEntries(["authId", "strike", "maxAmount", "pricePerUnit", "ttl", "nonce"].map((k) => [k, BigInt(b[k])]));
+
 export const rfqDomain = (chainId, verifyingContract) => ({ name: "Smile RFQ", version: "1", chainId, verifyingContract });
 
 export const quoteDigest = (domain, quote) => hashTypedData({ domain, types: RFQ_TYPES, primaryType: "Quote", message: quote });

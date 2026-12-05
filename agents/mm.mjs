@@ -9,7 +9,7 @@ import { decodeEventLog, maxUint256 } from "viem";
 import { bookRisk, applyFill, applyPurchase, shortUnitsAt } from "./lib/risk.mjs";
 import { greeks, yearsUntil } from "./lib/pricing.mjs";
 import { loadSurface, fitFor, sigmaFromFit } from "./lib/surface.mjs";
-import { priceAsk, rfqDomain, signQuote, strikeWad, usdToPremiumPerUnit } from "./lib/quotes.mjs";
+import { priceAsk, priceBid, rfqDomain, signBid, signQuote, strikeWad, usdToBidPerUnit, usdToPremiumPerUnit } from "./lib/quotes.mjs";
 import { DEFAULT_LIMITS, decideHedge, planLegs, minOut, collateralForShort } from "./lib/hedge.mjs";
 import { createLog } from "./lib/log.mjs";
 import { createModelAdjuster, modelConfigFromEnv } from "./lib/model.mjs";
@@ -17,6 +17,7 @@ import { startBoard } from "./lib/board.mjs";
 import { AAVE_ABI, AQUA_ABI, ERC20_ABI, RFQ_ABI, ROUTER_ABI, makeClients, readSpot, send } from "./lib/chain.mjs";
 
 const WAD = 10n ** 18n;
+const STRIKE_ABI = [{ type: "function", name: "strikePrice", inputs: [], outputs: [{ type: "uint256" }], stateMutability: "view" }];
 
 /** Persona B's model adjustment: a bounded σ shift. Deterministic fallback
  * from open interest when no model is configured: +0.5 vol point per 10
@@ -38,6 +39,7 @@ export function createAgent(cfg) {
     expiry: cfg.expiry,
     positions: [],
     quotes: [],
+    bids: [],
     nonce: BigInt(Date.now()) * 1000n,
     lastBlock: undefined,
     hedge: { held: 0, debt: 0 },
@@ -53,9 +55,11 @@ export function createAgent(cfg) {
     if (state.authId === undefined) await openAndShip();
     state.lastBlock = await lp.publicClient.getBlockNumber({ cacheTime: 0 });
     if (cfg.boardPort) {
-      state.board = await startBoard(cfg.boardPort, () => ({ agent: name, lp: lp.account.address, rfq: a.rfq, chainId: cfg.chainId, quotes: state.quotes }));
+      state.board = await startBoard(cfg.boardPort, () => ({ agent: name, lp: lp.account.address, rfq: a.rfq, chainId: cfg.chainId, quotes: state.quotes, bids: state.bids }));
       log.write("board", { port: cfg.boardPort, reason: `quote board on http://127.0.0.1:${cfg.boardPort}/quotes` });
     }
+    // A6a: bids are paid from the LP wallet's USDC.
+    if (cfg.bids) await send(lp, { address: a.usdc, abi: ERC20_ABI, functionName: "approve", args: [a.rfq, maxUint256] });
     if (cfg.floorBps) {
       // The LP's own on-chain limit (A5a): quotes below floorBps of the formula are rejected by RfqVault.
       const { hash } = await send(lp, { address: a.rfq, abi: RFQ_ABI, functionName: "setSignerPolicy", args: [state.authId, `0x${"0".repeat(64)}`, cfg.floorBps, cfg.maxQuoteLife ?? 0, 0n] });
@@ -103,12 +107,14 @@ export function createAgent(cfg) {
     const { spot, updatedAt } = await readSpot(lp.publicClient, a.oracle);
     if (cfg.maxSpotAgeSec && now - updatedAt > cfg.maxSpotAgeSec) {
       state.quotes = [];
+      state.bids = [];
       log.write("stop", { spot, updatedAt, reason: `oracle spot is ${now - updatedAt}s old: stop quoting` });
       return;
     }
     if (cfg.persona === "B" && cfg.model) await askModel(spot, now);
     const domain = rfqDomain(cfg.chainId, a.rfq);
     const quotes = [];
+    const bids = [];
     for (const K of cfg.strikes) {
       const sigma = sigmaFor(K, state.expiry, spot);
       const g = greeks(spot, K, yearsUntil(state.expiry, now), sigma, true);
@@ -125,9 +131,15 @@ export function createAgent(cfg) {
       };
       const signature = await signQuote(lp.account, domain, quote);
       quotes.push({ strike: K, isCall: true, expiry: state.expiry, sigma, fair: g.price, mid: px.mid, ask: px.ask, delta: g.delta, quote, signature });
+      const bidUsd = cfg.bids ? priceBid({ mid: px.mid, fair: g.price, halfSpread: cfg.halfSpread ?? 0.006 }) : null;
+      if (bidUsd) {
+        const bid = { authId: state.authId, strike: strikeWad(K), maxAmount: quote.maxAmount, pricePerUnit: usdToBidPerUnit(bidUsd), ttl: quote.ttl, nonce: state.nonce++ };
+        bids.push({ strike: K, isCall: true, expiry: state.expiry, sigma, fair: g.price, bidUsd, bid, signature: await signBid(lp.account, domain, bid) });
+      }
       log.write("quote", { strike: K, spot, sigma: +sigma.toFixed(4), fair: +g.price.toFixed(2), mid: +px.mid.toFixed(2), ask: +px.ask.toFixed(2), delta: +g.delta.toFixed(4), skew: px.skew, ttl: quote.ttl, nonce: quote.nonce, reason: `K=${K} σ=${(sigma * 100).toFixed(1)}% fair $${g.price.toFixed(2)} ask $${px.ask.toFixed(2)}` });
     }
     state.quotes = quotes;
+    state.bids = bids;
   }
 
   /** New fills against this LP's range since the last check. */
@@ -140,7 +152,16 @@ export function createAgent(cfg) {
     for (const l of logs) {
       let ev;
       try { ev = decodeEventLog({ abi: RFQ_ABI, data: l.data, topics: l.topics }); } catch { continue; }
-      if (ev.eventName !== "OptionBought" || ev.args.authId !== state.authId) continue;
+      if (ev.args?.authId !== state.authId) continue;
+      if (ev.eventName === "BidFilled") {
+        // A6a: a taker sold into our bid; we are now long the option.
+        const strikeWadV = await lp.publicClient.readContract({ address: ev.args.optionToken, abi: STRIKE_ABI, functionName: "strikePrice" });
+        const bought = { strike: Number(strikeWadV / WAD), expiry: state.expiry, isCall: true, units: Number(ev.args.amount) / 1e18, premium: Number(ev.args.paid) / 1e6 };
+        applyPurchase(state.positions, bought);
+        log.write("bought", { ...bought, seller: ev.args.seller, tx: l.transactionHash, reason: `bid filled: bought ${bought.units} x ${bought.strike} call from ${ev.args.seller} for $${bought.premium.toFixed(2)} (fee-free)` });
+        continue;
+      }
+      if (ev.eventName !== "OptionBought") continue;
       const fill = { strike: Number(ev.args.strike / WAD), expiry: state.expiry, isCall: true, units: Number(ev.args.amount) / 1e18, premium: Number(ev.args.premium) / 1e6, buyer: ev.args.buyer, tx: l.transactionHash };
       applyFill(state.positions, fill);
       fills.push(fill);
@@ -253,7 +274,7 @@ export function createAgent(cfg) {
     log.write("bought", { ...fill, reason: `bought ${fill.units} x ${fill.strike} ${fill.isCall ? "call" : "put"} for $${fill.premium.toFixed(2)} (incl. fee)` });
   }
 
-  return { start, tick, stop, state, log, lp, hedger, sigmaFor, recordPurchase, hedgeIfNeeded };
+  return { start, tick, stop, state, log, lp, hedger, sigmaFor, recordPurchase, hedgeIfNeeded, model: cfg.model };
 }
 
 // CLI: node mm.mjs (config from env; see agents/README.md)

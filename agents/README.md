@@ -28,7 +28,7 @@ data -> surface -> σ -> fair value -> quote -> (fill) -> risk -> hedge -> log
      - A NaN or negative fair value, a zero spot, or an absurd half-spread produces no quote.
      - The Ask never goes below 1 bp of spot (Smile's own floor) or above spot.
    - The agent signs the EIP-712 quote. The domain is "Smile RFQ" v1, and the type matches `RfqVault.sol` exactly; a test checks this against the Solidity source. Quotes live 30 to 60 seconds.
-6. **Fill.** A taker fills the quote on-chain through `RfqVault.fill`. The agent reads `OptionBought` events for its range and updates its book.
+6. **Fill.** A taker fills the quote on-chain through `RfqVault.fill`. The agent reads `OptionBought` events for its range and updates its book. An agent run with `bids: true` also signs a Bid at mid × (1 − half-spread), never above fair value; a holder sells into it with `RfqVault.fillBid` (A6a: fee-free, only genuine RfqVault series tokens, same signer rules and limits as quotes), and the agent books the `BidFilled` as a purchase.
 7. **Risk.** The agent tracks delta, gamma, vega and theta for its options, plus its hedge ETH (WETH held minus WETH borrowed).
 8. **Hedge** (`lib/hedge.mjs`). Nothing happens while |net delta| ≤ band, 0.1 ETH by default. Outside the band, the agent trades back to zero:
    - **Long ETH:** buy WETH with USDC on Uniswap (SwapRouter02 `exactInputSingle`).
@@ -81,8 +81,8 @@ The demo runs the A6 walkthrough on a fresh Anvil chain:
    - A at σ 78%: fair $266.96, Ask $268.56.
    - B at σ 82%: fair $280.60, Ask $282.28.
 4. **Flow 1.** A taker fills the lower Ask (A) for $271.28 with the 1% fee. A's net delta goes to −0.544, so A buys 0.5445 ETH.
-5. **Flow 2.** RfqVault has no bid side yet (A6a), so B lifts A's skewed Ask itself, paying $273.99 for an option it marks at $280.60. B then shorts 0.547 ETH on Aave: supply USDC, borrow WETH, sell. Health factor 1.65.
-6. **Convergence.** Inventory skew moves A's Ask from $268.56 to $273.93 and B's from $282.28 to $279.29. The gap falls from $13.72 to $5.35.
+5. **Flow 2 (A6a).** B also signs a Bid, $278.91. The taker sells the call into it through `RfqVault.fillBid`, fee-free: bought from A for $271.28, sold to B for $278.91, $7.64 of arbitrage. B sees the `BidFilled` event, is long 1 call, and shorts 0.547 ETH on Aave: supply USDC, borrow WETH, sell. Health factor 1.65.
+6. **Convergence.** Inventory skew moves A's Ask from $268.56 to $271.25 (short 1 call) and B's Bid from $278.91 to $275.96 (long 1 call). The arbitrage, B's Bid minus A's Ask with its 1% fee, falls from $7.66 to $1.99.
 7. **Guardrail.** An off-market quote at a stale 68% σ ($234.35) is rejected on-chain with `QuoteBelowFloor`.
 8. **Capital relief (Fix 4).** A short 3,000 call is covered by 1 WETH ($3,000 of ETH locked). The book buys B's 3,200 call, the worst case becomes the $200 width, and the 1 WETH is withdrawn.
 9. **Summary.** The demo prints both decision logs.
@@ -125,5 +125,4 @@ On a fork, Chainlink's price is frozen. Point Smile at a mock feed if you want t
 
 ## Not yet done
 
-- The bid-side flow (A6a). Until it exists, Flow 2 is B lifting A's Ask.
 - The Aave short leg on mainnet. Aave V3 sets USDC's and USDT's LTV to 0 (checked on a fork at block 26,561,897), so "supply USDC, borrow WETH" reverts with `LtvValidationFailed`. The short leg runs only against the demo pool until it moves to another venue.
