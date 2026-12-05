@@ -15,6 +15,11 @@ export const RFQ_ABI = parseAbi([
   "function cancelQuote(uint256 nonce)",
   "function nonceUsed(address lp, uint256 nonce) view returns (bool)",
   "event QuoteFilled(bytes32 indexed quoteHash, uint256 indexed authId, address indexed buyer, uint256 amount, uint256 premium, uint256 formulaPremium)",
+  "function bidHash((uint256 authId, uint256 strike, uint256 maxAmount, uint256 pricePerUnit, uint256 ttl, uint256 nonce) b) view returns (bytes32)",
+  "function fillBid((uint256 authId, uint256 strike, uint256 maxAmount, uint256 pricePerUnit, uint256 ttl, uint256 nonce) b, bytes signature, uint256 amount, uint256 minProceeds) returns (uint256 proceeds)",
+  "function termsSeriesId(uint256 expiry, uint256 strike, bool isCall) pure returns (bytes32)",
+  "function tokenOfSeries(bytes32) view returns (address)",
+  "event BidFilled(bytes32 indexed bidHash, uint256 indexed authId, address indexed seller, address optionToken, uint256 amount, uint256 paid)",
   "event OptionBought(uint256 indexed authId, address indexed optionToken, address indexed buyer, uint256 strike, uint256 amount, uint256 premium)",
   "error QuoteBelowFloor(uint256 lpPremium, uint256 formulaLpPremium)",
   "error QuoteLifeTooLong()",
@@ -73,8 +78,14 @@ export function makeClients(rpcUrl, chainId, privateKey) {
 }
 
 /** Send a contract write and wait for it; throws on revert. */
-export async function send(clients, args) {
-  const { request } = await clients.publicClient.simulateContract({ account: clients.account, ...args });
+// SEND_RETRIES: on relays whose eth_call trails consensus (Hedera's Hashio
+// reads a mirror node), re-simulate a few times so a just-mined approve is seen.
+export async function send(clients, args, retries = Number(process.env.SEND_RETRIES ?? 0)) {
+  let request;
+  for (let i = 0; ; i++) {
+    try { ({ request } = await clients.publicClient.simulateContract({ account: clients.account, ...args })); break; }
+    catch (e) { if (i >= retries) throw e; await new Promise((r) => setTimeout(r, 2000)); }
+  }
   const hash = await clients.walletClient.writeContract(request);
   const receipt = await clients.publicClient.waitForTransactionReceipt({ hash });
   if (receipt.status !== "success") throw new Error(`tx reverted: ${hash}`);

@@ -37,3 +37,10 @@ test("the prompt sees FOMC and CPI before a late-December expiry; config follows
   assert.equal(modelConfigFromEnv({}), null);
   assert.deepEqual(modelConfigFromEnv({ COPILOT_PROVIDER: "openrouter", COPILOT_MODEL: "openrouter/free", OPENROUTER_API_KEY: "k" }), { apiKey: "k", model: "openrouter/free" });
 });
+
+test("the prompt states today's date and the expiry date, not just a day count", async () => {
+  let body;
+  const m = createModelAdjuster({ apiKey: "k", model: "m", fetchFn: async (_u, o) => { body = JSON.parse(o.body); return reply('{"volPoints": 0}')(); } });
+  await m.refresh(ctx, now);
+  assert.match(body.messages[0].content, /Today is 2026-12-05\. The option expires 2026-12-31/);
+});
