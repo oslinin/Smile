@@ -1,0 +1,109 @@
+# Smile agents
+
+These are reference market-maker agents for Smile. An agent makes markets with its own money:
+
+1. It ships its own RfqVault range.
+2. It prices each strike from a fitted volatility surface.
+3. It signs short-lived quotes and serves them on a quote board.
+4. It watches its fills.
+5. It hedges its delta within a band on Uniswap and Aave.
+6. It logs every decision.
+
+## How the agents decide
+
+```
+data -> surface -> σ -> fair value -> quote -> (fill) -> risk -> hedge -> log
+```
+
+1. **Data.** The agent reads Deribit ETH option marks from the public API. If the API is unreachable, it uses a recorded fixture: `fixtures/deribit-eth-synthetic.json`, which is synthetic data, not a market snapshot. It reads spot from the same Chainlink-style oracle Smile uses.
+2. **Surface.** For each expiry, a quadratic smile in log-moneyness is fitted to the out-of-the-money marks by least squares: iv = a + b·k + c·k², with k = ln(K/S). The resulting σ is clamped to the range 5% to 500%.
+3. **σ: the only thing a model may change.**
+   - **Persona A** uses the surface as is.
+   - **Persona B** adds a σ adjustment, from an optional model reading news and subgraph open interest, or a deterministic fallback when no model is configured. Code clamps the adjustment to ±5 vol points. A parse failure, NaN or a huge value becomes 0 or the clamp, so prompt-injected text cannot move a quote further.
+4. **Fair value.** Black-Scholes with r = 0 and T = seconds / 365 days. It uses the same math and the same normal-CDF approximation as Smile's on-chain `BlackScholes` library (`lib/pricing.mjs` reuses the keeper's port), so at equal σ the agent and the protocol agree to the cent.
+5. **Quote.**
+   - The mid is shaded against inventory: short inventory raises it, by up to 10%.
+   - The Ask is mid × (1 + half-spread), 0.6% by default.
+   - Guards (`lib/quotes.mjs`):
+     - A NaN or negative fair value, a zero spot, or an absurd half-spread produces no quote.
+     - The Ask never goes below 1 bp of spot (Smile's own floor) or above spot.
+   - The agent signs the EIP-712 quote. The domain is "Smile RFQ" v1, and the type matches `RfqVault.sol` exactly; a test checks this against the Solidity source. Quotes live 30 to 60 seconds.
+6. **Fill.** A taker fills the quote on-chain through `RfqVault.fill`. The agent reads `OptionBought` events for its range and updates its book.
+7. **Risk.** The agent tracks delta, gamma, vega and theta for its options, plus its hedge ETH (WETH held minus WETH borrowed).
+8. **Hedge** (`lib/hedge.mjs`). Nothing happens while |net delta| ≤ band, 0.1 ETH by default. Outside the band, the agent trades back to zero:
+   - **Long ETH:** buy WETH with USDC on Uniswap (SwapRouter02 `exactInputSingle`).
+   - **Short ETH:** supply USDC to Aave, borrow WETH, and sell it on Uniswap.
+   - **Unwinding:** it unwinds first, selling held WETH before shorting and repaying the short before buying more.
+9. **Log.** `logs/<agent>.jsonl` gets one JSON line per decision (quote, skip, fill, risk, hedge, deleverage, rejected, stop, error), with its inputs and transaction hashes. Keys are never logged.
+
+### Deterministic vs model-driven
+
+| Model may change | Deterministic code decides |
+|---|---|
+| σ adjustment, within ±5 vol points | Greeks, fair value, inventory skew, the quote's price floor and cap |
+| | Hedge size, band, maximum trade, slippage `minOut` |
+| | Aave health-factor floor and deleveraging, daily cost budget |
+
+### Guardrails
+
+**In the agent (`lib/hedge.mjs`):**
+- maximum hedge per trade (2 ETH);
+- swap slippage cap against the oracle price (50 bps);
+- minimum Aave health factor (1.5), with automatic deleveraging: buy back and repay a quarter of the debt;
+- daily hedging-cost budget ($100);
+- the hedge account (hedge key) is separate from the LP's Smile collateral (LP key);
+- the agent stops quoting if the oracle spot is older than `maxSpotAgeSec`.
+
+**On-chain (A5a, RfqVault):** the LP sets `setSignerPolicy`:
+- a floor in bps of `formulaQuote`;
+- a maximum quote lifetime;
+- a daily fill cap.
+
+A quote that breaks a limit cannot be filled. In the demo, a quote at a stale 68% σ ($234.35 against a $282.26 formula) reverts with `QuoteBelowFloor`.
+
+## Run the local demo
+
+You need Foundry (`forge`, `anvil`) and Node 22. Nothing else needs the network.
+
+```bash
+cd agents
+sh link-viem.sh          # or: npm install
+npm test                 # 21 unit tests
+npm run demo             # anvil + deploy + agent + taker + hedge + rejected quote
+```
+
+The demo:
+
+1. starts Anvil on port 8547 and deploys Smile with `script/Deploy.s.sol`, plus `DemoSwapRouter` and `DemoAavePool` (local stand-ins for Uniswap and Aave);
+2. Agent A opens and ships a call range and sets a 90% floor;
+3. Agent A quotes the 30-day 3,000 call at σ 78% (Ask about $268.56) and a taker fills it (about $271.28 with the 1% fee);
+4. Agent A sees the fill, its net delta is about −0.545, and it buys about 0.545 ETH;
+5. the off-market quote is rejected on-chain;
+6. the demo prints a summary and the decision log.
+
+Set `SOLC_USE=<path to solc 0.8.30>` if forge cannot download the compiler.
+
+## Fork mode (real Uniswap and Aave)
+
+Run `./local.sh` with `FORK_URL` set. Then point the agent at the mainnet contracts. The addresses are in `lib/chain.mjs`; verify them on your fork:
+
+- Uniswap V3 SwapRouter02: `0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45`
+- Aave V3 Pool: `0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2`
+- WETH: `0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2`
+- USDC: `0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48`
+
+```bash
+RPC_URL=http://127.0.0.1:8545 LP_KEY=0x... HEDGE_KEY=0x... \
+RFQ_VAULT=0x... AQUA=0x... USDC=0xA0b8... WETH=0xC02a... ORACLE=0x... \
+SWAP_ROUTER=0x68b3... AAVE_POOL=0x8787... FLOOR_BPS=9000 node mm.mjs
+
+TAKER_KEY=0x... USDC=0xA0b8... node taker.mjs --strike 3000 --units 1 --board http://127.0.0.1:8601/quotes
+```
+
+On a fork, Chainlink's price is frozen. Point Smile at a mock feed if you want to move it.
+
+## Not yet done
+
+- Persona B's live model call. The adjustment hook (`cfg.adjust`) and its clamp are in place; only the deterministic fallback runs today.
+- The second agent and the bid-side flow (A6a).
+- Fork mode is configured but untested here: the build container has no mainnet RPC.

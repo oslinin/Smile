@@ -1,0 +1,58 @@
+// Demo taker: read one or more quote boards, pick the best Ask for a strike,
+// show it against RfqVault.formulaQuote, and fill it on-chain.
+
+import { maxUint256 } from "viem";
+
+import { ERC20_ABI, RFQ_ABI, makeClients, send } from "./lib/chain.mjs";
+import { quoteFromJson } from "./lib/quotes.mjs";
+
+export async function fetchBoard(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`board ${url}: HTTP ${res.status}`);
+  return res.json();
+}
+
+/** Best (lowest) live Ask for `strike` across boards, or null. */
+export function bestAsk(boards, strike, units) {
+  let best = null;
+  for (const b of boards) {
+    for (const q of b.quotes ?? []) {
+      if (q.strike !== strike || Number(q.quote.maxAmount) / 1e18 < units) continue;
+      if (!best || q.ask < best.ask) best = { ...q, agent: b.agent, lp: b.lp, rfq: b.rfq };
+    }
+  }
+  return best;
+}
+
+export async function fillQuote({ clients, rfq, usdc, quote, signature, units, slippage = 0.02 }) {
+  const q = quoteFromJson(quote);
+  const amount = BigInt(Math.round(units * 1e6)) * 10n ** 12n;
+  const [lpPremium, fee] = await clients.publicClient.readContract({ address: rfq, abi: RFQ_ABI, functionName: "fillCost", args: [q, amount] });
+  let formula = null;
+  try {
+    const [f] = await clients.publicClient.readContract({ address: rfq, abi: RFQ_ABI, functionName: "formulaQuote", args: [q.authId, q.strike, amount] });
+    formula = Number(f) / 1e6;
+  } catch { /* formula unavailable (stale price): the signed fill does not need it */ }
+  const total = lpPremium + fee;
+  const maxPremium = total + (total * BigInt(Math.round(slippage * 1e4))) / 10_000n;
+  await send(clients, { address: usdc, abi: ERC20_ABI, functionName: "approve", args: [rfq, maxUint256] });
+  const { hash } = await send(clients, { address: rfq, abi: RFQ_ABI, functionName: "fill", args: [q, signature, amount, maxPremium] });
+  return { hash, lpPremium: Number(lpPremium) / 1e6, fee: Number(fee) / 1e6, total: Number(total) / 1e6, formula };
+}
+
+// CLI: node taker.mjs --strike 3000 --units 1 --board http://127.0.0.1:8601/quotes [--board ...]
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const argv = process.argv.slice(2);
+  const opt = (k, d) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : d; };
+  const boards = argv.flatMap((v, i) => (argv[i - 1] === "--board" ? [v] : []));
+  const strike = Number(opt("strike", 3000));
+  const units = Number(opt("units", 1));
+  const env = process.env;
+  const clients = makeClients(env.RPC_URL ?? "http://127.0.0.1:8545", Number(env.CHAIN_ID ?? 31337), env.TAKER_KEY);
+  const fetched = await Promise.all((boards.length ? boards : ["http://127.0.0.1:8601/quotes"]).map(fetchBoard));
+  const best = bestAsk(fetched, strike, units);
+  if (!best) { console.error(`no live quote for ${units} x ${strike}`); process.exit(1); }
+  console.log(`best Ask: ${best.agent} $${best.ask.toFixed(2)} (σ ${(best.sigma * 100).toFixed(1)}%)`);
+  const r = await fillQuote({ clients, rfq: best.rfq, usdc: env.USDC, quote: best.quote, signature: best.signature, units });
+  console.log(`filled: $${r.lpPremium.toFixed(2)} + fee $${r.fee.toFixed(2)} = $${r.total.toFixed(2)}${r.formula ? ` (formula Ask $${r.formula.toFixed(2)})` : ""}  tx ${r.hash}`);
+}

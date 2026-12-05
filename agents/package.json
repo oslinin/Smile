@@ -1,0 +1,16 @@
+{
+  "name": "smile-agents",
+  "private": true,
+  "type": "module",
+  "description": "Reference market-maker agents for Smile: price on a fitted surface, sign RfqVault quotes, hedge delta on Uniswap/Aave, log every decision.",
+  "scripts": {
+    "link-viem": "sh ./link-viem.sh",
+    "test": "node --test test/*.test.mjs",
+    "demo": "node demo/local-demo.mjs",
+    "mm": "node mm.mjs",
+    "taker": "node taker.mjs"
+  },
+  "dependencies": {
+    "viem": "^2.52.2"
+  }
+}

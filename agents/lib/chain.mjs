@@ -1,0 +1,88 @@
+// Chain access: clients and the ABI fragments the agents use.
+
+import { createPublicClient, createWalletClient, defineChain, http, parseAbi } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+
+export const RFQ_ABI = parseAbi([
+  "function openRange(uint256 strikeMin, uint256 strikeMax, uint256 expiry, uint256 maxCollateral, bool isCall) returns (uint256)",
+  "function nextAuthId() view returns (uint256)",
+  "function getShipParams(uint256 authId) view returns (address, bytes, address[], uint256[])",
+  "function quoteHash((uint256 authId, uint256 strike, uint256 maxAmount, uint256 premiumPerUnit, uint256 ttl, uint256 nonce) q) view returns (bytes32)",
+  "function formulaQuote(uint256 authId, uint256 strike, uint256 amount) view returns (uint256 lpPremium, uint256 fee)",
+  "function fillCost((uint256 authId, uint256 strike, uint256 maxAmount, uint256 premiumPerUnit, uint256 ttl, uint256 nonce) q, uint256 amount) view returns (uint256 lpPremium, uint256 fee)",
+  "function fill((uint256 authId, uint256 strike, uint256 maxAmount, uint256 premiumPerUnit, uint256 ttl, uint256 nonce) q, bytes signature, uint256 amount, uint256 maxPremium) returns (address token, uint256 premiumPaid)",
+  "function setSignerPolicy(uint256 authId, bytes32 role, uint16 floorBps, uint32 maxQuoteLife, uint128 dailyCap)",
+  "function cancelQuote(uint256 nonce)",
+  "function nonceUsed(address lp, uint256 nonce) view returns (bool)",
+  "event QuoteFilled(bytes32 indexed quoteHash, uint256 indexed authId, address indexed buyer, uint256 amount, uint256 premium, uint256 formulaPremium)",
+  "event OptionBought(uint256 indexed authId, address indexed optionToken, address indexed buyer, uint256 strike, uint256 amount, uint256 premium)",
+  "error QuoteBelowFloor(uint256 lpPremium, uint256 formulaLpPremium)",
+  "error QuoteLifeTooLong()",
+  "error DailyCapExceeded()",
+  "error BadSigner(address recovered, address lp)",
+  "error QuoteExpired()",
+  "error QuoteUsed()",
+]);
+
+export const AQUA_ABI = parseAbi(["function ship(address app, bytes strategy, address[] tokens, uint256[] amounts) returns (bytes32)"]);
+
+export const ERC20_ABI = parseAbi([
+  "function approve(address spender, uint256 amount) returns (bool)",
+  "function balanceOf(address) view returns (uint256)",
+  "function allowance(address owner, address spender) view returns (uint256)",
+  "function mint(address to, uint256 amount)",
+]);
+
+export const ORACLE_ABI = parseAbi([
+  "function latestRoundData() view returns (uint80, int256, uint256, uint256, uint80)",
+  "function decimals() view returns (uint8)",
+  "function setAnswer(int256 newAnswer)",
+]);
+
+export const ROUTER_ABI = parseAbi([
+  "function exactInputSingle((address tokenIn, address tokenOut, uint24 fee, address recipient, uint256 amountIn, uint256 amountOutMinimum, uint160 sqrtPriceLimitX96) params) payable returns (uint256 amountOut)",
+]);
+
+export const AAVE_ABI = parseAbi([
+  "function supply(address asset, uint256 amount, address onBehalfOf, uint16 referralCode)",
+  "function withdraw(address asset, uint256 amount, address to) returns (uint256)",
+  "function borrow(address asset, uint256 amount, uint256 interestRateMode, uint16 referralCode, address onBehalfOf)",
+  "function repay(address asset, uint256 amount, uint256 interestRateMode, address onBehalfOf) returns (uint256)",
+  "function getUserAccountData(address user) view returns (uint256 totalCollateralBase, uint256 totalDebtBase, uint256 availableBorrowsBase, uint256 currentLiquidationThreshold, uint256 ltv, uint256 healthFactor)",
+]);
+
+/** Canonical mainnet addresses for fork mode (verify on the fork). */
+export const MAINNET = {
+  WETH: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+  USDC: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+  SWAP_ROUTER_02: "0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45",
+  AAVE_V3_POOL: "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+};
+
+export function makeChain(rpcUrl, chainId) {
+  return defineChain({ id: chainId, name: `chain-${chainId}`, nativeCurrency: { name: "ETH", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [rpcUrl] } } });
+}
+
+export function makeClients(rpcUrl, chainId, privateKey) {
+  const chain = makeChain(rpcUrl, chainId);
+  const transport = http(rpcUrl);
+  const publicClient = createPublicClient({ chain, transport, pollingInterval: 250 });
+  const account = privateKey ? privateKeyToAccount(privateKey) : undefined;
+  const walletClient = account ? createWalletClient({ chain, transport, account }) : undefined;
+  return { chain, publicClient, walletClient, account };
+}
+
+/** Send a contract write and wait for it; throws on revert. */
+export async function send(clients, args) {
+  const { request } = await clients.publicClient.simulateContract({ account: clients.account, ...args });
+  const hash = await clients.walletClient.writeContract(request);
+  const receipt = await clients.publicClient.waitForTransactionReceipt({ hash });
+  if (receipt.status !== "success") throw new Error(`tx reverted: ${hash}`);
+  return { hash, receipt };
+}
+
+export async function readSpot(publicClient, oracle) {
+  const [, answer, , updatedAt] = await publicClient.readContract({ address: oracle, abi: ORACLE_ABI, functionName: "latestRoundData" });
+  const dec = await publicClient.readContract({ address: oracle, abi: ORACLE_ABI, functionName: "decimals" });
+  return { spot: Number(answer) / 10 ** Number(dec), updatedAt: Number(updatedAt) };
+}

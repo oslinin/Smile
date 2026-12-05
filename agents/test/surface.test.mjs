@@ -1,0 +1,37 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { fitSmile, sigmaFromFit, parseInstrument, surfaceFromDeribit, surfaceFromFixture, fitFor, SIGMA_MIN } from "../lib/surface.mjs";
+import { readFileSync } from "node:fs";
+
+test("fitSmile recovers known parameters", () => {
+  const pts = [-0.4, -0.2, 0, 0.15, 0.3, 0.45].map((k) => ({ k, iv: 0.78 - 0.1 * k + 0.9 * k * k }));
+  const f = fitSmile(pts);
+  assert.ok(Math.abs(f.a - 0.78) < 1e-9 && Math.abs(f.b + 0.1) < 1e-9 && Math.abs(f.c - 0.9) < 1e-9);
+  assert.ok(f.rmse < 1e-12);
+});
+
+test("sigmaFromFit clamps and is NaN-safe", () => {
+  assert.equal(sigmaFromFit({ a: -1, b: 0, c: 0 }, 3000, 3000), SIGMA_MIN);
+  assert.ok(Number.isNaN(sigmaFromFit({ a: NaN, b: 0, c: 0 }, 3000, 3000)));
+});
+
+test("parseInstrument and Deribit grouping (OTM only)", () => {
+  assert.deepEqual(parseInstrument("ETH-27DEC26-3000-C"), { expiry: Date.UTC(2026, 11, 27, 8) / 1000, strike: 3000, isCall: true });
+  assert.equal(parseInstrument("BTC-27DEC26-3000-C"), null);
+  const rows = [2600, 2800, 3000, 3200, 3400].flatMap((K) => [
+    { instrument_name: `ETH-27DEC26-${K}-C`, mark_iv: 80 + (K - 3000) / 100, underlying_price: 3000 },
+    { instrument_name: `ETH-27DEC26-${K}-P`, mark_iv: 80 + (3000 - K) / 50, underlying_price: 3000 },
+  ]);
+  const s = surfaceFromDeribit(rows, Date.UTC(2026, 11, 1) / 1000);
+  assert.equal(s.expiries.length, 1);
+  assert.equal(s.expiries[0].fit.n, 5, "3 OTM calls (K >= S) + 2 OTM puts");
+});
+
+test("fixture surface: ATM 30-day sigma about 78%", () => {
+  const fx = JSON.parse(readFileSync(new URL("../fixtures/deribit-eth-synthetic.json", import.meta.url)));
+  assert.match(fx.source, /synthetic/);
+  const now = 1_800_000_000;
+  const s = surfaceFromFixture(fx, now);
+  const sig = sigmaFromFit(fitFor(s, now + 30 * 86400), 3000, 3000);
+  assert.ok(Math.abs(sig - 0.78) < 0.005, `got ${sig}`);
+});

@@ -1,0 +1,62 @@
+// RfqVault quotes: price, guard, sign. The EIP-712 domain and type match
+// src/periphery/RfqVault.sol exactly: EIP712("Smile RFQ", "1") and
+// Quote(uint256 authId,uint256 strike,uint256 maxAmount,uint256 premiumPerUnit,uint256 ttl,uint256 nonce).
+// premiumPerUnit is USDC (6 decimals) per 1e18 option units; strike is WAD.
+
+import { hashTypedData } from "viem";
+
+export const RFQ_TYPES = {
+  Quote: [
+    { name: "authId", type: "uint256" },
+    { name: "strike", type: "uint256" },
+    { name: "maxAmount", type: "uint256" },
+    { name: "premiumPerUnit", type: "uint256" },
+    { name: "ttl", type: "uint256" },
+    { name: "nonce", type: "uint256" },
+  ],
+};
+
+export const rfqDomain = (chainId, verifyingContract) => ({ name: "Smile RFQ", version: "1", chainId, verifyingContract });
+
+export const quoteDigest = (domain, quote) => hashTypedData({ domain, types: RFQ_TYPES, primaryType: "Quote", message: quote });
+
+export async function signQuote(account, domain, quote) {
+  return account.signTypedData({ domain, types: RFQ_TYPES, primaryType: "Quote", message: quote });
+}
+
+/**
+ * The agent's Ask for one unit, in USD. The mid is the fair value shaded
+ * against inventory: short inventory (negative units) raises the mid, so
+ * the agent sells less of what it is already short.
+ *   mid = fair x (1 - skewPerUnit x inventoryUnits),  ask = mid x (1 + halfSpread)
+ * Every guard is deterministic; a failed guard returns { ok: false, reason }.
+ */
+export function priceAsk({ fair, spot, halfSpread, inventoryUnits = 0, skewPerUnit = 0.01, maxSkew = 0.1, floorFrac = 1e-4, capFrac = 1 }) {
+  if (!Number.isFinite(fair) || !(fair >= 0)) return { ok: false, reason: `bad fair value ${fair}` };
+  if (!(spot > 0) || !Number.isFinite(spot)) return { ok: false, reason: `bad spot ${spot}` };
+  if (!(halfSpread >= 0 && halfSpread < 0.5)) return { ok: false, reason: `bad half-spread ${halfSpread}` };
+  const skew = Math.max(-maxSkew, Math.min(maxSkew, -skewPerUnit * inventoryUnits));
+  const mid = fair * (1 + skew);
+  let ask = mid * (1 + halfSpread);
+  const floor = spot * floorFrac; // Smile's own Ask floor: 1 bp of spot per unit
+  if (ask < floor) ask = floor;
+  if (ask > spot * capFrac) return { ok: false, reason: `ask ${ask.toFixed(2)} above cap ${(spot * capFrac).toFixed(2)}` };
+  return { ok: true, mid, ask, skew };
+}
+
+/** USD per unit -> USDC (6 dec) per 1e18 units, rounded up (the agent never undercharges). */
+export const usdToPremiumPerUnit = (usd) => BigInt(Math.ceil(usd * 1e6));
+
+/** Strike in USD -> WAD bigint. */
+export const strikeWad = (usd) => BigInt(Math.round(usd)) * 10n ** 18n;
+
+/** JSON-safe copy of a quote (bigints as decimal strings). */
+export const quoteToJson = (q) => Object.fromEntries(Object.entries(q).map(([k, v]) => [k, typeof v === "bigint" ? v.toString() : v]));
+export const quoteFromJson = (q) => ({
+  authId: BigInt(q.authId),
+  strike: BigInt(q.strike),
+  maxAmount: BigInt(q.maxAmount),
+  premiumPerUnit: BigInt(q.premiumPerUnit),
+  ttl: BigInt(q.ttl),
+  nonce: BigInt(q.nonce),
+});
