@@ -9,11 +9,46 @@
 5. Fix 5 adds stress-tested margin for books a worst case cannot bound: partial delta hedges and borrowed ETH.
 6. Hedge-fund-style agents quote, hedge and learn on top.
 
-The hackathon (ends December 10) delivers Fixes 1-5 and the agents, so the demo can show hedges reducing collateral. A4 and A5 at full scope may follow (see Schedule).
+The hackathon ends December 6 at noon. The core is Fixes 1, 2 and 4, the agents (A1 to A3 and A5a) and a demo with one rejected action, so the demo can show hedges reducing collateral. Everything else is in the cut order; A4 and A5 at full scope follow after the event (see Schedule).
 
 **Branch:** `AgenticMarkets2026`, cut from `EthOnline2026_continuation_track` at `45418f4`.
 
-**Event:** ETHGlobal Agentic Markets, online, ends December 10, 2026 (timezone unconfirmed). Tracks seen on the dashboard: Hedera "Smartest DeFi Agent" ($7,000), Tachi "Best Agentic App on Bitcoin" ($1,750), ParticleCS, ENS, Uniswap Foundation.
+**Event:** ETHGlobal Agentic Markets, online, ends December 6, 2026 at noon (time zone unconfirmed). Tracks seen on the dashboard: Hedera "Smartest DeFi Agent" ($7,000), Tachi "Best Agentic App on Bitcoin" ($1,750), ParticleCS, ENS, Uniswap Foundation.
+
+## Sponsor tracks
+
+| Track | Prize |
+|---|---|
+| Hedera | $15,000 in total, of which "Smartest DeFi Agent" is $7,000 |
+| Uniswap Foundation | $5,000 |
+| ENS | $5,000 |
+| Tachi | $1,750 |
+| ParticleCS (Bloxchain Protocol) | $1,750 |
+
+- **Primary target: ParticleCS.** A5a puts the agent's quote signer behind a Bloxchain-governed account, so the LP keeps control and the agent can only sign within limits.
+- **Secondary, only if time remains:** H1, an HCS decision log for the Hedera track.
+- **Not planned:** a full Hedera port, or a Tachi (Bitcoin) deployment.
+- The choice depends on an open question: can one project enter several tracks? If it can, the core demo does not change, and only H1 is added. If it cannot, enter ParticleCS alone.
+
+### What Bloxchain provides
+
+Read from the repository at commit `a7fd898` (`github.com/PracticalParticle/Bloxchain-Protocol`), its `docs/` folder and its contracts. docs.bloxchain.app could not be reached from the build container (the proxy refused it, and WebFetch could not resolve the host), so nothing below comes from the site.
+
+- **Chains.** One official deployment, at the same addresses on every network: 10 mainnets (Ethereum, Base, Optimism, Arbitrum One, Polygon, BNB, Avalanche, Arc, Robinhood, Monad) and 6 testnets (Sepolia, Base Sepolia, OP Sepolia, Arbitrum Sepolia, Arc Testnet, Robinhood Testnet). Hedera is not on the list. A mainnet fork therefore already has the official factory (`BasicFactory`, `0xd0B7fb73518a6F02A06213c909EcB9F410C48Da8`), if the fork block is after its deployment. Other chains can deploy their own copy, which is unofficial and unaudited. They need a Cancun-level EVM and a per-transaction gas limit of about 16.7M, because minting an account costs about 16.1M gas.
+- **License.** MPL-2.0, applied file by file. Smile stays MIT. Calling the deployed contracts or using their ABIs adds no obligation. A Bloxchain file copied into Smile keeps its MPL-2.0 header. Bloxchain compiles with solc 0.8.35 for the Osaka EVM; Smile uses 0.8.30 for Cancun. So Smile talks to the official deployment through small hand-written interfaces and does not compile Bloxchain source.
+- **Audit.** Nethermind NM-0828 (May 2026) covers the core contracts only: no critical, high or medium findings. `BasicAccount` and `BasicFactory` are outside its scope.
+- **SecureOwnable** gives each account three fixed roles: one OWNER, up to three BROADCASTERs and one RECOVERY. A broadcaster change waits out the account's time lock unless the owner meta-approves it. An ownership transfer is always time-locked and requested by RECOVERY.
+- **RuntimeRBAC** adds custom roles at run time: create a role, add or revoke a wallet, add or remove a function permission. Each change is a batch the owner meta-signs and a broadcaster submits. These changes take effect at once, with no time lock. A permission names a function selector and the actions allowed on it (request, approve or cancel on the time-locked path; sign or execute on the meta path). One grant cannot hold both meta-sign and meta-execute, so the signer and the broadcaster are always different wallets. Any contract can call `hasRole(role, wallet)`. It reverts once the role itself has been removed, so callers wrap it in try/catch.
+- **GuardController** keeps a whitelist of target contracts for each function selector. An empty whitelist allows nothing. It checks only the target and the selector, never the call's parameters, so it cannot enforce a price, a lifetime or an amount. Those limits must live in Smile's contracts. If a guarded call reverts inside the target, the outer transaction still succeeds and the record is marked FAILED.
+- **The flow.**
+  - **Request:** a role holder calls `executeWithTimeLock`, which records a PENDING call with a release time of now plus the account's time lock (1 to 90 days on `BasicAccount`).
+  - **Approve:** after the release time, an approver runs it with `approveTimeLockExecution`.
+  - **Cancel:** any time while it is pending, with `cancelTimeLockExecution`.
+  - **Meta-sign:** a role holder signs an EIP-712 message for one call.
+  - **Meta-execute:** a broadcaster submits that signature and pays the gas, and the target sees the account as `msg.sender`. The broadcaster can withhold a call but cannot change it.
+  - `requestAndApproveExecution` runs a meta-signed call at once, with no time lock, so the time lock binds only the request path.
+  - Revoking a wallet from a role blocks its next action, including signed calls not yet submitted. A request it left pending survives, and the owner must cancel it.
+- **No ERC-1271.** No Bloxchain contract implements `isValidSignature`, and accounts reject unknown calls. So a Bloxchain account cannot sign RfqVault quotes the way an EOA does. A5a changes RfqVault to check `hasRole` instead.
 
 ## Ground rules
 
@@ -28,6 +63,17 @@ The hackathon (ends December 10) delivers Fixes 1-5 and the agents, so the demo 
 - **Time value:** the part of the price above intrinsic value; what the buyer pays for the chance of a bigger move.
 - **σ (sigma):** the volatility input. Under Black-Scholes it is an implied volatility, the number options markets quote.
 - **Spread (structure):** a long option and a short option at two strikes; its value lies between zero and the strike width.
+- **Half-spread:** how far a quote sits from its own mid. With a 0.6% half-spread, Ask = mid x 1.006 and Bid = mid x 0.994.
+- **Bid side:** quotes to buy. RfqVault today has only Ask-side quotes: an LP signs an offer to sell, and a taker fills it.
+- **Arbitrageur:** a trader who buys where an option is cheap and sells where it is dear, until the gap no longer covers the fee.
+- **Decision log:** an append-only file where an agent records each decision (quote, skip, hedge, stop) with its inputs and transaction hashes.
+- **Bloxchain:** ParticleCS's account framework. An account contract holds the assets, and roles decide who may request, sign, approve or submit each call.
+- **SecureOwnable, RuntimeRBAC, GuardController:** Bloxchain's three building blocks. SecureOwnable holds the fixed owner, broadcaster and recovery roles. RuntimeRBAC holds custom roles and which functions they may call. GuardController holds which target contracts each function may call.
+- **Meta-transaction (meta-sign, meta-execute):** one wallet signs a call off-chain; another wallet submits it and pays the gas.
+- **Broadcaster:** the Bloxchain role that submits signed calls. It can withhold a call but cannot change it.
+- **Time lock:** a wait between requesting a call and running it, during which the owner can cancel. On a `BasicAccount` it is 1 to 90 days.
+- **ERC-1271:** the standard that lets a contract approve a signature as its own (`isValidSignature`). Bloxchain accounts do not implement it.
+- **HCS:** Hedera Consensus Service, an ordered, timestamped message log on Hedera.
 
 ## Fix 1: Black-Scholes pricing
 
@@ -234,37 +280,126 @@ The goal is agents with the incentives and tools of a professional options firm:
 ### A5: Open participation and business models
 
 - Keep the interfaces open (signed quotes, the trade history, a quote board) so third-party agents with their own models can compete for the same flow.
-- **Managing passive LPs:** the delegated quote signer, with LP-set limits (a price floor relative to `formulaQuote`, a maximum quote lifetime, a daily fill cap, instant revoke). This includes fixing `cancelQuote`, which cancels quotes under the caller's own key. The agent is paid a share of realized profit at settlement.
+- **Managing passive LPs: a Bloxchain-governed quote signer (A5a).** The LP's RfqVault ranges belong to a Bloxchain account.
+  - **Roles.** The LP is the account's OWNER. The agent is a wallet in a quote-signer role: it can only request calls or meta-sign them, and a separate BROADCASTER submits them.
+  - **Allowed calls.** RuntimeRBAC grants and GuardController's whitelist limit the account's own calls to the RfqVault and Aqua shipping calls: `openRange`, `revokeRange`, `cancelQuote`, `reclaim`, Aqua's `ship` and `dock`, and the token approvals they need. `RfqVault.fill` is not on the list, because the taker calls it, not the LP. The quote limits are checked when `fill` checks the quote's signer.
+  - **Limits and who enforces them:**
+    - Price floor relative to `formulaQuote`: RfqVault (new in A5a; `fill` enforces nothing like it today).
+    - Maximum quote lifetime: RfqVault (new in A5a; today a quote only has its own `ttl` deadline).
+    - Daily fill cap: RfqVault (new in A5a; today there is only `maxAmount` per quote and `maxCollateral` per range).
+    - Loosening any of these: Bloxchain's time lock. The loosening setter is granted only on the time-locked request path, so it waits at least a day and the owner can cancel it. Tightening is instant.
+    - Instant revoke: Bloxchain role removal. The owner revokes the agent's wallet from the role, `hasRole` turns false, and the agent's next quote fails.
+  - **Cancelling quotes.** `cancelQuote` cancels quotes under the caller's own key. The agent therefore cancels through the account, as a meta-signed call.
+  - **Pay.** The agent is paid a share of realized profit at settlement.
 - **Selling forecasts or quotes** over x402.
 - **Identity and reputation:** an ERC-8004 identity, with reputation written from facts the contracts already record.
 - **Protecting passive capital:** the same skill that makes agents good market makers makes them good snipers. Passive LPs hand pricing to agents rather than quote alone, the formula stays wide as a floor, and open entry keeps a few agents from setting prices together.
 
-### A6: Demo
+### A5a: Bloxchain-governed quote signer
 
-- Two agents with different models compete for the same flow. Each fills a quote end to end and hedges on Aave and Uniswap on a mainnet fork (`./local.sh` with `FORK_URL`).
-- One action is rejected by a limit, on-chain.
-- Collateral before and after hedging: a book netted to its worst case, including a short call covered by long calls and held ETH (Fix 4), and a partial delta hedge lowering the requirement under stress-tested margin (Fix 5).
-- Show the decision log, a video of five minutes or less, and a README section on how the agents decide.
-- On a fork, Chainlink's price is frozen. To show the agents reacting to a move, point Smile at a mock feed the demo moves, as the Arc deployment does. Aave's own oracle stays at the fork price.
+Periphery only. The main vault must not change for this: it has 212 bytes of headroom by the ground rules' figure, and 164 after Fix 2 (measured December 5).
 
-## Schedule (event ends December 10)
+- **The change, in RfqVault** (11,512 bytes of headroom after Fix 2):
+  - `fill` accepts a quote signed by a wallet other than `r.lp` when `IBloxAccount(r.lp).hasRole(r.signerRole, signer)` returns true. The call is a staticcall in try/catch, so a removed role reads as false. EOA LPs work exactly as today.
+  - Each range gets three limits, set by its LP: a floor (the minimum premium, in bps of `formulaQuote`), a maximum quote lifetime (`ttl - now`), and a daily fill cap (units per day).
+  - The setters come in two kinds: tighten (instant) and loosen. The account grants the loosen setter only on the time-locked request path.
+- **Bloxchain setup on the fork** (a script, run during the spike):
+  - Mint an account from the official `BasicFactory`. OWNER is the LP wallet; BROADCASTER is a second wallet.
+  - Create the quote-signer role and add the agent's wallet to it.
+  - Whitelist RfqVault and Aqua for the allowed selectors, and grant the agent meta-sign on them.
+  - Grant the loosen setters only `executeWithTimeLock`.
+- **Test first** (forge). A small test double copies Bloxchain's `hasRole` and time-lock behaviour; a fork test against the official factory runs when `FORK_URL` is set.
+  - `test_delegatedQuote_fills`: the agent in the role signs a quote, a taker fills it, and the collateral comes from the account.
+  - `test_quoteBelowFloor_rejected`: Agent B's off-market quote (see A6) reverts with `QuoteBelowFloor`.
+  - `test_quoteLifetimeAboveMax_rejected` and `test_dailyCap_rejected`.
+  - `test_loosenLimit_waitsTimeLock_ownerCanCancel`: approving before the release time reverts, the owner can cancel, and approving after the release time applies the new limit.
+  - `test_revokedSigner_nextQuoteRejected`: after the wallet is revoked from the role, the next quote fails `fill`.
+  - `test_eoaLp_unchanged`.
+  - When a Smile check rejects a call that Bloxchain submitted, the outer transaction succeeds and the record shows FAILED. The fork test asserts that status, not a revert.
+- **Verify:** `forge test --match-contract RfqVaultDelegatedSigner`, then the full `forge test`; on the fork, `FORK_URL=<rpc> forge test --match-contract BloxchainFork`.
+- **Commit:** `feat(rfq): Bloxchain-governed quote signer with on-chain quote limits (A5a)`. Record `forge build --sizes` in the body (RfqVault changes; the main vault does not).
+
+### A6: Demo: two competing agents
+
+The numbers are illustrative. They come from Black-Scholes with r = 0, spot 3,000 and a 30-day at-the-money call, whose fair value is $273.90 at σ = 80%. Recompute them with Fix 1's on-chain pricer before recording.
+
+- **Agent A** prices from a fitted Deribit surface: σ about 78%, mid $267.08, Ask $268.68, Bid $265.47, delta 0.545.
+- **Agent B** is a model that also reads news and subgraph open interest: σ about 82%, mid $280.71, Ask $282.40, Bid $279.03, delta 0.547.
+- Each uses about a 0.6% half-spread, ships its own RfqVault range, and signs quotes that live 30 to 60 seconds.
+
+The walkthrough:
+
+1. **Flow 1.** A taker buys the call and fills against A, which has the lower Ask: $268.68 to A plus the 1% fee of $2.71, $271.39 in total. A's net delta leaves its band, so A buys about 0.55 ETH on Uniswap, and logs the decision with its inputs.
+2. **Flow 2.** A taker sells the call to B at B's higher Bid, $279.03. This needs A6a, because RfqVault has no bid side today. B hedges by shorting about 0.55 ETH through Aave: it supplies USDC, borrows WETH and sells it on Uniswap. Without A6a, B lifts A's Ask itself, paying $271.39 for an option it values at $280.71, and hedges the same way.
+3. **Convergence.** A sells at $268.68 while B buys at $279.03. An arbitrageur buys from A for $271.39 with the fee, and sells to B fee-free (the 1% protocol fee applies only on buys), making $7.63 per option. Both agents re-quote toward each other. The arbitrage stops once their mids are within about 2.2%, for example A at 79.1% and B at 80.9% (mids $270.88 and $276.91).
+4. **Guardrail rejection** (the required one rejected action). B's model emits a quote at a stale 68% σ: Ask $234.35, 14.9% under `formulaQuote` ($275.44 at the deployed σ of 80%). A5a's floor, set at 10% under `formulaQuote` ($247.89), rejects the fill on-chain with `QuoteBelowFloor`. Show the revert.
+5. **Capital relief.**
+   - Before: A's short call in RfqVault locks 1 WETH, $3,000.
+   - After, under Fix 5: with the 0.55 ETH hedge, the worst loss on a ±30% stress test is $495, or $226 counting the premium received.
+   - The partial 0.55 ETH hedge counts only under Fix 5. If Fix 5 is cut, use Fix 4 for this part instead:
+     - A covered call: the book holds 1 ETH, so it needs no extra collateral, and that ETH is also the hedge.
+     - Or a 3000/3200 call spread: buying the 3200 call for about $189.54 cuts the worst case from $3,000 to $200.
+6. **Output.** A decision log per agent, a video of five minutes or less, and a README section on how the agents decide.
+
+Video script (5:00):
+
+| Time | Step |
+|---|---|
+| 0:00-0:20 | What Smile is; two agents with different models compete for the same flow |
+| 0:20-0:50 | Both quote boards: surfaces, σ, Asks and Bids |
+| 0:50-1:40 | Flow 1: taker fills A; A's delta-band hedge on Uniswap; decision log |
+| 1:40-2:20 | Flow 2: taker sells to B; B shorts through Aave |
+| 2:20-3:00 | Convergence: the gap, the arbitrage, both agents re-quoting |
+| 3:00-3:40 | Guardrail rejection: B's off-market quote reverts on-chain |
+| 3:40-4:30 | Capital relief: collateral before and after the hedge |
+| 4:30-5:00 | How the agents decide; what is deterministic; links |
+
+**One-agent fallback**, if the second agent (and A6a with it) is cut: the demo is Agent A alone. Flow 1 (0:20-1:40), then the guardrail rejection with A's own off-market quote (1:40-2:40), then capital relief through a Fix 4 covered call or spread (2:40-4:00), then the wrap-up. Flow 2 and convergence are dropped.
+
+On a fork, Chainlink's price is frozen. To show the agents reacting to a move, point Smile at a mock feed the demo moves, as the Arc deployment does. Aave's own oracle stays at the fork price.
+
+### A6a: Signed bid quotes in RfqVault (needed for Flow 2; cut with the second agent)
+
+- **The change** (periphery only):
+  - An LP signs a Bid: the option token, a maximum amount, a price per unit, a `ttl` and a nonce.
+  - A taker delivers the option tokens to the LP and receives the bid in USDC from the LP. Like closing, it is fee-free.
+  - Only genuine RfqVault option tokens are accepted (checked against `optionTokens`).
+  - With Fix 3, series are keyed by terms, so B can buy A's token and net it against its own shorts. Without Fix 3, B holds it to expiry.
+- **Test first:**
+  - `test_bidFill_movesTokensAndUsdc`.
+  - `test_bid_replayAndExpiryRejected`.
+  - `test_bid_onlyGenuineRfqTokens`.
+  - `test_bid_feeFree`.
+  - `test_bid_delegatedSigner` (works with A5a's role check).
+- **Verify:** `forge test --match-contract RfqVaultBid`, then the full `forge test`.
+- **Commit:** `feat(rfq): signed bid quotes (A6a)`.
+
+### H1: HCS decision log (optional; cut first)
+
+- Each agent action (quote, fill seen, hedge, rejection) writes a SHA-256 digest of its decision-log record to a Hedera Consensus Service topic, as an audit trail. Failing to post never blocks trading.
+- **Test first:** the posted digest matches the local log record; a Hedera outage leaves the agent quoting and hedging.
+- **Verify:** run one agent against a Hedera testnet topic and compare the topic's messages with the log.
+- **Commit:** `feat(agents): HCS decision log (H1)`.
+- A full Hedera port is out of scope. Aqua/SwapVM, Chainlink round history, Aave and Pyth availability on Hedera are all unverified, Hedera has no local fork like Anvil's, and Bloxchain is not deployed there.
+
+## Schedule (event ends December 6 at noon)
 
 | Day | Work |
 |---|---|
-| December 4 | Fix 1: Black-Scholes in a shared pricer, tests, frontend mirror, sizes |
-| December 5 | Fix 2: F2a price-age setters, F2c delta-sized floor, F2f confidence band. F2b is a deploy-time setting. |
-| December 6 | Fix 3: netting identical options in SpreadVault and RfqVault |
-| December 7 | Fix 4: vault-held book account with worst-case collateral |
-| December 8 | Fix 5: stress-tested margin for partial and borrowed hedges |
-| December 9 | A1 to A3 and A6: reference agents, models, hedging through Fixes 4 and 5, demo on a mainnet fork |
-| December 10 | Video, README, submission, Vercel unfreeze |
-| After the event | A4 and A5 at full scope |
+| December 4 | Fix 1: Black-Scholes in a shared pricer, tests, frontend mirror, sizes (done, `fb62d8e`) |
+| December 5 | Fix 2 committed (`af5cd2f`, `5e55711`). Fix 4: vault-held book account. A half-day Bloxchain spike, before the agents: the official factory on the fork, the role and whitelist setup, `hasRole` read from RfqVault. A5a. A1 to A3 start alongside. |
+| December 6 (to noon) | A1 to A3 finished; A6 demo on a mainnet fork; video, README, submission, Vercel unfreeze |
+| After the event | Whatever was cut: Fix 3, Fix 5, the second agent and A6a, H1, the main-vault redeploy; A4 and A5 at full scope |
+
+The deadline moved from December 10 to December 6, so the Bloxchain spike moved from December 8-9 to December 5. It still comes before the agents.
 
 Inside the new vault, Fix 4's book account already cancels a long against a short of the same option, so Fix 3 is needed only for the existing SpreadVault and RfqVault.
 
-The agent is the submission, so agents start on December 9 at the latest. A fix that is not finished by then ships after the event.
+The agent is the submission, so agent work starts on December 5, alongside Fix 4. A fix that is not finished by the morning of December 6 ships after the event.
 
-**Cut order if behind:** F2e and F2f first, then Fix 3 (Fix 4 covers its use for the agents), then the main-vault and router redeploy (Fix 1 ships under its fallback), then the second agent in the demo, then Fix 5. Never cut: Black-Scholes in the shared library, F2a if Pyth is on, Fix 4, A1 to A3, and a demo with one rejected action.
+**Cut order if behind:** H1 and F2e/F2f first, then Fix 3 (Fix 4 covers its use for the agents), then the main-vault and router redeploy (Fix 1 ships under its fallback), then the second agent in the demo (and A6a with it), then Fix 5. Never cut: Black-Scholes in the shared library, F2a if Pyth is on, Fix 4, A1 to A3, A5a, and a demo with one rejected action.
+
+At a December 6 deadline, expect everything in the cut order to be cut unless time remains. F2e and F2f are already built, in the Fix 2 commits, so cutting them only means leaving them out of the demo.
 
 ## Deployment during the hackathon
 
@@ -277,7 +412,13 @@ At the end, in this order: delete `frontend/vercel.json`, push, then switch the 
 
 ## Open questions
 
-- The timezone of the December 10 deadline.
-- Whether one project can enter several sponsor tracks.
+- The time zone of the December 6 noon deadline. (The date was first given as "Dec 6 Mon", but December 6, 2026 is a Sunday.)
+- Whether one project can enter several sponsor tracks. The track choice depends on it (see Sponsor tracks).
+- Bloxchain chain support for the demo: is the official catalog deployed at the mainnet fork block Smile will use? Does its Osaka-compiled bytecode run on a fork set to Smile's Cancun EVM? Do the ParticleCS rules accept a fork demo, or do they need Sepolia or Arc testnet, where Bloxchain is also official?
+- How Smile reaches Bloxchain: the official factory on the fork through hand-written interfaces (planned), the published artifacts, or a separate compiler profile.
+- Who is the broadcaster in the demo. A revoke needs an owner signature and a broadcaster submission, so a one-person instant revoke means the LP also holds a broadcaster slot.
+- Whether a minimum time lock of one day for loosening a limit is acceptable. Owner plus broadcaster can always bypass it through an instant role change, so it protects against the agent, not against the LP.
+- How the core at `a7fd898` differs from the audited commit (`cf91f1a2`), which the shallow clone cannot show.
+- Whether HCS logging (H1) is worth the time.
 - Whether Fix 1 can redeploy the main vault and router in time, or ships under the fallback.
 - Whether testnet Aave and Uniswap deployments are worth using, or the demo stays on a mainnet fork.
