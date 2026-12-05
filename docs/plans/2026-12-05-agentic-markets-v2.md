@@ -5,7 +5,60 @@ This version records where each item of [version 1](2026-12-04-agentic-markets.m
 - **Deadline:** December 6 at noon Eastern (17:00 UTC).
 - **Branch:** `AgenticMarkets2026`. Nothing pushed yet.
 - **Rule since December 5:** no testnet deploys until everything works on Anvil (the user's call). One final deploy at the end, with the user's OK.
-- **Tests:** forge 323 passed; agents 35 passed. The plain Anvil demo and the mainnet-fork Bloxchain demo both exit 0.
+- **Tests:** forge 330 passed; agents 47 passed (after merging the review fixes, `d7a39ce`). The plain Anvil demo, the `BLOX=1` demo and `demo:blox` all exit 0.
+- **Pushed:** `AgenticMarkets2026` at `d7a39ce`. Vercel builds for the branch are still off (`frontend/vercel.json`).
+
+## How a signed quote works, and what delegation adds
+
+Smile has two kinds of price.
+
+- **The formula price (main vault, the main tabs).** The contract computes it on-chain from the vol surface (Black-Scholes since Fix 1). The frontend only displays it. Nobody signs anything; the buyer's Buy transaction is the only transaction, and the contract checks the price itself.
+- **A signed quote (RfqVault: the RFQ Desk tab and the agents).** The LP sets its own price. A quote is an EIP-712 message, not a transaction: "range #5, strike 3000, up to 1 option, $268.56 each, valid 60 s, nonce 7". Signing costs no gas and touches no chain (MetaMask's "Sign" popup, not "Confirm"). The quote reaches buyers off-chain: the RFQ Desk keeps the last one in the page (or takes pasted JSON); the agents publish theirs on a quote board, a small HTTP endpoint.
+
+**The transaction is the buyer's fill**, `RfqVault.fill(quote, signature, amount, maxPremium)`. In it the contract:
+
+1. recovers the signer from the signature;
+2. checks the signer is the LP, or holds the LP's signer role (below);
+3. checks the quote has not expired or been used, and is within the LP's limits;
+4. takes the buyer's USDC, pulls the LP's WETH through Aqua, and mints the option.
+
+The LP sends transactions only at setup (approve, `openRange`, `ship`, `setSignerPolicy`), never per trade. So an agent can re-price every few seconds for free; only trades reach the chain. A signed bid (A6a) is the same in reverse: the LP signs an offer to buy, and the holder's `fillBid` is the transaction.
+
+**Why the signing key matters.** A signature saying "the LP sells at $X" sells the LP's collateral at $X. Without delegation, a 24/7 bot needs the LP's own key on a server, and that key controls all the LP's funds.
+
+**Delegation (A5a).**
+
+- **The account.** The LP's funds sit in a Bloxchain account. The account has a role, `SMILE_QUOTE_SIGNER`, and the agent's wallet is in it.
+- **What the role can do.** RfqVault accepts a signature from a role member as the LP's (it asks the account with `hasRole`). The agent's key holds no funds and cannot move any.
+- **Limits.** `setSignerPolicy` sets the delegate's limits, which RfqVault enforces at each fill:
+  - **Floor:** a quote's premium must be at least `floorBps` of `formulaQuote` (`QuoteBelowFloor`).
+  - **Maximum quote life** (`QuoteLifeTooLong`).
+  - **Daily cap:** at most so many options per UTC day (`DailyCapExceeded`).
+  - **Since the review fixes (`a1ded1b`):** a role must have a floor or a daily cap (`RoleNeedsLimit`).
+  - **Since the merge (`d7a39ce`):** a delegate's bid may not pay more than `formulaQuote` (`BidAboveFormula`). Otherwise an agent could sell options it holds into its own bid and drain the LP's USDC.
+  - **Tightening:** the LP can tighten the limits at any time (`tightenSignerPolicy`). The LP's own signatures are not limited.
+- **Revoking.** The owner removes the agent's wallet from the role in one transaction. The next quote fails with `BadSigner`.
+- **The three wallets.** The owner (the LP) signs every change to the account, and a broadcaster (a second LP wallet) submits it. The account may make only the four allowed calls.
+
+## Review fixes merged (`a1ded1b`, merged in `d7a39ce`)
+
+Another session reviewed `56f1a8c` through `4251745` and pushed fixes before this branch's December 5 work was pushed. Its commit message lists them in full. In short:
+
+- **BookVault:** no agent self-fill, and a per-day cap on agent sales.
+- **StressBookVault:** stress parameters are snapshotted per book, and `depositLong` is checked.
+- **RfqVault:** `RoleNeedsLimit`.
+- **Agents:**
+  - The taker approves exact amounts and only fills against its configured RfqVault.
+  - The health check runs on every tick, and the hedge is unwound after expiry.
+  - The hedge state is recorded from balances.
+  - The CLI's default floor is 90%.
+  - The agent recovers its state on restart (`AUTH_ID`, `FROM_BLOCK`).
+
+The merge added:
+
+- `BidAboveFormula`.
+- Log scans from the demo's start block (on a fork, scanning from block 0 hits the public RPC's archive limit).
+- Bid fills rebuilt on restart.
 
 ## Status of version 1's items
 
@@ -124,6 +177,9 @@ The demos:
 - **Persona:** an agent's pricing style. Persona A uses the fitted surface as is; persona B adds a σ shift from a model.
 - **σ view:** persona B's σ shift in vol points, from the LLM or the deterministic fallback, clamped to ±5.
 - **Market open interest:** every LP's outstanding options at a strike and expiry, as opposed to one agent's own inventory.
+- **Signed quote:** an LP's EIP-712 offer to sell, signed off-chain at no gas; the buyer's `fill` is the transaction.
+- **Delegate:** a wallet in the LP account's signer role. Its quotes count as the LP's, within the LP's limits.
+- **Quote board:** an agent's HTTP endpoint listing its live signed quotes and bids.
 - **Signed bid (A6a):** an LP's EIP-712 offer to buy options of its range's terms. A holder sells into it with `RfqVault.fillBid`, fee-free.
 - **BasicAccount / BasicFactory:** Bloxchain's official account contract and the factory that mints it (EIP-1167 clone plus `initialize` in one transaction).
 - **Guard batch / role batch:** Bloxchain configuration transactions. The guard batch registers functions and whitelists their targets; the role batch grants roles actions on functions and manages role members. The owner signs each one and the broadcaster submits it.
