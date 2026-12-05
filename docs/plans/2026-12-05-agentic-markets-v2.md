@@ -213,7 +213,7 @@ Passive LPs on the formula get the flow the agents pass on. `keeper/spreads.mjs`
 |---|---|
 | Quotes | A σ 78.0%, Ask $268.56. B σ 82.0%, Ask $282.28, Bid $278.91 |
 | Flow 1 | Taker pays A $271.28 with the fee; A buys 0.5445 ETH |
-| Flow 2 (A6a) | Taker sells into B's Bid for $278.91, fee-free: $7.64 of arbitrage. B borrows 0.5467 WETH on the demo Aave pool, health factor 1.65 |
+| Flow 2 (A6a) | Taker sells into B's Bid for $278.91, fee-free: $7.64 of arbitrage. B borrows 0.5468 WETH on the demo Aave pool, health factor 1.65 |
 | Open interest | B sees `3000: 1`; its σ goes from 82.0% to 82.5% |
 | Convergence | Arbitrage after A's fee: $7.66 → $3.84 |
 | Guardrail | 68%-vol quote fails with `QuoteBelowFloor` |

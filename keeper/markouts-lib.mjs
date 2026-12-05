@@ -16,7 +16,7 @@
 // takers trading against a stale oracle: pick-offs.
 
 export const YEAR_SECONDS = 365 * 24 * 3600; // BlackScholes.sol: T = seconds / 365 days
-export const ALPHA = 2; // SmileMath ALPHA (smile curvature), every vault
+export const ALPHA = 2; // SmileMath ALPHA: ranges opened before calibration (each range now snapshots its own α)
 export const DEFAULT_SIGMA = 0.8; // AquaCollateralVault / SmilePremiumLib DEFAULT_SIGMA
 export const MIN_QUOTE_SIGMA = 0.2; // SmilePremiumLib floor (sibling vaults only)
 export const FEE_DENOM = 1_000_000_000n; // swap-vm Fee.sol BPS: 1e9 = 100%
@@ -74,12 +74,14 @@ export function bsPrice(spot, strike, tYears, sigma, isCall) {
 /**
  * Fair value per unit at time `at` (unix seconds): Black-Scholes at the
  * oracle spot, the remaining time to expiry, and the smile σ for the strike
- * (tenor σ from the hook, the range's β, α = 2). At or after expiry it is
+
+ * (tenor σ from the hook, the range's β and α snapshot; α = 2 for ranges
+ * that predate calibration). At or after expiry it is
  * the payoff at that spot.
  */
-export function fairValue({ spot, strike, expiry, at, sigmaTenor, beta = 0, isCall }) {
+export function fairValue({ spot, strike, expiry, at, sigmaTenor, beta = 0, alpha = ALPHA, isCall }) {
   const tYears = Math.max(expiry - at, 0) / YEAR_SECONDS;
-  return bsPrice(spot, strike, tYears, smileSigma(spot, strike, sigmaTenor, beta), isCall);
+  return bsPrice(spot, strike, tYears, smileSigma(spot, strike, sigmaTenor, beta, alpha), isCall);
 }
 
 // ── Fee and event bookkeeping ────────────────────────────────────────────────
@@ -280,7 +282,7 @@ export function markoutsForFill(fill, spotAt, now, horizons = HORIZONS) {
     if (!r) { markouts[key] = { missing: "no oracle round at or before this time" }; continue; }
     const fair = fairValue({
       spot: r.spot, strike: fill.strike, expiry: fill.expiry, at: target,
-      sigmaTenor: fill.sigmaTenor, beta: fill.beta, isCall: fill.isCall,
+      sigmaTenor: fill.sigmaTenor, beta: fill.beta, alpha: fill.alpha ?? ALPHA, isCall: fill.isCall,
     });
     const perUnit = sign * (lpPerUnit - fair);
     markouts[key] = {

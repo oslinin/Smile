@@ -52,7 +52,7 @@
 import { createPublicClient, http, parseAbi, parseAbiItem, parseEventLogs, zeroAddress } from "viem";
 import { writeFileSync } from "node:fs";
 import {
-  DEFAULT_SIGMA, MIN_QUOTE_SIGMA, HORIZONS,
+  ALPHA, DEFAULT_SIGMA, MIN_QUOTE_SIGMA, HORIZONS,
   isPositiveInt, lpNetFromGross, pairRfqLogs, loadRoundHistory, roundAt, markoutsForFill, summarize, summarizeByBand,
   humanSummary,
 } from "./markouts-lib.mjs";
@@ -97,6 +97,11 @@ const RFQ_ABI = parseAbi([
   "function settlement() view returns (address)",
   "function oracle() view returns (address)",
 ]);
+// Deployments with Fix 1's calibration append α (WAD) to pricingOf: the 10th
+// output on the main vault, the 8th on RfqVault. Older ones revert to decode
+// with these, and their ranges price with α = 2.
+const VAULT_ALPHA_ABI = parseAbi(["function pricingOf(uint256) view returns (uint16, uint16, uint64, uint16, uint128, uint128, uint64, uint16, uint16, uint64 alpha)"]);
+const RFQ_ALPHA_ABI = parseAbi(["function pricingOf(uint256) view returns (uint16, uint16, uint64, uint16, int256, uint16, uint16, uint64 alpha)"]);
 const SETTLEMENT_ABI = parseAbi(["function feed() view returns (address)"]);
 const ORACLE_ABI = parseAbi([
   "function decimals() view returns (uint8)",
@@ -111,6 +116,9 @@ const read = (address, abi, functionName, args = [], blockNumber) =>
   pub.readContract({ address, abi, functionName, args, ...(blockNumber === undefined ? {} : { blockNumber }) });
 const memo = (fn) => { const m = new Map(); return (...a) => { const k = a.map(String).join("|"); if (!m.has(k)) m.set(k, fn(...a)); return m.get(k); }; };
 const wad = (x) => Number(x) / 1e18;
+const alphaOf = memo(async (vault, abi, authId) => {
+  try { return wad((await read(vault, abi, "pricingOf", [authId])).at(-1)); } catch { return ALPHA; }
+});
 const inDecimals = (x, d) => Number(x) / 10 ** Number(d);
 
 async function getLogs(address, event, fromBlock, toBlock) {
@@ -201,7 +209,7 @@ async function mainVaultFills(vault, fromBlock, toBlock) {
         blockNumber: Number(log.blockNumber), timestamp, authId: authId.toString(), lp,
         isCall, strike: wad(strike), expiry: Number(expiry), units: wad(amount),
         feeBps: Number(feeBps), sigmaMulBps: Number(sigmaMulBps),
-        sigmaTenor: sigma.tenor, sigmaRead: sigma.read, beta: wad(beta),
+        sigmaTenor: sigma.tenor, sigmaRead: sigma.read, beta: wad(beta), alpha: await alphaOf(vault, VAULT_ALPHA_ABI, authId),
         quoteOracle, confBps: conf.bps, confRead: conf.read,
       },
     };
@@ -270,7 +278,7 @@ async function rfqVaultFills(vault, fromBlock, toBlock) {
       vault: "rfq", kind: "buy", txHash: l.transactionHash, logIndex: Number(l.logIndex),
       blockNumber: Number(l.blockNumber), timestamp, authId: authId.toString(), lp, optionToken, taker: buyer,
       isCall, strike: wad(strike), expiry: Number(expiry), units: wad(amount),
-      feeBps: Number(feeBps), sigmaMulBps: 0, sigmaTenor: sigma.tenor, sigmaRead: sigma.read, beta: wad(beta),
+      feeBps: Number(feeBps), sigmaMulBps: 0, sigmaTenor: sigma.tenor, sigmaRead: sigma.read, beta: wad(beta), alpha: await alphaOf(vault, RFQ_ALPHA_ABI, authId),
       quoteOracle, confBps: conf.bps, confRead: conf.read,
       premiumPaid: inDecimals(premium, dec),
       lpPremium: inDecimals(q ? q.args.premium : lpNetFromGross(premium, feeBps), dec),
@@ -364,7 +372,7 @@ async function main() {
     },
     horizons: Object.fromEntries(HORIZONS.map(({ key, sec }) => [key, sec])),
     assumptions: [
-      "Fair value: Black-Scholes, r = 0, T = seconds to expiry / 365 days, at the smile sigma for the strike, sigma_tenor * max(0.1, 1 + 2 ln(K/S)^2 + beta ln(K/S)), the convention of frontend/lib/options.ts and SmileMath. The LP's own vol multiplier (sigmaMulBps), size impact, spreads and fee are left out, so the atFill markout is the LP's edge over the surface mid.",
+      "Fair value: Black-Scholes, r = 0, T = seconds to expiry / 365 days, at the smile sigma for the strike, sigma_tenor * max(0.1, 1 + alpha ln(K/S)^2 + beta ln(K/S)) with the range's alpha snapshot (2 before calibration), the convention of frontend/lib/options.ts and SmileMath. The LP's own vol multiplier (sigmaMulBps), size impact, spreads and fee are left out, so the atFill markout is the LP's edge over the surface mid.",
       "sigma_tenor: the range's sigma source sigmaFor(expiry - fill time) read at the block before the fill (the state the quote was priced from), or the latest value when the RPC cannot serve historical calls (each fill's sigmaRead says which); 0.8 when the range has no sigma source. RFQ fills floor it at 0.2 (SmilePremiumLib.MIN_QUOTE_SIGMA). It is held fixed at every horizon, so markouts move with spot and time only.",
       "Spot: the oracle round in effect at each time (the latest round with updatedAt <= t), found by walking getRoundData back from latestRoundData. Markouts are only as fresh as that feed: a move inside its deviation threshold does not show. Fills older than the walked history are reported as missing. The walk ends only at a getRoundData revert, round 0, an empty round or MAX_ROUNDS; an RPC error that persists after retries stops it with stopReason 'RPC error at round N', which is not the end of the feed's history.",
       "atFill: a round whose updatedAt equals the fill's block time landed in the fill's own block, before or after the fill; it is taken to have landed after, so atFill (and spotAtFill) use the round in effect just before (t - 1). The later horizons use the round in effect at t + h.",

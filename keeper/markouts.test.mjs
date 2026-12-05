@@ -379,3 +379,15 @@ test("nextBaseSpread widens on negative markouts, narrows back, keeps when thin"
   assert.equal(nextBaseSpread(s(-3, 4), 50).bps, 50, "too few fills");
   assert.equal(nextBaseSpread({ horizons: {} }, 50).bps, 50);
 });
+
+test("fairValue and markouts use the range's alpha (calibrated surface)", async () => {
+  const { fairValue, markoutsForFill: mk } = await import("./markouts-lib.mjs");
+  const base = { spot: 3000, strike: 4000, expiry: 30 * DAY, at: 0, sigmaTenor: 0.78, beta: -0.127, isCall: true };
+  const a2 = fairValue(base), a117 = fairValue({ ...base, alpha: 1.17 });
+  assert.ok(a117 < a2, "lower curvature prices the wing lower");
+  assert.equal(fairValue({ ...base, alpha: 2 }), a2, "default alpha is 2");
+  const fill = { kind: "buy", units: 1, lpPremium: 100, timestamp: 10, expiry: 30 * DAY, strike: 4000, sigmaTenor: 0.78, beta: -0.127, isCall: true, alpha: 1.17 };
+  const spotAt = () => ({ spot: 3000, roundId: 1n });
+  const h = [{ key: "5m", sec: 300 }];
+  close(mk(fill, spotAt, 10_000, h).markouts["5m"].fair, fairValue({ ...base, at: 310, alpha: 1.17 }), 1e-9, "fill alpha used");
+});

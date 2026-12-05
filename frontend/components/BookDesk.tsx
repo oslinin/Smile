@@ -10,6 +10,7 @@
 // Single-browser demo, like the RFQ tab: sign a quote as the writer, switch
 // accounts, fill it as the taker.
 
+import { useChainNow } from "@/hooks/useChainNow";
 import { useMemo, useState } from "react";
 import { useAccount, useChainId, usePublicClient, useReadContract, useReadContracts, useSignTypedData, useWriteContract } from "wagmi";
 import { CONTRACTS } from "@/config/wagmi";
@@ -62,6 +63,7 @@ const usdc6 = (v: bigint | undefined) => (v === undefined ? "…" : `$${(Number(
 const eth = (v: bigint | undefined) => (v === undefined ? "…" : `${(Number(v) / 1e18).toLocaleString(undefined, { maximumFractionDigits: 4 })} WETH`);
 
 export function BookDesk({ spot }: { spot: number }) {
+  const chainNow = useChainNow();
   const { address } = useAccount();
   const chainId = useChainId();
   const client = usePublicClient({ chainId });
@@ -141,7 +143,7 @@ export function BookDesk({ spot }: { spot: number }) {
     setErr(null);
     const quote: Quote = {
       writer: address, expiry, strike: BigInt(Math.round(Number(strike))) * WAD, isCall: true, maxAmount: sizeWad,
-      premiumPerUnit: BigInt(Math.round((Number(perUnit) || 0) * 1e6)), ttl: BigInt(Math.floor(Date.now() / 1000) + 600), nonce: BigInt(Date.now()),
+      premiumPerUnit: BigInt(Math.round((Number(perUnit) || 0) * 1e6)), ttl: BigInt(chainNow() + 600), nonce: BigInt(Date.now()),
     };
     try {
       const signature = await signTypedDataAsync({

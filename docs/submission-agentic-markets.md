@@ -44,7 +44,7 @@ See [How the agents decide](../agents/README.md#how-the-agents-decide).
 | RfqVault: Asks only | **A6a** (`b91ed52`): signed bids. A holder sells into an LP's bid, fee-free. |
 | No agents | **A1–A4** (`cb8983e`, `01ea630`, `d86374d`): the agents, their markout feedback and book mode. **A6** (`9a8dc49`): the two-agent demo. **H1** (`6571138`): the Hedera decision log. **LLM σ view** (`d713be0`). **Open interest** (`d055808`). **Bloxchain** on a mainnet fork (`8a94fad`). |
 | Frontend with tabs for v1 and v2 | **Every fix on screen** (`40665c3`, `dde1369`, `7b1f32e`): a Book tab (Fix 4/5), Net a short and range terms on RFQ (Fixes 1 to 3), the calibrated surface, My Positions split by version. |
-| 200 Foundry tests | **338 Foundry tests**, **52 agent tests**, **18 keeper tests** |
+| 200 Foundry tests | **338 Foundry tests**, **52 agent tests**, **19 keeper tests** |
 
 ## The demo: two competing agents
 
@@ -54,7 +54,7 @@ See [How the agents decide](../agents/README.md#how-the-agents-decide).
 |---|---|
 | Quotes | A: σ 78.0%, Ask $268.56. B: σ 82.0%, Ask $282.28, Bid $278.91 |
 | Flow 1 | A taker pays A $271.28 with the fee; A buys 0.5445 ETH on Uniswap |
-| Flow 2 (A6a) | The taker sells into B's Bid for $278.91, fee-free: **$7.64 of arbitrage**. B borrows 0.5467 WETH on Aave, health factor 1.65 |
+| Flow 2 (A6a) | The taker sells into B's Bid for $278.91, fee-free: **$7.64 of arbitrage**. B borrows 0.5468 WETH on Aave, health factor 1.65 |
 | Open interest | B sees one call outstanding at 3,000; its σ goes from 82.0% to 82.5% |
 | Convergence | Inventory skew moves A's Ask up and B's Bid down: arbitrage after A's fee $7.66 → $3.84 |
 | Guardrail | An off-market quote at a stale 68% σ **reverts on-chain: `QuoteBelowFloor`** |
@@ -67,9 +67,9 @@ See [How the agents decide](../agents/README.md#how-the-agents-decide).
 
 ## In the app
 
-`./local.sh` deploys everything on Anvil, seeds a trade tape and calibrates the hook. Checked with a headless browser and a stand-in wallet:
+`./local.sh` deploys everything on Anvil, calibrates the hook, then seeds a 100-trade tape (so the seeded ranges carry the calibrated α, 1.17). Checked with a headless browser and a stand-in wallet:
 
-- **Book tab (v3):** deposit, opt into stress margin, sell a call by signed quote, fill from another account, withdraw. One 3,400 call from a stress book locks **$733.05 instead of $3,420**; withdrawing the free $1,585.52 leaves equity exactly at the $60 buffer.
+- **Book tab (v3):** deposit, opt into stress margin, sell a call by signed quote, fill from another account, withdraw. Two 3,400 calls sold from a stress book lock **$1,435.62 instead of $6,840** of full collateral; withdrawing the free $1,600.30 leaves the stressed equity ($119.91) at the buffer ($119.90). (An earlier stack at a different spot: one call, $733.05 instead of $3,420.)
 - **RFQ tab:** Net a short (Fix 3) and the range's terms: α and β (Fix 1), max oracle age next to the price's current age, spread, lagging-oracle floor and Pyth confidence term (Fix 2).
 - **Vol Surface:** σ per expiry, β and α read from the hook (α 1.170, β −0.127 after calibration).
 - **My Positions:** the wallet's main-vault range (v1), its Spread, Margin and RFQ ranges (v2), and its books (v3).
@@ -134,7 +134,7 @@ The agents and `calibrate.mjs` read Deribit when they can reach it, and a record
 
 ### AM4. The surface learns one way, and the calibrator is trusted
 
-Main-vault trades bump σ for a whole expiry bucket, not one strike. RFQ and agent fills never move the hook, on purpose: an agent could trade with itself to move σ, and with it the floor its own quotes are checked against. Instead `calibrate.mjs` resets σ, β and α to the market on an interval, and each run overrides the trade bumps since the last. `calibrate` is admin-only and bounds α (at most 10) and σ (non-zero) but not σ's level, so the admin key is trusted. Smaller: the markout job values fills with α = 2 (`keeper/markouts-lib.mjs`), not the calibrated α.
+Main-vault trades bump σ for a whole expiry bucket, not one strike. RFQ and agent fills never move the hook, on purpose: an agent could trade with itself to move σ, and with it the floor its own quotes are checked against. Instead `calibrate.mjs` resets σ, β and α to the market on an interval, and each run overrides the trade bumps since the last. `calibrate` is admin-only and bounds α (at most 10) and σ (non-zero) but not σ's level, so the admin key is trusted. The markout job and the spread keeper value each fill with its range's own α snapshot (α = 2 on deployments that predate calibration).
 
 ### AM5. One wallet backing two tiers counts the same collateral twice
 
@@ -175,7 +175,7 @@ Gamma and vega hedging with options; Hyperliquid perps; x402 data purchases; ERC
 ```bash
 forge test                                   # 338 passed
 cd agents && npm test                        # 52 passed
-cd keeper && npm test                        # 18 passed
+cd keeper && npm test                        # 19 passed
 cd agents && npm run demo                    # two-agent walkthrough on Anvil, exit 0
 npm run demo:blox                            # A5a against the official Bloxchain contracts
 FORK_URL=<mainnet rpc> node demo/fork-hedge.mjs   # hedge legs vs real Uniswap V3

@@ -7,7 +7,7 @@
 // them with coverShort and gets that escrow back at once, not at expiry.
 
 import { useEffect, useState } from "react";
-import { useAccount, useReadContract, useWriteContract, useWaitForTransactionReceipt } from "wagmi";
+import { useAccount, useBlock, useReadContract, useWriteContract, useWaitForTransactionReceipt } from "wagmi";
 import { CONTRACTS } from "@/config/wagmi";
 import { VersionBadge } from "@/lib/versions";
 
@@ -87,8 +87,8 @@ export function RfqNetting({ spot }: { spot: number }) {
 
   const { data: oracle } = useReadContract({ address: rfq, abi: RFQ_ORACLE_ABI, functionName: "oracle", query: { enabled } });
   const { data: round } = useReadContract({ address: (oracle ?? ZERO) as `0x${string}`, abi: ORACLE_ABI, functionName: "latestRoundData", query: { enabled: !!oracle, refetchInterval: 10_000 } });
-  const [now] = useState(() => Math.floor(Date.now() / 1000));
-  const age = round ? Math.max(0, now - Number(round[3])) : undefined;
+  const { data: block } = useBlock({ watch: true });
+  const age = round && block ? Math.max(0, Number(block.timestamp) - Number(round[3])) : undefined;
 
   const { writeContract, data: tx, isPending, error, reset } = useWriteContract();
   const { isSuccess } = useWaitForTransactionReceipt({ hash: tx });
