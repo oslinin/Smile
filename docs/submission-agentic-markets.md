@@ -13,6 +13,7 @@ At Agentic Markets we built **agent market makers** that price and hedge like a 
 
 - **Repo:** https://github.com/oslinin/Smile, branch `AgenticMarkets2026`.
 - **Event work:** everything after `45418f4`, the commit the branch was cut from: 53 commits and about 16,800 lines across 124 files (lockfiles excluded).
+- **Video script:** [video-script-agentic-markets.md](video-script-agentic-markets.md) (5:00: vision, the agents, the sponsors).
 - **Plan:** [version 1](plans/2026-12-04-agentic-markets.md) (the goals, Fixes 1 to 6 and agent items A1 to A6) and [version 2](plans/2026-12-05-agentic-markets-v2.md) (the working log). This document is the outcome.
 
 ## The agents in one paragraph
