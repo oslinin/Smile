@@ -8,14 +8,21 @@ import { ALPHA, BETA, SIGMA_GLOBAL, type SmileParams } from "@/lib/options";
 
 const VAULT_HOOK_ABI = [
   { name: "hook", type: "function", stateMutability: "view", inputs: [], outputs: [{ name: "", type: "address" }] },
+  { name: "pricingOf", type: "function", stateMutability: "view", inputs: [{ name: "", type: "uint256" }], outputs: [
+    { name: "baseSpreadBps", type: "uint16" }, { name: "stalenessSpreadBpsPerHour", type: "uint16" }, { name: "impactPerUnit", type: "uint64" },
+    { name: "sigmaMulBps", type: "uint16" }, { name: "maxBlockNotional", type: "uint128" }, { name: "blockNotional", type: "uint128" },
+    { name: "lastTradeBlock", type: "uint64" }, { name: "deviationBps", type: "uint16" }, { name: "confMulBps", type: "uint16" },
+    { name: "alpha", type: "uint64" }] },
 ] as const;
 const HOOK_ABI = [
   { name: "sigmaFor", type: "function", stateMutability: "view", inputs: [{ name: "timeToExpiry", type: "uint256" }], outputs: [{ name: "", type: "uint256" }] },
   { name: "beta", type: "function", stateMutability: "view", inputs: [], outputs: [{ name: "", type: "int256" }] },
+  { name: "alpha", type: "function", stateMutability: "view", inputs: [], outputs: [{ name: "", type: "uint256" }] },
 ] as const;
 const ZERO = "0x0000000000000000000000000000000000000000";
 
-export function useLiveSurface(expiry: number): SmileParams & { live: boolean } {
+/** `authId`: the main-vault range being priced; its snapshotted alpha wins over the hook's. */
+export function useLiveSurface(expiry: number, authId?: bigint): SmileParams & { live: boolean } {
   const vault = (CONTRACTS.aquaVault || ZERO) as `0x${string}`;
   const { data: hook } = useReadContract({
     address: vault, abi: VAULT_HOOK_ABI, functionName: "hook",
@@ -31,12 +38,21 @@ export function useLiveSurface(expiry: number): SmileParams & { live: boolean } 
     address: hookAddr, abi: HOOK_ABI, functionName: "beta",
     query: { enabled: hookAddr !== ZERO, refetchInterval: 60_000 },
   });
-  // alpha (curvature): the hook now stores a calibrated alpha that RfqVault,
-  // SpreadVault and MarginVault snapshot per range, but this surface prices the
-  // main vault, which keeps ALPHA = 2 (no bytecode room; not redeployed).
+  // alpha (curvature): calibrated on the hook (Fix 1) and snapshotted into each
+  // range when it opens. Prefer the priced range's snapshot, then the hook's
+  // current alpha; deployments that predate calibration have neither (ALPHA = 2).
+  const { data: rangeAlpha } = useReadContract({
+    address: vault, abi: VAULT_HOOK_ABI, functionName: "pricingOf", args: [authId ?? BigInt(0)],
+    query: { enabled: vault !== ZERO && authId !== undefined, select: (r) => r[9] },
+  });
+  const { data: hookAlpha } = useReadContract({
+    address: hookAddr, abi: HOOK_ABI, functionName: "alpha",
+    query: { enabled: hookAddr !== ZERO, refetchInterval: 60_000 },
+  });
+  const alpha = rangeAlpha !== undefined ? Number(rangeAlpha) / 1e18 : hookAlpha !== undefined ? Number(hookAlpha) / 1e18 : ALPHA;
   return {
     sigma: sigma !== undefined ? Number(sigma) / 1e18 : SIGMA_GLOBAL,
-    alpha: ALPHA,
+    alpha,
     beta: beta !== undefined ? Number(beta) / 1e18 : BETA,
     live: sigma !== undefined,
   };

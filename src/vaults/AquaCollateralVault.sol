@@ -29,6 +29,7 @@ interface IOptionPricingHook {
     function bumpSigma(bool isBuy, uint256 timeToExpiry) external;
     function sigmaFor(uint256 timeToExpiry) external view returns (uint256);
     function beta() external view returns (int256);
+    function alpha() external view returns (uint256);
 }
 
 /// @notice JIT collateral vault built on the official 1inch Aqua protocol.
@@ -70,6 +71,18 @@ contract AquaCollateralVault is AquaApp, Ownable {
     error InsufficientLocked();
     error BadOraclePrice();
     error StaleOraclePrice();
+    error AlreadySet();
+    error FeeTooHigh();
+    error NoRecipient();
+    error SpreadTooHigh();
+    error BondTooHigh();
+    error InvalidRange();
+    error SigmaMulOutOfBounds();
+    error Expired();
+    error StrikeOutOfRange();
+    error BlockCap();
+    error UnknownSeries();
+    error NotSettled();
 
     SmileSwapVMRouter public immutable router;
     IPriceOracle public immutable oracle;
@@ -134,6 +147,7 @@ contract AquaCollateralVault is AquaApp, Ownable {
         // Appended so the getter's tuple prefix stays ABI-compatible.
         uint16 deviationBps;               // F2c: largest spot move the oracle can hide (bps)
         uint16 confMulBps;                 // F2f: k on the oracle's confidence band (1e4 = 1.0)
+        uint64 alpha;                      // smile curvature snapshot, like auth.beta
     }
 
     struct SeriesRef {
@@ -203,15 +217,15 @@ contract AquaCollateralVault is AquaApp, Ownable {
     /// @notice One-time wiring of the settlement price registry. Every series
     /// minted afterwards is registered there and becomes redeemable at expiry.
     function setSettlement(address settlement_) external onlyOwner {
-        require(address(settlement) == address(0), "already set");
+        require(address(settlement) == address(0), AlreadySet());
         settlement = AquaOptionSettlement(settlement_);
     }
 
     /// @notice Set the protocol fee for NEW authorizations (existing shipped
     /// strategies keep their snapshot — fee terms are immutable per range).
     function setProtocolFee(uint32 feeBps_, address feeRecipient_) external onlyOwner {
-        require(feeBps_ <= MAX_PROTOCOL_FEE_BPS, "fee too high");
-        require(feeBps_ == 0 || feeRecipient_ != address(0), "no recipient");
+        require(feeBps_ <= MAX_PROTOCOL_FEE_BPS, FeeTooHigh());
+        require(feeBps_ == 0 || feeRecipient_ != address(0), NoRecipient());
         protocolFeeBps = feeBps_;
         feeRecipient = feeRecipient_;
     }
@@ -222,7 +236,7 @@ contract AquaCollateralVault is AquaApp, Ownable {
         external
         onlyOwner
     {
-        require(baseSpreadBps_ <= MAX_HALF_SPREAD_BPS && stalenessSpreadBpsPerHour_ <= MAX_HALF_SPREAD_BPS, "spread too high");
+        require(baseSpreadBps_ <= MAX_HALF_SPREAD_BPS && stalenessSpreadBpsPerHour_ <= MAX_HALF_SPREAD_BPS, SpreadTooHigh());
         defaultBaseSpreadBps = baseSpreadBps_;
         defaultStalenessSpreadBpsPerHour = stalenessSpreadBpsPerHour_;
         defaultImpactPerUnit = impactPerUnit_;
@@ -245,14 +259,14 @@ contract AquaCollateralVault is AquaApp, Ownable {
     /// 5-minute LP markouts are no longer negative; lower it if they stay
     /// well positive while fill volume suffers.
     function setOracleSpreadDefaults(uint16 deviationBps_, uint16 confMulBps_) external onlyOwner {
-        require(deviationBps_ <= MAX_HALF_SPREAD_BPS, "spread too high");
+        require(deviationBps_ <= MAX_HALF_SPREAD_BPS, SpreadTooHigh());
         defaultDeviationBps = deviationBps_;
         defaultConfMulBps = confMulBps_;
     }
 
     /// @notice S2: set the firmness bond rate for NEW authorizations.
     function setFirmnessBondBps(uint16 bps_) external onlyOwner {
-        require(bps_ <= MAX_BOND_BPS, "bond too high");
+        require(bps_ <= MAX_BOND_BPS, BondTooHigh());
         firmnessBondBps = bps_;
     }
 
@@ -299,11 +313,11 @@ contract AquaCollateralVault is AquaApp, Ownable {
         uint128 maxBlockNotional,
         uint16 sigmaMulBps
     ) public returns (uint256 authId) {
-        require(strikeMin <= strikeMax, "invalid range");
+        require(strikeMin <= strikeMax, InvalidRange());
         require(expiry > block.timestamp, ExpiryInPast());
         require(maxCollateral > 0, ZeroCapacity());
         require(isCall ? collateralToken != premiumToken : collateralToken == premiumToken, BadTokenPair());
-        require(sigmaMulBps == 0 || (sigmaMulBps >= 1000 && sigmaMulBps <= 30000), "sigma mult out of bounds");
+        require(sigmaMulBps == 0 || (sigmaMulBps >= 1000 && sigmaMulBps <= 30000), SigmaMulOutOfBounds());
 
         authId = nextAuthId++;
 
@@ -317,6 +331,7 @@ contract AquaCollateralVault is AquaApp, Ownable {
         pricing.maxBlockNotional = maxBlockNotional;
         pricing.deviationBps = defaultDeviationBps;
         pricing.confMulBps = defaultConfMulBps;
+        pricing.alpha = uint64(address(hook) != address(0) ? hook.alpha() : ALPHA);
         LPAuthorization storage auth = authorizations[authId];
         auth.lp = msg.sender;
         auth.strikeMin = strikeMin;
@@ -393,7 +408,7 @@ contract AquaCollateralVault is AquaApp, Ownable {
             auth.strikeMin.toUint128(),
             auth.strikeMax.toUint128(),
             auth.expiry.toUint40(),
-            ALPHA.toUint64(),
+            pricing.alpha,
             SafeCast.toInt64(auth.beta),
             auth.spotStaleness,
             pricing.baseSpreadBps,
@@ -554,8 +569,8 @@ contract AquaCollateralVault is AquaApp, Ownable {
     ) internal returns (address optionToken, uint256 premiumPaid) {
         LPAuthorization storage auth = authorizations[authId];
         require(auth.active, AuthInactive());
-        require(block.timestamp < auth.expiry, "expired");
-        require(strike >= auth.strikeMin && strike <= auth.strikeMax, "strike out of range");
+        require(block.timestamp < auth.expiry, Expired());
+        require(strike >= auth.strikeMin && strike <= auth.strikeMax, StrikeOutOfRange());
         require(amount > 0, ZeroAmount());
 
         uint256 collateralNeeded = auth.isCall ? amount : (strike * amount) / 1e30; // puts: 6-dec USDC cash security
@@ -568,7 +583,7 @@ contract AquaCollateralVault is AquaApp, Ownable {
                 pricing.lastTradeBlock = uint64(block.number);
                 pricing.blockNotional = 0;
             }
-            require(pricing.blockNotional + collateralNeeded <= pricing.maxBlockNotional, "block cap");
+            require(pricing.blockNotional + collateralNeeded <= pricing.maxBlockNotional, BlockCap());
             pricing.blockNotional += SafeCast.toUint128(collateralNeeded);
         }
 
@@ -841,7 +856,7 @@ contract AquaCollateralVault is AquaApp, Ownable {
     ) external returns (uint256 payout) {
         require(amount > 0, ZeroAmount());
         SeriesRef memory ref = seriesOf[optionToken];
-        require(optionTokens[ref.authId][ref.strike] == optionToken, "unknown series");
+        require(optionTokens[ref.authId][ref.strike] == optionToken, UnknownSeries());
         LPAuthorization storage auth = authorizations[ref.authId];
         require(lp == auth.lp, WrongLp());
         LPPosition storage pos = positions[optionToken][lp];
@@ -914,7 +929,7 @@ contract AquaCollateralVault is AquaApp, Ownable {
         uint256 collateralReturned,
         uint256 minPayout
     ) internal nonReentrantStrategy(auth.lp, auth.strategyHash) returns (uint256 payout) {
-        require(block.timestamp < auth.expiry, "expired");
+        require(block.timestamp < auth.expiry, Expired());
         uint256 totalWad = (_putUnitPremiumWad(authId, auth, strike, amount, false) * amount) / 1e18; // floor → Bid
         payout = SmileMath.scaleFromWad(totalWad, auth.premiumDecimals, false);
         require(payout >= minPayout, PayoutBelowMin());
@@ -938,11 +953,11 @@ contract AquaCollateralVault is AquaApp, Ownable {
     function redeem(address optionToken, uint256 amount) external returns (uint256 payout) {
         require(amount > 0, ZeroAmount());
         SeriesRef memory ref = seriesOf[optionToken];
-        require(optionTokens[ref.authId][ref.strike] == optionToken, "unknown series");
+        require(optionTokens[ref.authId][ref.strike] == optionToken, UnknownSeries());
         LPAuthorization storage auth = authorizations[ref.authId];
 
         (bool settled, uint256 settlementPrice) = _settlementOf(ref);
-        require(settled, "not settled");
+        require(settled, NotSettled());
 
         OptionToken(optionToken).burn(msg.sender, amount);
 
@@ -961,12 +976,12 @@ contract AquaCollateralVault is AquaApp, Ownable {
     /// (OTM → everything; ITM → the non-intrinsic remainder).
     function reclaimCollateral(address optionToken) external returns (uint256 amount) {
         SeriesRef memory ref = seriesOf[optionToken];
-        require(optionTokens[ref.authId][ref.strike] == optionToken, "unknown series");
+        require(optionTokens[ref.authId][ref.strike] == optionToken, UnknownSeries());
         LPAuthorization storage auth = authorizations[ref.authId];
         require(msg.sender == auth.lp, NotLp());
 
         (bool settled, uint256 settlementPrice) = _settlementOf(ref);
-        require(settled, "not settled");
+        require(settled, NotSettled());
 
         uint256 outstanding = IERC20(optionToken).totalSupply();
         uint256 owed = _intrinsicPayout(auth.isCall, settlementPrice, ref.strike, outstanding);
@@ -1033,7 +1048,7 @@ contract AquaCollateralVault is AquaApp, Ownable {
         AuthPricing storage pricing = pricingOf[authId];
         if (pricing.sigmaMulBps != 0) sigma = (sigma * pricing.sigmaMulBps) / 1e4; // S5
 
-        uint256 sigmaStrike = SmileMath.smileVol(spot, strike, sigma, ALPHA, auth.beta);
+        uint256 sigmaStrike = SmileMath.smileVol(spot, strike, sigma, pricing.alpha, auth.beta);
 
         // R2: size-convex impact, mirroring the instruction exactly.
         uint256 impact = (uint256(pricing.impactPerUnit) * amountWad) / (2 * 1e18);

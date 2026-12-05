@@ -13,6 +13,8 @@ import { MockV3Aggregator } from "../src/mocks/MockV3Aggregator.sol";
 import { SmileMath } from "../src/swapvm/SmileMath.sol";
 import { BlackScholes } from "../src/swapvm/BlackScholes.sol";
 import { NtMockERC20 } from "./RfqVaultNetting.t.sol";
+import { AquaCollateralVault } from "../src/vaults/AquaCollateralVault.sol";
+import { SmileSwapVMRouter } from "../src/swapvm/SmileSwapVMRouter.sol";
 
 /// @notice Fix 1: one LP range funds many strikes, all priced from one shared surface:
 /// σ per expiry bucket, skew β and curvature α, all in the hook. `calibrate` fits the three
@@ -179,6 +181,25 @@ contract SurfaceCalibrationTest is Test {
         }
         vm.prank(taker);
         rfq.fill(q, abi.encodePacked(r, s, v), 1e18, type(uint256).max);
+    }
+
+    /// The main vault snapshots the calibrated α too (into the range's pricing and its
+    /// SwapVM program), so its put Ask in the wing matches the calibrated RFQ formula's IV.
+    function test_surface_mainVaultSnapshotsCalibratedAlpha() public {
+        SmileSwapVMRouter router = new SmileSwapVMRouter(address(aqua), address(weth), address(this));
+        MockV3Aggregator oracle = new MockV3Aggregator(8, 3000e8);
+        AquaCollateralVault vault = new AquaCollateralVault(address(aqua), payable(address(router)), address(oracle), address(this), address(new OptionTokenFactory()));
+        vault.setHook(address(hook));
+        uint256 id = vault.authorizeRange(2000e18, 4500e18, expiry, 10_000e6, address(usdc), address(usdc), false);
+        (,,,,,,,,, uint64 snap) = vault.pricingOf(id);
+        assertEq(snap, ALPHA);
+        hook.calibrate([SIGMA, SIGMA, SIGMA, SIGMA], BETA, 2e18);
+        uint256 id2 = vault.authorizeRange(2000e18, 4500e18, expiry, 10_000e6, address(usdc), address(usdc), false);
+        (,,,,,,,,, uint64 snap2) = vault.pricingOf(id2);
+        assertEq(snap2, 2e18, "a new range takes the alpha current when it opens");
+        (uint256 wingNow,) = vault.putQuote(id, 2250e18, 1e18);
+        (uint256 wingA2,) = vault.putQuote(id2, 2250e18, 1e18);
+        assertLt(wingNow, wingA2, "calibrated alpha (1.17) prices the 2,250 put below alpha = 2");
     }
 
     /// Order flow sets the level per expiry, not the shape: one main-vault buy moves σ

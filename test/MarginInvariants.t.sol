@@ -112,7 +112,7 @@ contract MarginInvariantsTest is Test {
     /// with the half-spread rule itself in BlackScholes.quote), and
     /// MarginVault fits without an auctioneer split.
     function test_bytecodeGuards() public view {
-        assertEq(address(vault).code.length, 24_412, "AquaCollateralVault size pinned (Fix 2)");
+        assertEq(address(vault).code.length, 24_397, "AquaCollateralVault size pinned (Fix 1 calibrated alpha)");
         assertLt(address(mv).code.length, 24_576, "MarginVault under the EIP-170 limit");
         assertLt(address(backstop).code.length, 24_576);
     }

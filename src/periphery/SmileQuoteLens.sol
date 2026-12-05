@@ -152,7 +152,7 @@ contract SmileQuoteLens {
     }
 
     function _blockCapExhausted(uint256 authId, uint256 collateralNeeded) internal view returns (bool) {
-        (,,,, uint128 maxBlockNotional, uint128 blockNotional, uint64 lastTradeBlock,,) = vault.pricingOf(authId);
+        (,,,, uint128 maxBlockNotional, uint128 blockNotional, uint64 lastTradeBlock,,,) = vault.pricingOf(authId);
         if (maxBlockNotional == 0) return false;
         uint256 usedThisBlock = lastTradeBlock == uint64(block.number) ? blockNotional : 0;
         return usedThisBlock + collateralNeeded > maxBlockNotional;

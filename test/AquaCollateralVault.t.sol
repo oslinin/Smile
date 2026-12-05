@@ -143,7 +143,7 @@ contract AquaCollateralVaultTest is Test {
 
     function test_authorizeRange_invalidRangeReverts() public {
         vm.prank(lp);
-        vm.expectRevert("invalid range");
+        vm.expectRevert(AquaCollateralVault.InvalidRange.selector);
         vault.authorizeRange(STRIKE_MAX, STRIKE_MIN, expiry, 1e18, address(weth), address(usdc), true);
     }
 
@@ -207,7 +207,7 @@ contract AquaCollateralVaultTest is Test {
     function test_buy_strikeOutOfRangeReverts() public {
         uint256 authId = _authorizeCall(5e18);
         vm.prank(buyer);
-        vm.expectRevert("strike out of range");
+        vm.expectRevert(AquaCollateralVault.StrikeOutOfRange.selector);
         vault.buy(authId, 5000e18, 1e18, type(uint256).max);
     }
 
@@ -439,7 +439,7 @@ contract AquaCollateralVaultTest is Test {
         (address optionToken,) = vault.buy(authId, STRIKE, 1e18, type(uint256).max);
 
         vm.prank(buyer);
-        vm.expectRevert("not settled");
+        vm.expectRevert(AquaCollateralVault.NotSettled.selector);
         vault.redeem(optionToken, 1e18);
     }
 
@@ -548,10 +548,10 @@ contract AquaCollateralVaultTest is Test {
     }
 
     function test_setProtocolFee_guards() public {
-        vm.expectRevert("fee too high");
+        vm.expectRevert(AquaCollateralVault.FeeTooHigh.selector);
         vault.setProtocolFee(0.06e9, dao); // > 5% cap
 
-        vm.expectRevert("no recipient");
+        vm.expectRevert(AquaCollateralVault.NoRecipient.selector);
         vault.setProtocolFee(FEE_BPS, address(0));
 
         vm.prank(buyer);

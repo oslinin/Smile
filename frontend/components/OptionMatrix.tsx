@@ -775,7 +775,7 @@ function StrikeRow({ spot, strike, expiry, activeAuth, onSwapTx, onBuyConfirmed,
   const { address } = useAccount();
 
   const T     = Math.max(0, (expiry - Date.now() / 1000) / (365 * 24 * 3600));
-  const surface = useLiveSurface(expiry);
+  const surface = useLiveSurface(expiry, activeAuth?.authId);
   const sigma = smileVol(spot, strike, surface);
   const cDelta = spot > 0 && expiry > 0 ? callDelta(spot, strike, sigma, T) : 0;
   const pDelta = cDelta - 1;

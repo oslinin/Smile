@@ -191,7 +191,7 @@ contract SpreadVaultTest is Test {
         (,,, uint256 exp,,,,,,, address sigmaSource, uint8 premiumDecimals,, int256 beta, uint16 spotStaleness, uint32 feeBps,) =
             vault.authorizations(authId);
         (uint16 baseSpreadBps, uint16 stalenessSpreadBpsPerHour, uint64 impactPerUnit, uint16 sigmaMulBps,,,,
-            uint16 deviationBps, uint16 confMulBps) = vault.pricingOf(authId);
+            uint16 deviationBps, uint16 confMulBps, uint64 alphaSnap) = vault.pricingOf(authId);
         (uint256 spotWad, uint256 ageSec) = SmilePremiumLib.readSpot(IPriceOracle(address(oracle)), spotStaleness);
 
         SmilePremiumLib.Terms memory t = SmilePremiumLib.Terms({
@@ -201,7 +201,7 @@ contract SpreadVaultTest is Test {
             expiry: exp,
             sigmaSource: sigmaSource,
             beta: beta,
-            alpha: 2e18, // the main vault keeps ALPHA = 2
+            alpha: alphaSnap,
             sigmaMulBps: sigmaMulBps,
             baseSpreadBps: baseSpreadBps,
             stalenessSpreadBpsPerHour: stalenessSpreadBpsPerHour,
@@ -235,7 +235,7 @@ contract SpreadVaultTest is Test {
 
         (,,,,,,,,,,, uint8 premiumDecimals,, int256 beta, uint16 spotStaleness, uint32 feeBps,) =
             vault.authorizations(authId);
-        (uint16 baseSpreadBps, uint16 stalenessSpreadBpsPerHour, uint64 impactPerUnit,,,,, uint16 deviationBps,) =
+        (uint16 baseSpreadBps, uint16 stalenessSpreadBpsPerHour, uint64 impactPerUnit,,,,, uint16 deviationBps,, uint64 alphaSnap) =
             vault.pricingOf(authId);
         (uint256 spotWad, uint256 ageSec) = SmilePremiumLib.readSpot(IPriceOracle(address(oracle)), spotStaleness);
         assertEq(ageSec, 20 minutes);
@@ -246,7 +246,7 @@ contract SpreadVaultTest is Test {
             expiry: expiry,
             sigmaSource: address(0),
             beta: beta,
-            alpha: 2e18, // the main vault keeps ALPHA = 2
+            alpha: alphaSnap,
             sigmaMulBps: 0,
             baseSpreadBps: baseSpreadBps,
             stalenessSpreadBpsPerHour: stalenessSpreadBpsPerHour,

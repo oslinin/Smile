@@ -635,7 +635,7 @@ contract OracleSpreadTest is Test {
         clMargin.setOracleSpreadDefaults(DEVIATION, K_ONE);
         vm.stopPrank();
 
-        vm.expectRevert("spread too high");
+        vm.expectRevert(AquaCollateralVault.SpreadTooHigh.selector);
         clVault.setOracleSpreadDefaults(2001, K_ONE);
         vm.expectRevert("spread too wide");
         clRfq.setOracleSpreadDefaults(2001, K_ONE);
@@ -657,10 +657,10 @@ contract OracleSpreadTest is Test {
         uint256 newMargin = _marginRange();
         uint256 newSpread = _putCredit(3000e18, 3200e18);
 
-        (,,,,,,, uint16 dev, uint16 k) = clVault.pricingOf(oldCall);
+        (,,,,,,, uint16 dev, uint16 k,) = clVault.pricingOf(oldCall);
         assertEq(dev, 0, "existing range keeps its deviation");
         assertEq(k, K_ONE, "existing range keeps its k");
-        (,,,,,,, dev, k) = clVault.pricingOf(newCall);
+        (,,,,,,, dev, k,) = clVault.pricingOf(newCall);
         assertEq(dev, DEVIATION, "new range snapshots the deviation");
         assertEq(k, 25_000, "new range snapshots k");
         (,,,,, dev, k,) = clRfq.pricingOf(oldRfq);
@@ -848,7 +848,7 @@ contract OracleSpreadTest is Test {
 
         (,,, uint256 exp,,,,,,, address sigmaSource, uint8 premiumDecimals,, int256 beta, uint16 spotStaleness, uint32 feeBps,) =
             pythVault.authorizations(authId);
-        (uint16 base, uint16 slope, uint64 impact, uint16 sigmaMulBps,,,, uint16 dev, uint16 k) = pythVault.pricingOf(authId);
+        (uint16 base, uint16 slope, uint64 impact, uint16 sigmaMulBps,,,, uint16 dev, uint16 k, uint64 alphaSnap) = pythVault.pricingOf(authId);
         (uint256 spotWad, uint256 ageSec) = SmilePremiumLib.readSpot(IPriceOracle(address(adapter)), spotStaleness);
         assertGt(ageSec, 0, "staleness slope live");
 
@@ -861,7 +861,7 @@ contract OracleSpreadTest is Test {
                 expiry: exp,
                 sigmaSource: sigmaSource,
                 beta: beta,
-                alpha: 2e18, // the main vault keeps ALPHA = 2
+                alpha: alphaSnap,
                 sigmaMulBps: sigmaMulBps,
                 baseSpreadBps: base,
                 stalenessSpreadBpsPerHour: slope,

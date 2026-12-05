@@ -194,9 +194,9 @@ contract Phase12HardeningTest is Test {
     }
 
     function test_spread_settersRejectAboveCap() public {
-        vm.expectRevert("spread too high");
+        vm.expectRevert(AquaCollateralVault.SpreadTooHigh.selector);
         vault.setPricingDefaults(2001, 0, 0);
-        vm.expectRevert("spread too high");
+        vm.expectRevert(AquaCollateralVault.SpreadTooHigh.selector);
         vault.setPricingDefaults(0, 2001, 0);
     }
 
@@ -288,7 +288,7 @@ contract Phase12HardeningTest is Test {
         vault.buy(authId, STRIKE, 0.7e18, type(uint256).max);
 
         vm.prank(buyer);
-        vm.expectRevert("block cap");
+        vm.expectRevert(AquaCollateralVault.BlockCap.selector);
         vault.buy(authId, STRIKE, 0.5e18, type(uint256).max);
     }
 
@@ -330,7 +330,7 @@ contract Phase12HardeningTest is Test {
     }
 
     function test_bond_settersRejectAboveCap() public {
-        vm.expectRevert("bond too high");
+        vm.expectRevert(AquaCollateralVault.BondTooHigh.selector);
         vault.setFirmnessBondBps(501);
     }
 
@@ -423,9 +423,9 @@ contract Phase12HardeningTest is Test {
 
     function test_sigmaMul_boundsEnforced() public {
         vm.startPrank(lp);
-        vm.expectRevert("sigma mult out of bounds");
+        vm.expectRevert(AquaCollateralVault.SigmaMulOutOfBounds.selector);
         vault.authorizeRange(STRIKE_MIN, STRIKE_MAX, expiry, 1e18, address(weth), address(usdc), true, 0, 999);
-        vm.expectRevert("sigma mult out of bounds");
+        vm.expectRevert(AquaCollateralVault.SigmaMulOutOfBounds.selector);
         vault.authorizeRange(STRIKE_MIN, STRIKE_MAX, expiry, 1e18, address(weth), address(usdc), true, 0, 30001);
         vm.stopPrank();
     }

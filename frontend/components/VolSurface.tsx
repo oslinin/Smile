@@ -17,7 +17,7 @@ import { CONTRACTS } from "@/config/wagmi";
 // Fallback α/β (the pre-calibration defaults) until the hook is read. Fix 1:
 // OptionPricingHook.calibrate fits σ per tenor, β and α to market implied vols
 // (agents/scripts/calibrate.mjs); RfqVault, SpreadVault and MarginVault snapshot
-// β and α into each new range. The main vault keeps α = 2.
+// β and α into each new range, as does the main vault.
 const ALPHA = 2.0;
 const BETA = 0.0;
 const ZERO = "0x0000000000000000000000000000000000000000";
@@ -254,8 +254,8 @@ export function VolSurface({ spot, trade }: { spot: number; trade?: SurfaceTrade
           <span className="text-gray-300">Fix 1, calibrated surface.</span> Prices are Black-Scholes at σ(K,T). The hook&apos;s admin fits
           σ per tenor, β and α to market implied vols with <code>calibrate()</code> (<code>agents/scripts/calibrate.mjs</code>, from Deribit).
           One LP range funds many strikes, so the shape across strikes matters, not just the at-the-money level: with α fixed at 2 the best fit
-          missed by up to 5.65 vol points; calibrated, every strike is within 0.27. RFQ, Spread and Margin ranges snapshot β and α when opened;
-          the main vault keeps α = 2. Trades still move σ for a whole tenor bucket.
+          missed by up to 5.65 vol points; calibrated, every strike is within 0.27. Every vault&apos;s ranges, the main vault&apos;s included, snapshot β and α when
+          opened. Trades still move σ for a whole tenor bucket.
         </p>
       </div>
     </div>
