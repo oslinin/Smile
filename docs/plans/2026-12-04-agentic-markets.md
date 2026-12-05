@@ -4,12 +4,12 @@
 
 **Goal:** Bring retail options liquidity on-chain with agent market makers that price and hedge like professional options firms. The steps are in dependency order:
 
-1. Fix 1 replaces the on-chain formula, which is not an option-pricing model, with Black-Scholes.
-2. Fix 2 adds the oracle defenses that fair prices make necessary.
-3. Fix 3 nets identical options, so an offsetting position frees capital.
-4. Fix 4 gives each writer a vault-held book account (options and spot ETH) and locks only the book's worst case over all prices, so short calls covered by long calls or ETH qualify. No margin.
-5. Fix 5 adds stress-tested margin for books a worst case cannot bound: partial delta hedges and borrowed ETH.
-6. Hedge-fund-style agents quote, hedge and learn on top.
+1. Fix 1 replaces the on-chain formula, which is not an option-pricing model, with Black-Scholes. This cuts the pricing error: the old formula priced a 30-day at-the-money call about $400 above fair.
+2. Fix 2 adds the oracle defenses that fair prices make necessary. It turns on Pyth (prices about 400 ms old instead of Chainlink's 0.5% update threshold), with a 10-second price-age limit and spreads sized to the remaining staleness. Stale prices were not a problem while the pricing error was so large, because the markup covered the loss.
+3. Fix 3 nets identical options, so an offsetting position frees capital. A writer can exit by buying the option back, as in traditional finance, instead of leaving collateral locked until expiry.
+4. Fix 4 gives each writer a vault-held book account (options and spot ETH) and locks only the book's worst case over all prices, so short calls covered by long calls or ETH qualify. No margin. Covered calls and spreads then lock only what they can lose, not full collateral for each leg.
+5. Fix 5 adds stress-tested margin for books a worst case cannot bound: partial delta hedges and borrowed ETH. Hedges an agent actually runs then reduce collateral, as portfolio margin does at a broker.
+6. Hedge-fund-style agents quote, hedge and learn on top. They supply the liquidity: they price every strike, keep spreads tight and hedge their risk, so retail traders always have a quote.
 
 The agent work items (detailed under "Hedge-fund-style agents"):
 
