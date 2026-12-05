@@ -5,7 +5,7 @@ This version records where each item of [version 1](2026-12-04-agentic-markets.m
 - **Deadline:** December 6 at noon Eastern (17:00 UTC).
 - **Branch:** `AgenticMarkets2026`. Nothing pushed yet.
 - **Rule since December 5:** no testnet deploys until everything works on Anvil (the user's call). One final deploy at the end, with the user's OK.
-- **Tests:** forge 333 passed; agents 51 passed (with the surface calibration tests); before that, forge 330 and agents 50 (with markout feedback and book mode); before that, agents 47 (after merging the review fixes, `d7a39ce`). The plain Anvil demo, the `BLOX=1` demo and `demo:blox` all exit 0.
+- **Tests:** forge 334 passed; agents 52 passed (with the calibrated surface); before that, forge 333 and agents 51; before that, forge 330 and agents 50 (with markout feedback and book mode); before that, agents 47 (after merging the review fixes, `d7a39ce`). The plain Anvil demo, the `BLOX=1` demo and `demo:blox` all exit 0.
 - **Pushed:** `AgenticMarkets2026` at `d7a39ce`. Vercel builds for the branch are still off (`frontend/vercel.json`).
 
 ## How a signed quote works, and what delegation adds
@@ -190,7 +190,7 @@ The demos:
 - **Gamma and vega hedging** with options, and Hyperliquid perps (optional).
 - **x402** data purchases and forecast sales; **ERC-8004** identity and reputation; **agent pay** (a profit share at settlement).
 - **Fix 3 in SpreadVault:** netting is in RfqVault only.
-- **Vol surface calibration (Fix 1): tested, not fixed.** Trades move σ per expiry bucket (±0.5 vol points per main-vault fill; RfqVault, SpreadVault and MarginVault fills do not feed it); β is set only by the admin; α is a constant 2. `test/SurfaceCalibration.t.sol` (3 tests) and `fitOnchainSmile` measure the result on the fixture's 30-day smile: the best σ and β miss by up to 5.65 vol points (2 of 11 strikes within 1 point), and a fair agent quote falls under the 90% floor from the 4,250 strike up, because α = 2 overprices the wings. So one LP's range follows the market's level per expiry but not its shape, and the agents' floor and bid cap, measured against `formulaQuote`, bind wrongly in the wings. The fix is to make α settable (a contract change, not done). Details under Fix 1 in version 1.
+- ~~Vol surface calibration (Fix 1).~~ **Built late on December 5** (`61812bb`, `784202e`). With α fixed at 2 the best fit missed by up to 5.65 vol points and fair agent quotes failed the floor in the upper wing. α is now set with σ and β by `OptionPricingHook.calibrate`, snapshotted per range in RfqVault, SpreadVault and MarginVault; `agents/scripts/calibrate.mjs` fits all three. Calibrated: every strike within 0.27 vol points, and every fair quote clears the floor. Still open: the main vault keeps α = 2 (no room, and it is not redeployed), and trades still bump σ for the whole expiry bucket. The demo does not call `calibrate` yet. Version 1 now has "Test first" sections for Fixes 3 to 5 and the agents.
 - **Fix 1 redeploy:** the main vault and router were not redeployed (the planned fallback).
 
 ## Demo numbers (Anvil, deterministic view)

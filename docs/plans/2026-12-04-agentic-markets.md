@@ -171,7 +171,8 @@ Under Black-Scholes, sigma means implied volatility. Today's default (`DEFAULT_S
 - `test_surface_calibratesAcrossStrikes` (built, `test/SurfaceCalibration.t.sol`): one LP range funds many strikes, all priced from one shared surface (σ per expiry bucket in the hook, skew β, curvature α = 2). Set σ and β from a fit to market marks with α held at 2 (`fitOnchainSmile` in `agents/lib/surface.mjs`; the on-chain shape is the agents' quadratic with a = σ, b = σ·β, c = σ·α). Compare the formula's implied vol at every market strike, and record the error that α = 2 leaves.
 - `test_surface_agentQuoteVsFloor` (built): an agent quoting the market's implied vol, plus its 0.6% half-spread, against the 90% floor at every strike, filled end to end at the money and in the first failing wing.
 - `test_surface_bumpMovesWholeBucket` (built): one fill moves σ for every strike in its expiry bucket by the same factor, so the smile's shape is unchanged and strikes that did not trade reprice too. Order flow sets the level per expiry, not the shape across strikes.
-- **Results** (30-day expiry of the synthetic Deribit fixture, whose curvature is c = 0.9 against the on-chain 2σ ≈ 1.5): the best σ = 73.9%, β = −0.147 still miss by up to 5.65 vol points, and only 2 of 11 strikes are within 1 point (the deploy default, σ 80% and β 0, misses by up to 17.4). Near the money the formula sits below the market, so a fair agent quote clears the floor; from the 4,250 strike up α = 2 overprices the wing by more than 10%, and a fair quote reverts with `QuoteBelowFloor` (9 of 11 strikes pass). Fitting the market needs α to be a setting (per vault or per range) instead of a constant: a contract change, not done.
+- `test_surface_calibrate_onlyAdminAndBounded` (built): only the hook's admin calibrates, α is at most 10 and no σ is zero; a later calibration does not reshape an open range.
+- **Results** (30-day expiry of the synthetic Deribit fixture). With α fixed at 2, the best σ and β missed by up to 5.65 vol points (2 of 11 strikes within 1 point), and a fair agent quote fell under the 90% floor in the upper wing. So α became a setting: `OptionPricingHook.calibrate(σ per bucket, β, α)`, snapshotted into each new RfqVault, SpreadVault and MarginVault range like β, with `agents/scripts/calibrate.mjs` fitting all three (`784202e`). Calibrated (σ 78.0% at 30 days, β −0.127, α 1.17), every strike is within 0.27 vol points and every fair agent quote clears the floor. The range opened at α = 2 still fails from the 4,000 strike up. The main vault keeps α = 2: adding it went 236 bytes over the size limit, and the main vault is not redeployed (Fix 1's fallback).
 - Update tests that hard-code formula outputs. Record the new repeat-buy gas from `GasProbe`.
 
 **Verify:** `forge build --sizes`; `forge test`; `cd frontend && npx tsc --noEmit`; on Anvil, `cast call` a put quote and compare it with an off-chain Black-Scholes value.
@@ -242,9 +243,19 @@ Tradfi has no special early exit: you trade the same contract back, and the clea
 2. Add a `coverShort`-style call to both: a writer burns tokens of a series they are short and reclaims that escrow immediately.
 3. Leave the main vault alone; its `close()` already buys back at the Bid.
 
-- **Test first:** two writers' identical structures mint the same token; `coverShort` releases exactly units x escrow per unit; one writer netting leaves other holders' payouts unchanged; escrow is conserved through settlement.
 - **Commit:** `feat(netting): series keyed by terms and coverShort in SpreadVault and RfqVault`
 - Pegged sell orders can come later, to help find the other side of an offset. Netting is what makes the offset free capital.
+
+### Test first
+
+Built in `test/RfqVaultNetting.t.sol` (RfqVault; SpreadVault netting is not built):
+
+- `test_identicalTerms_mintTheSameToken`: two writers' ranges with the same strike, expiry and type mint one token.
+- `test_coverShort_releasesExactEscrow_callAndPut`: `coverShort` burns the writer's tokens and releases exactly units x escrow per unit, for a call and a put.
+- `test_coverShort_onlyLp_onlyOwnUnits_beforeExpiry`: only a writer, only up to its own short units, only before expiry.
+- `test_netting_otherHoldersUnaffected`: one writer netting leaves other holders' payouts unchanged.
+- `testFuzz_escrowConservedThroughSettlement`: escrow in equals payouts plus reclaims, through settlement.
+- Also: `test_bid_thenCoverShort_netsTheWriter` (`test/RfqVaultBid.t.sol`): a writer buys its option back through its own bid and nets at once.
 
 ## Fix 4: Vault-held book account with worst-case collateral
 
@@ -260,8 +271,28 @@ Fix 3 nets only identical options, and SpreadVault escrows an exact worst case o
   - Mixed books such as condors and collars.
 - **What does not:** a partial delta hedge. Short one call with 0.45 ETH held, and above the strike the book loses 0.55 for each $1 rise, with no ceiling. Borrowed ETH (an Aave short) is the same. Those go to Fix 5.
 - **Every change re-checks the book:** a sale, a purchase, a swap, a burn, or expiry. Collateral is released when the worst case falls and pulled when it rises. A swap or withdrawal that would break the rule reverts.
-- **Test first:** the computed worst case matches a brute-force scan over a price grid (fuzzed books including WETH); a covered call qualifies with 1 ETH and is rejected with 0.45 ETH; adding a long call releases collateral; a swap that would uncover a short call reverts; the writer and agent cannot withdraw backing assets; escrow is conserved through settlement.
 - **Commit:** `feat(netting): vault-held book account with worst-case collateral`
+
+### Test first
+
+Built in `test/BookVault.t.sol`:
+
+- **The rule:**
+  - `testFuzz_worstCase_matchesBruteForceGrid`: the computed worst case matches a brute-force scan over a price grid, for fuzzed books including WETH.
+  - `test_coveredCall_oneEthQualifies`, `test_coveredCall_045EthRejected`: a covered call qualifies with 1 ETH and is rejected with 0.45 ETH.
+  - `test_addingLongCall_releasesCollateral`; `test_putSpread_shortPutHedgedWithLongPut_locksWidthOnly`.
+  - `test_depositLong_runsWorstCaseRule`; `test_depositLong_rejectsFakeOrWrongExpiryToken`.
+- **Nothing backing the book leaves it:**
+  - `test_writerCannotWithdrawBacking`, `test_agentCannotWithdraw`.
+  - `test_swapThatUncoversShortCall_reverts`, `test_swap_respectsSlippageLimit`.
+- **The named agent's limits:**
+  - `test_fill_agentSigns`, `test_agentRevoked_cannotSignOrSwap`, `test_agentCannotFillItsOwnQuote`.
+  - `test_agentSales_cappedPerDay`, `test_dailyBuyCap_enforced`.
+- **Fills:** `test_fill_replayRejected`, `test_fill_expiredQuoteRejected`, `test_fill_erc1271WriterSigns`, `test_fill_feeMatchesRfqVaultConvention`.
+- **Netting and settlement:**
+  - `test_coverShort_burnsOwnTokens`.
+  - `test_settlement_callPaidInWethThenUsdc`, `test_settlement_callSpread_usdcCoversRemainder`.
+  - `testFuzz_settlement_conservesFunds`: escrow is conserved through settlement.
 
 ## Fix 5: Stress-tested margin for partial and borrowed hedges
 
@@ -271,8 +302,21 @@ Delta hedging is usually partial, and shorting ETH means borrowing it, so most r
 - **Margin by stress test, not by delta.** The requirement is the worst loss of options plus hedge across a set of price moves (and volatility shifts), plus a buffer. Illustration, ignoring time value: a short 30-day 3,000 put hedged with 0.45 ETH short, tested at plus or minus 30%, needs about $500 instead of $3,000.
 - **When it fails:** margin calls first, then liquidation. Liquidation unwinds the hedge, and the options go through MarginVault-style takeover, backstop and insurance. The account must also deleverage before Aave liquidates it.
 - **Dependencies:** Aave and Uniswap on the target chain, oracle quality for both Smile and Aave, and room for a separate contract (MarginVault has 1,113 bytes of headroom).
-- **Test first:** the stress requirement matches a brute-force scan; the agent cannot withdraw the hedge or rebalance past its limits; liquidation conserves funds; an Aave health factor near its floor triggers deleveraging first.
 - **Commit:** `feat(margin): stress-tested margin for partial and borrowed hedges`
+
+### Test first
+
+Built in `test/StressBookVault.t.sol` (partial hedges with held WETH; the Aave position inside the book is not built):
+
+- `test_stressMatchesIndependentGrid`: the stress requirement matches an independent scan over spot x0.7 to x1.3 and σ plus or minus the vol shift.
+- `test_partialHedge_fix4Rejects_stressAccepts`: a short call with a partial ETH hedge fails Fix 4's rule and passes the stress test.
+- `test_writerCanWithdrawDownToTheStressLimit`.
+- `test_marginCall_thenLiquidation_takeoverRestoresFullCoverage`: a margin call first, then liquidation; the takeover restores full coverage.
+- `test_coverShort_allowedInMarginCall`.
+- `test_enableStress_onlyOnEmptyBook`, `test_stressParams_onlyOwnerAndBounded`.
+- `test_ownerParamChange_doesNotRepriceOpenBook`, `test_newBook_takesParamsCurrentWhenOpened`.
+- Agents hedging inside the book: `book mode: the agent hedges by swapping inside the book` (`agents/test/mm.test.mjs`).
+- **Not built (they need the Aave position):** the agent cannot rebalance the Aave hedge past its limits; an Aave health factor near its floor triggers deleveraging first; liquidation conserves funds with a borrowed hedge.
 
 ## Hedge-fund-style agents
 
@@ -300,6 +344,36 @@ The goal is agents with the incentives and tools of a professional options firm:
 
 - Buy market data and analysis per request over x402.
 - Learn from Smile's trade history (the subgraph) and from F2e's fill measurements.
+
+### Test first (A1 to A4)
+
+The agents are JavaScript; their tests are in `agents/test/` (`npm test`, 52 tests).
+
+- **A2, pricing** (`pricing.test.mjs`, `surface.test.mjs`):
+  - The 30-day at-the-money call matches the Python reference within the normal-CDF error; put-call parity; Greeks agree with finite differences; an expired option gives intrinsic value and a step delta.
+  - `fitSmile` recovers known smile parameters; the fixture's 30-day at-the-money σ is about 78%; Deribit instruments are parsed and grouped (out-of-the-money only).
+  - `fitOnchainSmile` and `hookCalibration` produce the hook's σ, β and α (with `test/SurfaceCalibration.t.sol` under Fix 1).
+- **A1, quotes** (`quotes.test.mjs`, `taker.test.mjs`):
+  - The EIP-712 type strings and domains match RfqVault and BookVault; signatures recover to the signer.
+  - Inventory skew: short inventory raises the Ask, long inventory lowers it, both clamped.
+  - Bad inputs never produce a quote; the floor and cap hold; rounding never undercharges.
+  - A bid never exceeds fair value (A6a).
+  - The taker ignores boards for another RfqVault and approves exactly what it will pay.
+- **A3, hedging** (`hedge.test.mjs`, `mm.test.mjs`):
+  - No trade inside the band; outside it, trade back to zero with the right sign.
+  - The maximum size and daily cost budget hold; unwind before adding the opposite position.
+  - `minOut` is the oracle price less slippage; Aave collateral keeps the health factor; the health floor is checked even on ticks with no trade.
+  - One short at-the-money call is about −0.545 ETH, and the hedge offsets it; a purchase flips delta, so the hedge becomes a short.
+  - After expiry the agent trades nothing on settled options, flattens the hedge's own ETH and withdraws its quotes.
+  - A failed sale or repayment leaves the recorded hedge matching the wallet and Aave; a restart rebuilds the book from chain events and the log.
+  - A stale oracle withdraws the quotes.
+  - Book mode hedges by swapping inside the book, never through the agent's wallet or Aave.
+- **A4, data and learning** (`oi.test.mjs`, `model.test.mjs`, `quotes.test.mjs`, `mm.test.mjs`):
+  - Subgraph open interest is summed per strike and falls back to RfqVault events when the subgraph is down; B's view rises 0.5 vol point per option of open interest, capped.
+  - The model's answer becomes a clamped σ shift; junk, errors and timeouts leave the fallback; the model is asked at most once per refresh window; the prompt sees dates and macro events.
+  - Markout feedback: a pick-off widens the strike's half-spread, and a good fill tightens it back, within bounds.
+- **Decision log and H1** (`log.test.mjs`, `hcs.test.mjs`): JSONL records, keys redacted, torn lines skipped; each line posted to HCS as written, in order, and a Hedera outage never blocks trading.
+- **Not built:** tests for x402 purchases and for gamma and vega hedging, because neither feature exists.
 
 ### A5: Open participation and business models
 
