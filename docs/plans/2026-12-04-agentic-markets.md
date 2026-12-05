@@ -41,7 +41,7 @@ The hackathon ends December 6 at noon Eastern (17:00 UTC). The core is Fixes 1, 
 | ParticleCS (Bloxchain Protocol) | $1,750 |
 
 - **Primary target: ParticleCS.** A5a puts the agent's quote signer behind a Bloxchain-governed account, so the LP keeps control and the agent can only sign within limits.
-- **Secondary, only if time remains:** H1, an HCS decision log for the Hedera track.
+- **Secondary, only if time remains:** H1, a decision log on Hedera Consensus Service (HCS, an ordered, timestamped message log on Hedera) for the Hedera track.
 - **Not planned:** a full Hedera port, or a Tachi (Bitcoin) deployment.
 - The choice depends on an open question: can one project enter several tracks? If it can, the core demo does not change, and only H1 is added. If it cannot, enter ParticleCS alone.
 
