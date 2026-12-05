@@ -1,0 +1,2134 @@
+[
+ {
+  "type": "constructor",
+  "inputs": [
+   {
+    "name": "aqua_",
+    "type": "address",
+    "internalType": "address"
+   },
+   {
+    "name": "oracle_",
+    "type": "address",
+    "internalType": "address"
+   },
+   {
+    "name": "hook_",
+    "type": "address",
+    "internalType": "address"
+   },
+   {
+    "name": "owner_",
+    "type": "address",
+    "internalType": "address"
+   },
+   {
+    "name": "tokenFactory_",
+    "type": "address",
+    "internalType": "address"
+   },
+   {
+    "name": "weth_",
+    "type": "address",
+    "internalType": "address"
+   },
+   {
+    "name": "usdc_",
+    "type": "address",
+    "internalType": "address"
+   }
+  ],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "AQUA",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "address",
+    "internalType": "contract IAqua"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "BID_TYPEHASH",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "QUOTE_TYPEHASH",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "bidHash",
+  "inputs": [
+   {
+    "name": "b",
+    "type": "tuple",
+    "internalType": "struct RfqVault.Bid",
+    "components": [
+     {
+      "name": "authId",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "strike",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "maxAmount",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "pricePerUnit",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "ttl",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "nonce",
+      "type": "uint256",
+      "internalType": "uint256"
+     }
+    ]
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "cancelQuote",
+  "inputs": [
+   {
+    "name": "nonce",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "outputs": [],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "cancelQuoteFor",
+  "inputs": [
+   {
+    "name": "authId",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "nonce",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "outputs": [],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "coverShort",
+  "inputs": [
+   {
+    "name": "authId",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "strike",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "amount",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "released",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "defaultBaseSpreadBps",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint16",
+    "internalType": "uint16"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "defaultConfMulBps",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint16",
+    "internalType": "uint16"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "defaultDeviationBps",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint16",
+    "internalType": "uint16"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "defaultImpactPerUnit",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint64",
+    "internalType": "uint64"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "defaultStalenessSpreadBpsPerHour",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint16",
+    "internalType": "uint16"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "eip712Domain",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "fields",
+    "type": "bytes1",
+    "internalType": "bytes1"
+   },
+   {
+    "name": "name",
+    "type": "string",
+    "internalType": "string"
+   },
+   {
+    "name": "version",
+    "type": "string",
+    "internalType": "string"
+   },
+   {
+    "name": "chainId",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "verifyingContract",
+    "type": "address",
+    "internalType": "address"
+   },
+   {
+    "name": "salt",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   },
+   {
+    "name": "extensions",
+    "type": "uint256[]",
+    "internalType": "uint256[]"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "execPull",
+  "inputs": [
+   {
+    "name": "lp",
+    "type": "address",
+    "internalType": "address"
+   },
+   {
+    "name": "strategyHash",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   },
+   {
+    "name": "buyer",
+    "type": "address",
+    "internalType": "address"
+   },
+   {
+    "name": "feeRecipient_",
+    "type": "address",
+    "internalType": "address"
+   },
+   {
+    "name": "premiumToken",
+    "type": "address",
+    "internalType": "address"
+   },
+   {
+    "name": "collateralToken",
+    "type": "address",
+    "internalType": "address"
+   },
+   {
+    "name": "lpPremium",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "fee",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "collateral",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "outputs": [],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "feeRecipient",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "address",
+    "internalType": "address"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "fill",
+  "inputs": [
+   {
+    "name": "q",
+    "type": "tuple",
+    "internalType": "struct RfqVault.Quote",
+    "components": [
+     {
+      "name": "authId",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "strike",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "maxAmount",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "premiumPerUnit",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "ttl",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "nonce",
+      "type": "uint256",
+      "internalType": "uint256"
+     }
+    ]
+   },
+   {
+    "name": "signature",
+    "type": "bytes",
+    "internalType": "bytes"
+   },
+   {
+    "name": "amount",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "maxPremium",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "token",
+    "type": "address",
+    "internalType": "address"
+   },
+   {
+    "name": "premiumPaid",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "fillBid",
+  "inputs": [
+   {
+    "name": "b",
+    "type": "tuple",
+    "internalType": "struct RfqVault.Bid",
+    "components": [
+     {
+      "name": "authId",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "strike",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "maxAmount",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "pricePerUnit",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "ttl",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "nonce",
+      "type": "uint256",
+      "internalType": "uint256"
+     }
+    ]
+   },
+   {
+    "name": "signature",
+    "type": "bytes",
+    "internalType": "bytes"
+   },
+   {
+    "name": "amount",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "minProceeds",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "proceeds",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "fillCost",
+  "inputs": [
+   {
+    "name": "q",
+    "type": "tuple",
+    "internalType": "struct RfqVault.Quote",
+    "components": [
+     {
+      "name": "authId",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "strike",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "maxAmount",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "premiumPerUnit",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "ttl",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "nonce",
+      "type": "uint256",
+      "internalType": "uint256"
+     }
+    ]
+   },
+   {
+    "name": "amount",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "lpPremium",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "fee",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "formulaQuote",
+  "inputs": [
+   {
+    "name": "authId",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "strike",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "amount",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "lpPremium",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "fee",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "getDockParams",
+  "inputs": [
+   {
+    "name": "authId",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "app",
+    "type": "address",
+    "internalType": "address"
+   },
+   {
+    "name": "strategyHash",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   },
+   {
+    "name": "tokens",
+    "type": "address[]",
+    "internalType": "address[]"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "getShipParams",
+  "inputs": [
+   {
+    "name": "authId",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "app",
+    "type": "address",
+    "internalType": "address"
+   },
+   {
+    "name": "strategy",
+    "type": "bytes",
+    "internalType": "bytes"
+   },
+   {
+    "name": "tokens",
+    "type": "address[]",
+    "internalType": "address[]"
+   },
+   {
+    "name": "amounts",
+    "type": "uint256[]",
+    "internalType": "uint256[]"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "hook",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "address",
+    "internalType": "address"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "maxSpotStaleness",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "nextAuthId",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "nonceUsed",
+  "inputs": [
+   {
+    "name": "",
+    "type": "address",
+    "internalType": "address"
+   },
+   {
+    "name": "",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "bool",
+    "internalType": "bool"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "openRange",
+  "inputs": [
+   {
+    "name": "strikeMin",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "strikeMax",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "expiry",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "maxCollateral",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "isCall",
+    "type": "bool",
+    "internalType": "bool"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "authId",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "optionTokens",
+  "inputs": [
+   {
+    "name": "",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "address",
+    "internalType": "address"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "oracle",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "address",
+    "internalType": "contract IPriceOracle"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "owner",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "address",
+    "internalType": "address"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "positions",
+  "inputs": [
+   {
+    "name": "",
+    "type": "address",
+    "internalType": "address"
+   },
+   {
+    "name": "",
+    "type": "address",
+    "internalType": "address"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "locked",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "collateralToken",
+    "type": "address",
+    "internalType": "address"
+   },
+   {
+    "name": "units",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "pricingOf",
+  "inputs": [
+   {
+    "name": "",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "baseSpreadBps",
+    "type": "uint16",
+    "internalType": "uint16"
+   },
+   {
+    "name": "stalenessSpreadBpsPerHour",
+    "type": "uint16",
+    "internalType": "uint16"
+   },
+   {
+    "name": "impactPerUnit",
+    "type": "uint64",
+    "internalType": "uint64"
+   },
+   {
+    "name": "spotStaleness",
+    "type": "uint16",
+    "internalType": "uint16"
+   },
+   {
+    "name": "beta",
+    "type": "int256",
+    "internalType": "int256"
+   },
+   {
+    "name": "deviationBps",
+    "type": "uint16",
+    "internalType": "uint16"
+   },
+   {
+    "name": "confMulBps",
+    "type": "uint16",
+    "internalType": "uint16"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "protocolFeeBps",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint32",
+    "internalType": "uint32"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "quoteHash",
+  "inputs": [
+   {
+    "name": "q",
+    "type": "tuple",
+    "internalType": "struct RfqVault.Quote",
+    "components": [
+     {
+      "name": "authId",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "strike",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "maxAmount",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "premiumPerUnit",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "ttl",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "nonce",
+      "type": "uint256",
+      "internalType": "uint256"
+     }
+    ]
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "ranges",
+  "inputs": [
+   {
+    "name": "",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "lp",
+    "type": "address",
+    "internalType": "address"
+   },
+   {
+    "name": "strikeMin",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "strikeMax",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "expiry",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "maxCollateral",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "collateralToken",
+    "type": "address",
+    "internalType": "address"
+   },
+   {
+    "name": "premiumToken",
+    "type": "address",
+    "internalType": "address"
+   },
+   {
+    "name": "isCall",
+    "type": "bool",
+    "internalType": "bool"
+   },
+   {
+    "name": "active",
+    "type": "bool",
+    "internalType": "bool"
+   },
+   {
+    "name": "strategyHash",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   },
+   {
+    "name": "feeBps",
+    "type": "uint32",
+    "internalType": "uint32"
+   },
+   {
+    "name": "feeRecipient",
+    "type": "address",
+    "internalType": "address"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "reclaim",
+  "inputs": [
+   {
+    "name": "authId",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "strike",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "amount",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "redeem",
+  "inputs": [
+   {
+    "name": "authId",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "strike",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "amount",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "payout",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "renounceOwnership",
+  "inputs": [],
+  "outputs": [],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "revokeRange",
+  "inputs": [
+   {
+    "name": "authId",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "outputs": [],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "seriesId",
+  "inputs": [
+   {
+    "name": "authId",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "strike",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "seriesLocked",
+  "inputs": [
+   {
+    "name": "",
+    "type": "address",
+    "internalType": "address"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "setMaxSpotStaleness",
+  "inputs": [
+   {
+    "name": "maxSpotStaleness_",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "outputs": [],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "setOracleSpreadDefaults",
+  "inputs": [
+   {
+    "name": "deviationBps_",
+    "type": "uint16",
+    "internalType": "uint16"
+   },
+   {
+    "name": "confMulBps_",
+    "type": "uint16",
+    "internalType": "uint16"
+   }
+  ],
+  "outputs": [],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "setPricingDefaults",
+  "inputs": [
+   {
+    "name": "baseSpreadBps_",
+    "type": "uint16",
+    "internalType": "uint16"
+   },
+   {
+    "name": "stalenessSpreadBpsPerHour_",
+    "type": "uint16",
+    "internalType": "uint16"
+   },
+   {
+    "name": "impactPerUnit_",
+    "type": "uint64",
+    "internalType": "uint64"
+   }
+  ],
+  "outputs": [],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "setProtocolFee",
+  "inputs": [
+   {
+    "name": "feeBps_",
+    "type": "uint32",
+    "internalType": "uint32"
+   },
+   {
+    "name": "recipient_",
+    "type": "address",
+    "internalType": "address"
+   }
+  ],
+  "outputs": [],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "setSettlement",
+  "inputs": [
+   {
+    "name": "settlement_",
+    "type": "address",
+    "internalType": "address"
+   }
+  ],
+  "outputs": [],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "setSignerPolicy",
+  "inputs": [
+   {
+    "name": "authId",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "role",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   },
+   {
+    "name": "floorBps",
+    "type": "uint16",
+    "internalType": "uint16"
+   },
+   {
+    "name": "maxQuoteLife",
+    "type": "uint32",
+    "internalType": "uint32"
+   },
+   {
+    "name": "dailyCap",
+    "type": "uint128",
+    "internalType": "uint128"
+   }
+  ],
+  "outputs": [],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "settlement",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "address",
+    "internalType": "address"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "signerPolicy",
+  "inputs": [
+   {
+    "name": "",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "role",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   },
+   {
+    "name": "floorBps",
+    "type": "uint16",
+    "internalType": "uint16"
+   },
+   {
+    "name": "maxQuoteLife",
+    "type": "uint32",
+    "internalType": "uint32"
+   },
+   {
+    "name": "dailyCap",
+    "type": "uint128",
+    "internalType": "uint128"
+   },
+   {
+    "name": "day",
+    "type": "uint64",
+    "internalType": "uint64"
+   },
+   {
+    "name": "filledToday",
+    "type": "uint128",
+    "internalType": "uint128"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "termsSeriesId",
+  "inputs": [
+   {
+    "name": "expiry",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "strike",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "isCall",
+    "type": "bool",
+    "internalType": "bool"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   }
+  ],
+  "stateMutability": "pure"
+ },
+ {
+  "type": "function",
+  "name": "tightenSignerPolicy",
+  "inputs": [
+   {
+    "name": "authId",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "clearRole",
+    "type": "bool",
+    "internalType": "bool"
+   },
+   {
+    "name": "floorBps",
+    "type": "uint16",
+    "internalType": "uint16"
+   },
+   {
+    "name": "maxQuoteLife",
+    "type": "uint32",
+    "internalType": "uint32"
+   },
+   {
+    "name": "dailyCap",
+    "type": "uint128",
+    "internalType": "uint128"
+   }
+  ],
+  "outputs": [],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "tokenFactory",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "address",
+    "internalType": "contract OptionTokenFactory"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "tokenOfSeries",
+  "inputs": [
+   {
+    "name": "",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "address",
+    "internalType": "address"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "transferOwnership",
+  "inputs": [
+   {
+    "name": "newOwner",
+    "type": "address",
+    "internalType": "address"
+   }
+  ],
+  "outputs": [],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "usdc",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "address",
+    "internalType": "address"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "weth",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "address",
+    "internalType": "address"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "event",
+  "name": "BidFilled",
+  "inputs": [
+   {
+    "name": "bidHash",
+    "type": "bytes32",
+    "indexed": true,
+    "internalType": "bytes32"
+   },
+   {
+    "name": "authId",
+    "type": "uint256",
+    "indexed": true,
+    "internalType": "uint256"
+   },
+   {
+    "name": "seller",
+    "type": "address",
+    "indexed": true,
+    "internalType": "address"
+   },
+   {
+    "name": "optionToken",
+    "type": "address",
+    "indexed": false,
+    "internalType": "address"
+   },
+   {
+    "name": "amount",
+    "type": "uint256",
+    "indexed": false,
+    "internalType": "uint256"
+   },
+   {
+    "name": "paid",
+    "type": "uint256",
+    "indexed": false,
+    "internalType": "uint256"
+   }
+  ],
+  "anonymous": false
+ },
+ {
+  "type": "event",
+  "name": "CollateralReleased",
+  "inputs": [
+   {
+    "name": "optionToken",
+    "type": "address",
+    "indexed": true,
+    "internalType": "address"
+   },
+   {
+    "name": "lp",
+    "type": "address",
+    "indexed": true,
+    "internalType": "address"
+   },
+   {
+    "name": "amount",
+    "type": "uint256",
+    "indexed": false,
+    "internalType": "uint256"
+   }
+  ],
+  "anonymous": false
+ },
+ {
+  "type": "event",
+  "name": "EIP712DomainChanged",
+  "inputs": [],
+  "anonymous": false
+ },
+ {
+  "type": "event",
+  "name": "OptionBought",
+  "inputs": [
+   {
+    "name": "authId",
+    "type": "uint256",
+    "indexed": true,
+    "internalType": "uint256"
+   },
+   {
+    "name": "optionToken",
+    "type": "address",
+    "indexed": true,
+    "internalType": "address"
+   },
+   {
+    "name": "buyer",
+    "type": "address",
+    "indexed": true,
+    "internalType": "address"
+   },
+   {
+    "name": "strike",
+    "type": "uint256",
+    "indexed": false,
+    "internalType": "uint256"
+   },
+   {
+    "name": "amount",
+    "type": "uint256",
+    "indexed": false,
+    "internalType": "uint256"
+   },
+   {
+    "name": "premium",
+    "type": "uint256",
+    "indexed": false,
+    "internalType": "uint256"
+   }
+  ],
+  "anonymous": false
+ },
+ {
+  "type": "event",
+  "name": "OwnershipTransferred",
+  "inputs": [
+   {
+    "name": "previousOwner",
+    "type": "address",
+    "indexed": true,
+    "internalType": "address"
+   },
+   {
+    "name": "newOwner",
+    "type": "address",
+    "indexed": true,
+    "internalType": "address"
+   }
+  ],
+  "anonymous": false
+ },
+ {
+  "type": "event",
+  "name": "QuoteCancelled",
+  "inputs": [
+   {
+    "name": "lp",
+    "type": "address",
+    "indexed": true,
+    "internalType": "address"
+   },
+   {
+    "name": "nonce",
+    "type": "uint256",
+    "indexed": true,
+    "internalType": "uint256"
+   }
+  ],
+  "anonymous": false
+ },
+ {
+  "type": "event",
+  "name": "QuoteFilled",
+  "inputs": [
+   {
+    "name": "quoteHash",
+    "type": "bytes32",
+    "indexed": true,
+    "internalType": "bytes32"
+   },
+   {
+    "name": "authId",
+    "type": "uint256",
+    "indexed": true,
+    "internalType": "uint256"
+   },
+   {
+    "name": "buyer",
+    "type": "address",
+    "indexed": true,
+    "internalType": "address"
+   },
+   {
+    "name": "amount",
+    "type": "uint256",
+    "indexed": false,
+    "internalType": "uint256"
+   },
+   {
+    "name": "premium",
+    "type": "uint256",
+    "indexed": false,
+    "internalType": "uint256"
+   },
+   {
+    "name": "formulaPremium",
+    "type": "uint256",
+    "indexed": false,
+    "internalType": "uint256"
+   }
+  ],
+  "anonymous": false
+ },
+ {
+  "type": "event",
+  "name": "RangeOpened",
+  "inputs": [
+   {
+    "name": "authId",
+    "type": "uint256",
+    "indexed": true,
+    "internalType": "uint256"
+   },
+   {
+    "name": "lp",
+    "type": "address",
+    "indexed": true,
+    "internalType": "address"
+   },
+   {
+    "name": "strikeMin",
+    "type": "uint256",
+    "indexed": false,
+    "internalType": "uint256"
+   },
+   {
+    "name": "strikeMax",
+    "type": "uint256",
+    "indexed": false,
+    "internalType": "uint256"
+   },
+   {
+    "name": "expiry",
+    "type": "uint256",
+    "indexed": false,
+    "internalType": "uint256"
+   },
+   {
+    "name": "isCall",
+    "type": "bool",
+    "indexed": false,
+    "internalType": "bool"
+   },
+   {
+    "name": "maxCollateral",
+    "type": "uint256",
+    "indexed": false,
+    "internalType": "uint256"
+   }
+  ],
+  "anonymous": false
+ },
+ {
+  "type": "event",
+  "name": "RangeRevoked",
+  "inputs": [
+   {
+    "name": "authId",
+    "type": "uint256",
+    "indexed": true,
+    "internalType": "uint256"
+   }
+  ],
+  "anonymous": false
+ },
+ {
+  "type": "event",
+  "name": "Redeemed",
+  "inputs": [
+   {
+    "name": "optionToken",
+    "type": "address",
+    "indexed": true,
+    "internalType": "address"
+   },
+   {
+    "name": "holder",
+    "type": "address",
+    "indexed": true,
+    "internalType": "address"
+   },
+   {
+    "name": "amount",
+    "type": "uint256",
+    "indexed": false,
+    "internalType": "uint256"
+   },
+   {
+    "name": "payout",
+    "type": "uint256",
+    "indexed": false,
+    "internalType": "uint256"
+   }
+  ],
+  "anonymous": false
+ },
+ {
+  "type": "event",
+  "name": "ShortCovered",
+  "inputs": [
+   {
+    "name": "optionToken",
+    "type": "address",
+    "indexed": true,
+    "internalType": "address"
+   },
+   {
+    "name": "lp",
+    "type": "address",
+    "indexed": true,
+    "internalType": "address"
+   },
+   {
+    "name": "amount",
+    "type": "uint256",
+    "indexed": false,
+    "internalType": "uint256"
+   },
+   {
+    "name": "released",
+    "type": "uint256",
+    "indexed": false,
+    "internalType": "uint256"
+   }
+  ],
+  "anonymous": false
+ },
+ {
+  "type": "event",
+  "name": "SignerPolicySet",
+  "inputs": [
+   {
+    "name": "authId",
+    "type": "uint256",
+    "indexed": true,
+    "internalType": "uint256"
+   },
+   {
+    "name": "role",
+    "type": "bytes32",
+    "indexed": false,
+    "internalType": "bytes32"
+   },
+   {
+    "name": "floorBps",
+    "type": "uint16",
+    "indexed": false,
+    "internalType": "uint16"
+   },
+   {
+    "name": "maxQuoteLife",
+    "type": "uint32",
+    "indexed": false,
+    "internalType": "uint32"
+   },
+   {
+    "name": "dailyCap",
+    "type": "uint128",
+    "indexed": false,
+    "internalType": "uint128"
+   }
+  ],
+  "anonymous": false
+ },
+ {
+  "type": "error",
+  "name": "AlreadySet",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "BadOraclePrice",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "BadSigner",
+  "inputs": [
+   {
+    "name": "recovered",
+    "type": "address",
+    "internalType": "address"
+   },
+   {
+    "name": "lp",
+    "type": "address",
+    "internalType": "address"
+   }
+  ]
+ },
+ {
+  "type": "error",
+  "name": "DailyCapExceeded",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "ECDSAInvalidSignature",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "ECDSAInvalidSignatureLength",
+  "inputs": [
+   {
+    "name": "length",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ]
+ },
+ {
+  "type": "error",
+  "name": "ECDSAInvalidSignatureS",
+  "inputs": [
+   {
+    "name": "s",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   }
+  ]
+ },
+ {
+  "type": "error",
+  "name": "Expired",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "ExpiryInPast",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "InvalidAquaStrategy",
+  "inputs": [
+   {
+    "name": "maker",
+    "type": "address",
+    "internalType": "address"
+   },
+   {
+    "name": "strategyHash",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   },
+   {
+    "name": "salt",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   },
+   {
+    "name": "app",
+    "type": "address",
+    "internalType": "address"
+   },
+   {
+    "name": "actualThis",
+    "type": "address",
+    "internalType": "address"
+   }
+  ]
+ },
+ {
+  "type": "error",
+  "name": "InvalidRange",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "InvalidShortString",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "LnNonPositive",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "MissingNonReentrantModifier",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "MissingTakerAquaPush",
+  "inputs": [
+   {
+    "name": "token",
+    "type": "address",
+    "internalType": "address"
+   },
+   {
+    "name": "newBalance",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "expectedBalance",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ]
+ },
+ {
+  "type": "error",
+  "name": "NotEnoughShort",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "NotLp",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "NotSettled",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "NotSigner",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "NotTighter",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "NothingToReclaim",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "OverQuoteSize",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "OwnableInvalidOwner",
+  "inputs": [
+   {
+    "name": "owner",
+    "type": "address",
+    "internalType": "address"
+   }
+  ]
+ },
+ {
+  "type": "error",
+  "name": "OwnableUnauthorizedAccount",
+  "inputs": [
+   {
+    "name": "account",
+    "type": "address",
+    "internalType": "address"
+   }
+  ]
+ },
+ {
+  "type": "error",
+  "name": "PremiumAboveMax",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "QuoteBelowFloor",
+  "inputs": [
+   {
+    "name": "lpPremium",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "formulaLpPremium",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ]
+ },
+ {
+  "type": "error",
+  "name": "QuoteExpired",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "QuoteLifeTooLong",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "QuoteUsed",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "RangeInactive",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "SafeCastOverflowedUintDowncast",
+  "inputs": [
+   {
+    "name": "bits",
+    "type": "uint8",
+    "internalType": "uint8"
+   },
+   {
+    "name": "value",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ]
+ },
+ {
+  "type": "error",
+  "name": "SafeERC20FailedOperation",
+  "inputs": [
+   {
+    "name": "token",
+    "type": "address",
+    "internalType": "address"
+   }
+  ]
+ },
+ {
+  "type": "error",
+  "name": "SelfOnly",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "StaleOraclePrice",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "StalenessTooLong",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "StrikeOutOfRange",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "StringTooLong",
+  "inputs": [
+   {
+    "name": "str",
+    "type": "string",
+    "internalType": "string"
+   }
+  ]
+ },
+ {
+  "type": "error",
+  "name": "UnexpectedLock",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "UnknownRange",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "ZeroAmount",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "ZeroCapacity",
+  "inputs": []
+ }
+]

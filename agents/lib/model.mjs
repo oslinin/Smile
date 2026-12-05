@@ -19,13 +19,13 @@ export function eventsUntil(expiry, now = Date.now() / 1000) {
     .filter((e) => e.slice(0, 10) >= from && e.slice(0, 10) <= to).sort();
 }
 
-export function buildPrompt({ spot, strike, sigma, days, expiry, now = Date.now() / 1000, openInterest, events = [], news = [] }) {
+export function buildPrompt({ spot, strike, sigma, days, expiry, now = Date.now() / 1000, openInterest, marketOpenInterest = 0, events = [], news = [] }) {
   const iso = (t) => new Date(t * 1000).toISOString().slice(0, 10);
   return [
     "You are the volatility view of an ETH options market maker. The base σ comes from a surface fitted to Deribit marks.",
     "Decide how many vol points to add to (or subtract from) that σ for this one option. Stay within -5 and +5.",
     `Today is ${iso(now)}. The option expires ${iso(expiry)} (${days.toFixed(1)} days). Spot $${spot.toFixed(2)}, strike $${strike}, surface σ ${(sigma * 100).toFixed(1)}%.`,
-    `Our open interest at this strike: ${openInterest} options short.`,
+    `Market-wide open interest at this strike (all LPs, from the Smile subgraph or RfqVault events): ${marketOpenInterest} calls. Ours: ${openInterest} short.`,
     `Scheduled events before expiry: ${events.length ? events.join("; ") : "none"}.`,
     `Headlines: ${news.length ? news.join(" | ") : "none"}.`,
     'Reply with JSON only: {"volPoints": <number>, "reason": "<one sentence>"}',
@@ -75,13 +75,14 @@ export function createModelAdjuster({ apiKey, model, refreshSec = 60, timeoutMs 
     get: (strike) => cache.get(strike),
     async refresh(ctx, now = Date.now() / 1000) {
       const prev = cache.get(ctx.strike);
-      if (prev && now - prev.at < refreshSec) return { cached: true, ...prev };
+      // Re-ask early when market open interest at the strike moved: the model's view depends on it.
+      if (prev && now - prev.at < refreshSec && prev.oi === (ctx.marketOpenInterest ?? 0)) return { cached: true, ...prev };
       const prompt = buildPrompt({ ...ctx, now, news, events: eventsUntil(ctx.expiry, now) });
       try {
         const { text, used } = await ask(prompt);
         const a = parseAnswer(text);
         if (!a) return { error: `unparseable model answer: ${String(text).slice(0, 120)}` };
-        const rec = { at: now, model: used, ...a };
+        const rec = { at: now, model: used, oi: ctx.marketOpenInterest ?? 0, ...a };
         cache.set(ctx.strike, rec);
         return rec;
       } catch (e) {

@@ -160,3 +160,16 @@ an older authorization stays visible after a newer one appears.
 Matchstick ships prebuilt binaries for x86-64 Linux and macOS; on an
 arm64 host `graph test` may not run, in which case the local graph-node
 flow above is the integration check.
+
+## RfqVault data source (Agentic Markets)
+
+`src/rfq.ts` indexes RfqVault into the same entities, so open interest by strike is one query across both venues:
+
+- `RangeOpened` creates an `Authorization` with id `rfq-<authId>` and `venue: "rfq"`.
+- `OptionBought` adds a `Fill`, open interest and the buyer's `Position`.
+- `Redeemed` and `ShortCovered` (Fix 3) subtract.
+- `BidFilled` (A6a) moves the seller's `Position` to the bidding LP and leaves open interest unchanged.
+
+The agents read `instruments(where: { expiry, isCall: true }) { strike openInterest }` (`agents/lib/oi.mjs`).
+
+The Sepolia and localhost RfqVault addresses in `networks.json` are placeholders (zero) until RfqVault is deployed there; Arc testnet points at the existing RfqVault. Build-verified with `graph codegen && graph build` only: graph-node and matchstick do not run on this arm64 build box.

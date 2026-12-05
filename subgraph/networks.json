@@ -3,17 +3,29 @@
     "AquaCollateralVault": {
       "address": "0xA51c1fc2f0D1a1b8494Ed1FE312d7C3a78Ed91C0",
       "startBlock": 0
+    },
+    "RfqVault": {
+      "address": "0x0000000000000000000000000000000000000000",
+      "startBlock": 0
     }
   },
   "sepolia": {
     "AquaCollateralVault": {
       "address": "0x82AcBBFE5E03510d5407d8C50435B08e6d2d0a4D",
       "startBlock": 11677088
+    },
+    "RfqVault": {
+      "address": "0x0000000000000000000000000000000000000000",
+      "startBlock": 0
     }
   },
   "arc-testnet": {
     "AquaCollateralVault": {
       "address": "0xE37ED711F7D1dc5aC045206b4A6367C55229C789",
+      "startBlock": 61227750
+    },
+    "RfqVault": {
+      "address": "0x269E7008951A01C38FF46e38f2f51009AC4e1879",
       "startBlock": 61227750
     }
   }

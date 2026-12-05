@@ -24,6 +24,7 @@ import { BaseError, ContractFunctionRevertedError, concat, keccak256, maxUint256
 
 import { createAgent } from "../mm.mjs";
 import { createModelAdjuster, modelConfigFromEnv } from "../lib/model.mjs";
+import { openInterestSource } from "../lib/oi.mjs";
 import { bestAsk, bestBid, fetchBoard, fillQuote, sellIntoBid } from "../taker.mjs";
 import { AAVE_ABI, AQUA_ABI, ERC20_ABI, ORACLE_ABI, RFQ_ABI, makeClients, send } from "../lib/chain.mjs";
 import { createTopic, hashscanTopic, hcsSink, hederaClient, topicSubmitter } from "../lib/hcs.mjs";
@@ -200,7 +201,7 @@ async function main() {
       console.log(`  range #${authId} owned by the account; A signs with ${signer} (${ROLE_NAME}: ${await hasSignerRole(blox, signer)}); floor 90%, max quote life 120 s`);
     }
     const A = createAgent({ ...common, name: "agent-A", persona: "A", lpKey: KEYS[1], hedgeKey: KEYS[2], strikes: [3000], boardPort: 8601, floorBps: 9000, logPath: logs.A, ...(BLOX ? { ...aRange, floorBps: undefined } : {}) });
-    const B = createAgent({ ...common, name: "agent-B", persona: "B", lpKey: KEYS[4], hedgeKey: KEYS[5], strikes: [3000, 3200], boardPort: 8602, logPath: logs.B, bids: true, model: modelConfigFromEnv() ? createModelAdjuster({ ...modelConfigFromEnv(), refreshSec: 3600 }) : undefined });
+    const B = createAgent({ ...common, name: "agent-B", persona: "B", lpKey: KEYS[4], hedgeKey: KEYS[5], strikes: [3000, 3200], boardPort: 8602, logPath: logs.B, bids: true, openInterest: openInterestSource({ subgraphUrl: process.env.SUBGRAPH_URL, publicClient: deployer.publicClient, rfq }), model: modelConfigFromEnv() ? createModelAdjuster({ ...modelConfigFromEnv(), refreshSec: 3600 }) : undefined });
     console.log(modelConfigFromEnv() ? `B's σ view: LLM ${modelConfigFromEnv().model} (clamped to ±5 vol pts)` : "B's σ view: deterministic fallback (set OPENROUTER_API_KEY, or npm run demo:llm)");
     agents.push(A, B);
     await A.start();

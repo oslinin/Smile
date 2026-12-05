@@ -13,6 +13,7 @@ import { priceAsk, priceBid, rfqDomain, signBid, signQuote, strikeWad, usdToBidP
 import { DEFAULT_LIMITS, decideHedge, planLegs, minOut, collateralForShort } from "./lib/hedge.mjs";
 import { createLog } from "./lib/log.mjs";
 import { createModelAdjuster, modelConfigFromEnv } from "./lib/model.mjs";
+import { openInterestSource } from "./lib/oi.mjs";
 import { startBoard } from "./lib/board.mjs";
 import { AAVE_ABI, AQUA_ABI, ERC20_ABI, RFQ_ABI, ROUTER_ABI, makeClients, readSpot, send } from "./lib/chain.mjs";
 
@@ -20,10 +21,10 @@ const WAD = 10n ** 18n;
 const STRIKE_ABI = [{ type: "function", name: "strikePrice", inputs: [], outputs: [{ type: "uint256" }], stateMutability: "view" }];
 
 /** Persona B's model adjustment: a bounded σ shift. Deterministic fallback
- * from open interest when no model is configured: +0.5 vol point per 10
- * options of open interest near the strike, plus a fixed view. */
+ * when no model answers: a fixed view plus +0.5 vol point per option of
+ * market-wide open interest at the strike (crowded demand), up to +2 points. */
 export function fallbackAdjust({ openInterest = 0, baseShift = 0.04 }) {
-  return baseShift + 0.005 * Math.min(openInterest / 10, 2);
+  return baseShift + 0.005 * Math.min(Math.max(openInterest, 0), 4);
 }
 export const clampAdjust = (x, max = 0.05) => (Number.isFinite(x) ? Math.max(-max, Math.min(max, x)) : 0);
 
@@ -40,6 +41,7 @@ export function createAgent(cfg) {
     positions: [],
     quotes: [],
     bids: [],
+    marketOI: undefined, // Map strike -> market-wide call open interest (cfg.openInterest), persona B
     nonce: BigInt(Date.now()) * 1000n,
     lastBlock: undefined,
     hedge: { held: 0, debt: 0 },
@@ -85,17 +87,33 @@ export function createAgent(cfg) {
     let s = sigmaFromFit(fit, spot, strike);
     if (cfg.persona === "B") {
       const m = cfg.model?.get(strike);
-      s += clampAdjust(m ? m.shift : cfg.adjust ? cfg.adjust({ strike, expiry, spot }) : fallbackAdjust({ openInterest: shortUnitsAt(state.positions, strike, true) }));
+      s += clampAdjust(m ? m.shift : cfg.adjust ? cfg.adjust({ strike, expiry, spot }) : fallbackAdjust({ openInterest: oiAt(strike) }));
     }
     if (cfg.sigmaOverride) s = cfg.sigmaOverride; // demo only: the off-market quote
     return s;
+  }
+
+  /** Market-wide open interest at `strike` when a source is configured, else this agent's own shorts. */
+  const oiAt = (strike) => state.marketOI?.get(strike) ?? shortUnitsAt(state.positions, strike, true);
+
+  /** Persona B: refresh market open interest (subgraph, or RfqVault events); a failure keeps the last view. */
+  async function readOpenInterest() {
+    try {
+      const { source, byStrike } = await cfg.openInterest(state.expiry);
+      const key = JSON.stringify([...byStrike]);
+      if (key !== state.marketOIKey) log.write("oi", { source, byStrike: Object.fromEntries(byStrike), reason: `market open interest (${source}): ${[...byStrike].map(([k, v]) => `${k}: ${v}`).join(", ") || "none"}` });
+      state.marketOI = byStrike;
+      state.marketOIKey = key;
+    } catch (e) {
+      log.write("oi", { error: e.message, reason: `open interest unavailable, keeping the last view: ${e.message}` });
+    }
   }
 
   /** Persona B: refresh the model's σ view per strike (cached; never throws). */
   async function askModel(spot, now) {
     for (const K of cfg.strikes) {
       const sigma = sigmaFromFit(fitFor(state.surface, state.expiry), spot, K);
-      const r = await cfg.model.refresh({ strike: K, expiry: state.expiry, spot, sigma, days: yearsUntil(state.expiry, now) * 365, openInterest: shortUnitsAt(state.positions, K, true) }, now);
+      const r = await cfg.model.refresh({ strike: K, expiry: state.expiry, spot, sigma, days: yearsUntil(state.expiry, now) * 365, openInterest: shortUnitsAt(state.positions, K, true), marketOpenInterest: state.marketOI?.get(K) ?? 0 }, now);
       if (r.cached) continue;
       if (r.error) log.write("model", { strike: K, model: cfg.model.model, error: r.error, reason: `model unavailable, fallback σ shift: ${r.error}` });
       else log.write("model", { strike: K, model: r.model, volPoints: +(r.shift * 100).toFixed(2), applied: +(clampAdjust(r.shift) * 100).toFixed(2), reason: `model: ${(r.shift * 100).toFixed(1)} vol pts (clamped ${(clampAdjust(r.shift) * 100).toFixed(1)}): ${r.reason}` });
@@ -111,6 +129,7 @@ export function createAgent(cfg) {
       log.write("stop", { spot, updatedAt, reason: `oracle spot is ${now - updatedAt}s old: stop quoting` });
       return;
     }
+    if (cfg.persona === "B" && cfg.openInterest) await readOpenInterest();
     if (cfg.persona === "B" && cfg.model) await askModel(spot, now);
     const domain = rfqDomain(cfg.chainId, a.rfq);
     const quotes = [];
@@ -298,6 +317,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     boardPort: Number(env.BOARD_PORT ?? 8601),
     fixturePath: new URL("./fixtures/deribit-eth-synthetic.json", import.meta.url).pathname,
     logPath: env.LOG_PATH ?? `logs/${env.AGENT_NAME ?? "agent-A"}.jsonl`,
+    openInterest: env.PERSONA === "B" ? openInterestSource({ subgraphUrl: env.SUBGRAPH_URL, publicClient: makeClients(env.RPC_URL ?? "http://127.0.0.1:8545", Number(env.CHAIN_ID ?? 31337)).publicClient, rfq: env.RFQ_VAULT }) : undefined,
     model: env.PERSONA === "B" && modelConfigFromEnv(env) ? createModelAdjuster({ ...modelConfigFromEnv(env), news: (env.AGENT_NEWS ?? "").split("|").map((s) => s.trim()).filter(Boolean) }) : undefined,
   });
   await agent.start();
