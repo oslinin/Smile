@@ -914,6 +914,7 @@ so the browser can `fetch()` the JSON; the script handles that. Stop it with
 - **What an agent does:** it prices calls from a fitted volatility surface and signs short-lived RfqVault quotes on a quote board. It watches its fills and hedges its delta within a band on Uniswap and Aave. Every decision goes in a JSONL log.
 - **Model vs code:** the model may only nudge σ, within a clamp. The Greeks, hedge sizing and every limit are deterministic code.
 - **On-chain limits:** the LP sets them in RfqVault (A5a): a floor against `formulaQuote`, a maximum quote lifetime, and a daily fill cap. They can be governed by a Bloxchain account whose agent wallet holds a signer role.
+- **Audit trail on Hedera (H1):** with `HCS_CREATE=1` every decision-log line is mirrored to a Hedera Consensus Service topic. Posting never blocks trading. See [Remote networks](agents/README.md#remote-networks-and-the-hedera-decision-log-h1).
 - **Collateral:** Fix 4's [`BookVault`](docs/book-account.md) locks only a book's worst case.
 - **Local demo:** `cd agents && sh link-viem.sh && npm run demo` runs the whole loop on Anvil. Agent A quotes, a taker fills, the agent hedges, and an off-market quote is rejected on-chain.
 

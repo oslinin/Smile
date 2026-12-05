@@ -68,7 +68,7 @@ You need Foundry (`forge`, `anvil`) and Node 22. Nothing else needs the network.
 ```bash
 cd agents
 sh link-viem.sh          # or: npm install
-npm test                 # 23 unit tests
+npm test                 # 26 unit tests
 npm run demo             # two agents, fills, hedges, a rejected quote, capital relief
 ```
 
@@ -87,6 +87,19 @@ The demo runs the A6 walkthrough on a fresh Anvil chain:
 9. **Summary.** The demo prints both decision logs.
 
 Set `SOLC_USE=<path to solc 0.8.30>` if forge cannot download the compiler.
+
+## Remote networks and the Hedera decision log (H1)
+
+The same demo runs against any EVM RPC. Give it one funded key; it derives the other six and sends each `DEMO_GAS_EACH` native coins (default 15; on Hedera that first transfer creates the account).
+
+```bash
+DEMO_RPC=https://testnet.hashio.io/api DEMO_CHAIN_ID=296 DEMO_KEY=0x... \
+DEPLOY_SCRIPT=script/DeployAgents.s.sol:DeployAgents HCS_CREATE=1 npm run demo
+```
+
+- `DEPLOY_SCRIPT=script/DeployAgents.s.sol:DeployAgents` deploys only the agents' slice of Smile: mock tokens, a settable oracle, Aqua, the pricing hook, the token factory and RfqVault. That is 15 transactions and 9.43M gas, against 54 and 35.4M for `Deploy.s.sol`: about 19 HBAR at Hedera testnet's gas price.
+- `HCS_CREATE=1` creates a Hedera Consensus Service topic; `HCS_TOPIC=0.0.x` reuses one. Every decision-log line of both agents is then mirrored, byte for byte, to that topic, as a public, ordered, timestamped audit trail (`lib/hcs.mjs`). The demo prints the topic's HashScan link. `HEDERA_NETWORK` is `testnet` by default.
+- Posting is queued and serial, so topic order is log order. It never blocks or throws into the agent: a Hedera outage only counts failures, and the agent keeps quoting and hedging.
 
 ## Fork mode (real Uniswap and Aave)
 
