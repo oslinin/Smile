@@ -193,6 +193,10 @@ Each fix now has a screen (checked on Anvil with `./local.sh` by a headless brow
 - **Fix 4 and Fix 5 (new Book tab):** a writer's book for one expiry: legs, the full collateral a vault without books would lock, what the book locks (the Fix 4 worst case, or the Fix 5 stress test), what is free, and the stress status. Buttons deposit, opt the book into stress margin, withdraw the free USDC, and sell a call by signed quote and fill. On Anvil: one 3,400 call sold from a stress book locks $733.05 instead of $3,420, and withdrawing the free $1,585.52 leaves equity exactly at the $60 buffer.
 - `local.sh` also deploys StressBookVault (`NEXT_PUBLIC_BOOK_VAULT`) and no longer lets the previous run's exported addresses override the new `.env.local`.
 
+### Spread keeper (2b, extends F2e)
+
+Passive LPs on the formula get the flow the agents pass on. `keeper/spreads.mjs` runs the F2e markout job over the main vault's recent fills and moves the vault's default base half-spread one step (25 bps): wider while the mean 5-minute LP markout is negative, back toward 50 bps once it is not, capped at 300 (`nextBaseSpread`, tested in `keeper/markouts.test.mjs`). It sends `setPricingDefaults`, so only new ranges are affected. On Anvil: a 40-trade tape earned the LP +$5.24 per unit at 5 minutes and the keeper kept 50 bps; after 11 staged buys followed by an 8% jump (−$144.61 per unit) it widened 50 → 75 → 100 → 125. Not done: RfqVault's formula fills.
+
 ### Not built (corrected list)
 
 - **Aave short inside a book (Fix 5).** Version 1 put the Aave position (USDC supplied, WETH borrowed) inside the book, with margin calls and deleveraging. StressBookVault handles partial hedges with held WETH only. This is new contract work, about a day.

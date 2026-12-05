@@ -405,3 +405,24 @@ export function humanSummary(summary) {
   }
   return line;
 }
+
+// ── Spread keeper (2b): the formula tier's base spread follows its markouts ──
+
+/**
+ * The next default half-spread (bps) for NEW main-vault ranges, from a markout
+ * summary. Widen by `step` while the mean 5m LP markout is negative over at
+ * least `minFills` fills (takers are picking off the formula); narrow by
+ * `step` back toward `floor` once it is non-negative; otherwise keep it. The
+ * same rule the agents apply to their own quotes. Capped at `max`.
+ * Returns { bps, reason }.
+ */
+export function nextBaseSpread(summary, current, { floor = 50, max = 300, step = 25, minFills = 5, horizon = "5m" } = {}) {
+  const h = summary?.horizons?.[horizon];
+  if (!h || h.n < minFills) return { bps: current, reason: `keep: ${h?.n ?? 0} fill(s) measured at ${horizon}, need ${minFills}` };
+  if (h.meanPerUnit < 0) {
+    const bps = Math.min(max, current + step);
+    return { bps, reason: bps === current ? `keep: markouts negative but already at the ${max} bps cap` : `widen: mean ${horizon} markout ${h.meanPerUnit.toFixed(2)} USD per unit over ${h.n} fills` };
+  }
+  if (current > floor) return { bps: Math.max(floor, current - step), reason: `narrow: mean ${horizon} markout +${h.meanPerUnit.toFixed(2)} USD per unit over ${h.n} fills` };
+  return { bps: current, reason: `keep: markouts non-negative at the ${floor} bps floor` };
+}

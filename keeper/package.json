@@ -10,6 +10,7 @@
     "insurance:gateway": "node insurance-gateway.mjs",
     "backstop:wallet": "node backstop-wallet.mjs",
     "markouts": "node markouts.mjs",
+    "spreads": "node spreads.mjs",
     "test": "node --test markouts.test.mjs"
   },
   "dependencies": {

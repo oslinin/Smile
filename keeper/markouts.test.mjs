@@ -364,3 +364,18 @@ test("summarize: count, mean, median, share negative and the pick-off verdict", 
   assert.equal(summarize([]).verdict, "No fills found.");
   assert.equal(median([3, 1, 2, 10]), 2.5);
 });
+
+// ── nextBaseSpread (spread keeper, 2b) ───────────────────────────────────────
+
+import { nextBaseSpread } from "./markouts-lib.mjs";
+test("nextBaseSpread widens on negative markouts, narrows back, keeps when thin", () => {
+  const s = (meanPerUnit, n = 10) => ({ horizons: { "5m": { n, meanPerUnit } } });
+  assert.equal(nextBaseSpread(s(-3), 50).bps, 75);
+  assert.equal(nextBaseSpread(s(-3), 290).bps, 300, "capped");
+  assert.equal(nextBaseSpread(s(-3), 300).bps, 300);
+  assert.equal(nextBaseSpread(s(2), 100).bps, 75);
+  assert.equal(nextBaseSpread(s(2), 60).bps, 50, "not below the floor");
+  assert.equal(nextBaseSpread(s(2), 50).bps, 50);
+  assert.equal(nextBaseSpread(s(-3, 4), 50).bps, 50, "too few fills");
+  assert.equal(nextBaseSpread({ horizons: {} }, 50).bps, 50);
+});
