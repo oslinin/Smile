@@ -5,8 +5,10 @@
 import { blackScholes } from "black-scholes";
 import {
   type BuilderLeg,
+  type PricingModel,
   DEFAULT_DTE,
   RISK_FREE_RATE,
+  activePricingModel,
   entryCost,
   smileSigma,
 } from "@/lib/options";
@@ -98,12 +100,13 @@ export interface ScenarioGridResult {
 export function scenarioGrid(
   legs: BuilderLeg[],
   spot: number,
-  opts: { spotShiftsPct?: number[]; volShiftsPts?: number[]; daysForward?: number } = {}
+  opts: { spotShiftsPct?: number[]; volShiftsPts?: number[]; daysForward?: number } = {},
+  model: PricingModel = activePricingModel()
 ): ScenarioGridResult {
   const spotShiftsPct = opts.spotShiftsPct ?? [-20, -10, -5, 0, 5, 10, 20];
   const volShiftsPts = opts.volShiftsPts ?? [-20, 0, 20];
   const daysForward = Math.max(0, opts.daysForward ?? 0);
-  const cost = entryCost(legs, spot);
+  const cost = entryCost(legs, spot, model);
 
   let worst = { pnl: Infinity, spotShiftPct: 0, volShiftPts: 0 };
   let best = { pnl: -Infinity, spotShiftPct: 0, volShiftPts: 0 };

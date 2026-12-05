@@ -9,16 +9,21 @@ import { tool } from "ai";
 import { z } from "zod";
 import {
   type BuilderLeg,
+  type PricingModel,
   DEFAULT_DTE,
+  DEFAULT_SMILE,
   ALPHA,
   BETA,
   SIGMA_GLOBAL,
   breakevens,
+  legPremium,
   pnlSeries,
+  protocolAsk,
   protocolPremium,
   strategyStats,
   surfaceQuotes,
 } from "@/lib/options";
+import { pricingModelFor } from "@/config/wagmi";
 import { STRATEGIES, type Outlook } from "@/lib/strategyCatalog";
 import { positionsToLegs, scenarioGrid, subtractLegs } from "./analytics";
 import { getPublicClient, readOnchainQuote, readWalletPositions } from "./chain";
@@ -48,9 +53,10 @@ export type LegInput = z.infer<typeof legSchema>;
 
 const legsSchema = z.array(legSchema).min(1).max(6);
 
-function priceLegs(legs: BuilderLeg[], spot: number) {
-  const data = pnlSeries(legs, spot);
-  const stats = strategyStats(legs, spot, data);
+/** Priced at the formula the request's chain charges (pricingModelFor). */
+function priceLegs(legs: BuilderLeg[], spot: number, model: PricingModel) {
+  const data = pnlSeries(legs, spot, undefined, model);
+  const stats = strategyStats(legs, spot, data, model);
   return {
     cost: round2(stats.cost),
     maxProfit: stats.maxProfit === null ? "unlimited" : round2(stats.maxProfit),
@@ -65,12 +71,15 @@ function priceLegs(legs: BuilderLeg[], spot: number) {
     },
     perLegPremiums: legs.map((l) => ({
       leg: `${l.direction} ${l.amount}x ${l.isCall ? "call" : "put"} K=${l.strike} ${l.expiryDays ?? DEFAULT_DTE}d`,
-      premiumUsd: round2(protocolPremium(spot, l.strike, l.isCall, (l.expiryDays ?? DEFAULT_DTE) / 365)),
+      premiumUsd: round2(legPremium(l, spot, model)),
     })),
   };
 }
 
 export function buildTools(ctx: CopilotContext) {
+  // One server answers every chain: price with the formula the user's chain
+  // charges (Sepolia/Arc still run the pre-Black-Scholes contracts).
+  const model = pricingModelFor(ctx.chainId);
   return {
     read_docs: tool({
       description:
@@ -118,7 +127,7 @@ export function buildTools(ctx: CopilotContext) {
       description:
         "Price a multi-leg option strategy at the protocol's smile: entry cost, max profit/loss, probability of profit, breakevens, net Greeks, per-leg premiums. A payoff chart renders automatically in the chat from this call.",
       inputSchema: z.object({ legs: legsSchema }),
-      execute: async ({ legs }) => priceLegs(legs as BuilderLeg[], ctx.spot),
+      execute: async ({ legs }) => priceLegs(legs as BuilderLeg[], ctx.spot, model),
     }),
 
     suggest_strategies: tool({
@@ -135,7 +144,7 @@ export function buildTools(ctx: CopilotContext) {
         );
         return picks.map((s) => {
           const legs = s.build(ctx.spot);
-          const priced = priceLegs(legs, ctx.spot);
+          const priced = priceLegs(legs, ctx.spot, model);
           return { name: s.name, description: s.description, legs, ...priced };
         });
       },
@@ -154,7 +163,7 @@ export function buildTools(ctx: CopilotContext) {
           .describe("Days of time decay to apply (default 0)"),
       }),
       execute: async ({ legs, spotShiftsPct, volShiftsPts, daysForward }) =>
-        scenarioGrid(legs as BuilderLeg[], ctx.spot, { spotShiftsPct, volShiftsPts, daysForward }),
+        scenarioGrid(legs as BuilderLeg[], ctx.spot, { spotShiftsPct, volShiftsPts, daysForward }, model),
     }),
 
     analyze_adjustment: tool({
@@ -178,17 +187,19 @@ export function buildTools(ctx: CopilotContext) {
         } catch (e) {
           return { error: e instanceof Error ? e.message : String(e) };
         }
-        // Closing a long leg sells it back (+cash); closing a short buys it back (−cash).
+        // Closing a long leg sells it back at the Bid (+cash); closing a
+        // short buys it back at the Ask (−cash).
         const closeCashFlow = (closeLegs as BuilderLeg[]).reduce((sum, l) => {
-          const mark = protocolPremium(ctx.spot, l.strike, l.isCall, (l.expiryDays ?? DEFAULT_DTE) / 365);
+          const price = l.direction === "buy" ? protocolPremium : protocolAsk;
+          const mark = price(ctx.spot, l.strike, l.isCall, (l.expiryDays ?? DEFAULT_DTE) / 365, DEFAULT_SMILE, model);
           return sum + (l.direction === "buy" ? 1 : -1) * l.amount * mark;
         }, 0);
-        const after = afterLegs.length > 0 ? priceLegs(afterLegs, ctx.spot) : null;
+        const after = afterLegs.length > 0 ? priceLegs(afterLegs, ctx.spot, model) : null;
         const openCost = after && (openLegs as BuilderLeg[]).length > 0
-          ? (openLegs as BuilderLeg[]).reduce((sum, l) => {
-              const mark = protocolPremium(ctx.spot, l.strike, l.isCall, (l.expiryDays ?? DEFAULT_DTE) / 365);
-              return sum + (l.direction === "buy" ? 1 : -1) * l.amount * mark;
-            }, 0)
+          ? (openLegs as BuilderLeg[]).reduce(
+              (sum, l) => sum + (l.direction === "buy" ? 1 : -1) * l.amount * legPremium(l, ctx.spot, model),
+              0
+            )
           : 0;
         const netCashFlow = round2(closeCashFlow - openCost);
         return {
@@ -196,7 +207,7 @@ export function buildTools(ctx: CopilotContext) {
           openCost: round2(openCost),
           netCashFlow,
           netDirection: netCashFlow >= 0 ? "credit (you receive)" : "debit (you pay)",
-          before: priceLegs(currentLegs as BuilderLeg[], ctx.spot),
+          before: priceLegs(currentLegs as BuilderLeg[], ctx.spot, model),
           after,
           afterLegs,
         };
@@ -219,12 +230,17 @@ export function buildTools(ctx: CopilotContext) {
           expiryDays,
           isBuy,
         });
-        const model = protocolPremium(ctx.spot, strike, true, expiryDays / 365);
+        const price = isBuy ? protocolAsk : protocolPremium;
+        const frontend = price(ctx.spot, strike, true, expiryDays / 365, DEFAULT_SMILE, model);
         return {
           onchainPremiumUsd: round2(onchain),
-          frontendModelPremiumUsd: round2(model),
-          diffPct: model > 0 ? round2(((onchain - model) / model) * 100) : null,
-          note: "On-chain quote() prices calls; difference comes from the contract's ln/sqrt fixed-point approximations and bid/ask rounding.",
+          frontendModelPremiumUsd: round2(frontend),
+          diffPct: frontend > 0 ? round2(((onchain - frontend) / frontend) * 100) : null,
+          pricingModel: model,
+          note:
+            model === "black-scholes"
+              ? "On-chain quote() prices calls at the spot passed in, with the same Black-Scholes formula, exact ln(K/S) and Ask floor as the frontend model, so the two agree to well under a cent; what is left is fixed-point and 1-wei bid/ask rounding."
+              : "This chain's deployment predates the Black-Scholes upgrade, so both sides use the old intrinsic + damped time-value formula; the gap comes from that contract's truncated ln(K/S) series, fixed-point rounding and bid/ask rounding.",
         };
       },
     }),
@@ -262,14 +278,14 @@ export function buildTools(ctx: CopilotContext) {
           };
         }
         const legs = positionsToLegs(positions.longOptions);
-        const priced = priceLegs(legs, ctx.spot);
+        const priced = priceLegs(legs, ctx.spot, model);
         return {
           balances: positions.balances,
           lpAuths: positions.lpAuths,
           longOptions: positions.longOptions,
           aggregate: priced,
           scenarios:
-            includeScenarios === false ? undefined : scenarioGrid(legs, ctx.spot),
+            includeScenarios === false ? undefined : scenarioGrid(legs, ctx.spot, {}, model),
         };
       },
     }),
@@ -321,7 +337,7 @@ export function buildTools(ctx: CopilotContext) {
           book = (await portfolioGreeks(ctx.chainId, ctx.spot, ctx.address)).legs;
           if (!book.length) return { error: "The wallet has no open positions or written exposure on the tape." };
         }
-        return hedgeSuggestion(ctx.spot, book, hedgeWith, strike, expiryDays, targetDelta);
+        return hedgeSuggestion(ctx.spot, book, hedgeWith, strike, expiryDays, targetDelta, model);
       },
     }),
 

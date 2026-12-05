@@ -12,7 +12,12 @@ contract MockPyth {
     uint256 public updateFee = 1 wei;
 
     function setPrice(bytes32 id, int64 price, int32 expo, uint256 publishTime) public {
-        _prices[id] = IPyth.Price({ price: price, conf: 0, expo: expo, publishTime: publishTime });
+        setPriceWithConf(id, price, 0, expo, publishTime);
+    }
+
+    /// @notice A price with its confidence band (`conf`, same units as `price`).
+    function setPriceWithConf(bytes32 id, int64 price, uint64 conf, int32 expo, uint256 publishTime) public {
+        _prices[id] = IPyth.Price({ price: price, conf: conf, expo: expo, publishTime: publishTime });
     }
 
     function getPriceUnsafe(bytes32 id) external view returns (IPyth.Price memory) {

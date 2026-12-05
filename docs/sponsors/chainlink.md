@@ -93,15 +93,44 @@ function readSpot(IPriceOracle oracle, uint256 maxStaleness)
 }
 ```
 
-The main vault then uses `ageSec` to widen the half-spread, capped at 20%:
+Every pricing path passes `ageSec` to one shared quote rule, `SmileMath.quote`, which runs in the linked `BlackScholes` library. The main vault's put path:
 
 `src/vaults/AquaCollateralVault.sol`
 
 ```solidity
-// R3/R4: half-spread floor + staleness slope, capped at 20%.
-uint256 halfSpreadBps = uint256(pricing.baseSpreadBps) + (uint256(pricing.stalenessSpreadBpsPerHour) * ageSec) / 3600;
-if (halfSpreadBps > MAX_HALF_SPREAD_BPS) halfSpreadBps = MAX_HALF_SPREAD_BPS;
+// R3/R4: half-spread floor + staleness slope; F2c: at least the
+// delta-sized floor; F2f: plus the confidence band; capped at 20%.
+premiumWad = SmileMath.quote(
+    spot, strike, timeToExpiry, sigmaStrike, false, isBuy,
+    uint256(pricing.baseSpreadBps) + (uint256(pricing.stalenessSpreadBpsPerHour) * ageSec) / 3600,
+    pricing.deviationBps,
+    SmileMath.readConfSpreadBps(address(oracle), pricing.confMulBps)
+);
 ```
+
+The rule itself, applied the same way by the SwapVM call instruction and by `SmilePremiumLib` (RfqVault, MarginVault, SpreadVault's legs):
+
+`src/swapvm/BlackScholes.sol`
+
+```solidity
+uint256 half = spreadBps;
+if (deviationBps != 0 && premiumWad != 0) {
+    uint256 floorBps = Math.mulDiv(deltaWad * deviationBps, spot, premiumWad * WAD, Math.Rounding.Ceil);
+    if (floorBps > half) half = floorBps;
+}
+half += confSpreadBps;
+if (half > MAX_HALF_SPREAD_BPS) half = MAX_HALF_SPREAD_BPS;
+if (half != 0) {
+    premiumWad = isBuy
+        ? Math.ceilDiv(premiumWad * (BPS + half), BPS)
+        : (premiumWad * (BPS - half)) / BPS;
+}
+```
+
+- `spreadBps` (R3/R4) is the base half-spread plus the oracle-age slope above.
+- The F2c floor answers the deviation threshold (L2 in Limitations). The ETH/USD feed posts a new round only after a 0.5% move, so its answer can lag spot by that much with no on-chain signal, worth delta × 0.5% × spot to a taker who sees spot first. With `deviationBps = 50` (what `Deploy.s.sol` sets on every vault that quotes from Chainlink) the half-spread is at least that move divided by the price, so the edge covers it on the Ask and the Bid: about 3% on a 30-day at-the-money call instead of the flat 0.5%. SpreadVault applies it once per structure instead, sized from the structure's net delta, and caps the debit at the structure's maximum payoff.
+- The F2f band is k × the quoting oracle's confidence band (`PythSpotAdapter.confidenceBps()`); a Chainlink feed has no band and adds nothing.
+- The 20% cap wins over the floor: on short-dated options slightly out of the money (a 1-day K = 3,300 call or K = 2,700 put at S = 3,000) the floor needs more than 20% and is cut short.
 
 ### Settlement, path A: permissionless round bracketing
 
@@ -325,7 +354,7 @@ function latestRoundData()
 The numbered items refer to [Limitations](#limitations).
 
 - **L1, stale-quote sniping.** A quote is priced off the last published round. The staleness guard rejects an *old* round, but it cannot reject a *fresh round that is already wrong*. The staleness-scaled spread (R3) prices this continuously rather than removing it.
-- **L2, the invisible window.** The ETH/USD feed updates on a 0.5% deviation or a heartbeat. Inside that threshold the real price can drift with no on-chain signal at all. No contract check can see it; only the spread can charge for it.
+- **L2, the invisible window.** The ETH/USD feed updates on a 0.5% deviation or a heartbeat. Inside that threshold the real price can drift with no on-chain signal at all. No contract check can see it; only the spread can charge for it. Fix 2's F2c floor (above) now does: every half-spread covers delta × 0.5% × spot, except where the 20% cap cuts it short on short-dated options slightly out of the money.
 - **L9, settlement depends on one oracle.** Round bracketing prevents cherry-picking, but the *value* settled is whatever Chainlink published. A wrong feed settles wrong, trustlessly. This risk is shared with essentially every oracle-settled derivative.
 - **The live CRE write path is not wired.** The CRE forwarder delivers reports through a `KeystoneForwarder` that calls `onReport(bytes,bytes)` on the receiver, whereas the registry exposes a plain `settleSeries` guarded by `onlyCRE`. The CRE CLI simulation is the demonstrated path; the on-chain report entrypoint is a documented follow-up (README, section 5 notes). In local deployments the deployer stands in as the forwarder.
 - **No Chainlink feed on Arc.** Arc testnet has no documented Chainlink-compatible ETH/USD or EUR/USD feed, so the Arc deployment uses a `MockV3Aggregator` fixed at 3,000 for both quoting and settlement, and says so. Because the mock does not tick, `MarginVault.buy` and `RfqVault.formulaQuote` revert a few hours after the last posted round until anyone posts a new one.
@@ -337,8 +366,8 @@ The numbered items refer to [Limitations](#limitations).
 
 The numbered items refer to [Limitations](#limitations), Part 3, and [Solutions](#solutions).
 
-- **R5, pull-oracle quoting.** `PythSpotAdapter` is built and deploy-opt-in. Enabling it on a public deployment closes most of the L1 latency gap and shrinks L2 from "0.5% deviation" to sub-second drift, at the cost of the taker posting an update. Chainlink Data Streams is named as the alternative pull source.
-- **R3 and R4, spread calibration.** The staleness slope exists; the deviation-threshold floor (spread at least delta times 0.5% of spot) is specified as the explicit L2 insurance premium and remains to be calibrated against markouts (R8).
+- **R5, pull-oracle quoting.** `PythSpotAdapter` is built and deploy-opt-in, with a 10-second allowed price age by default (`PYTH_MAX_PRICE_AGE`). Enabling it on a public deployment closes most of the L1 latency gap and shrinks L2 from "0.5% deviation" to seconds of drift, at the cost of the taker posting an update. On a 12-second-block chain the update and the trade must go in one transaction (an EIP-5792 or smart-account batch), or a keeper pushes updates under a longer age with a nonzero `PYTH_DEVIATION_BPS` (README, section 6). Chainlink Data Streams is named as the alternative pull source.
+- **R3 and R4, spread calibration.** Both are built: the staleness slope (R3) and, with Fix 2, the deviation-threshold floor (R4/F2c, spread at least delta times 0.5% of spot, `deviationBps = 50` behind Chainlink). The 20% cap still cuts the floor short on short-dated options slightly out of the money. What remains is tuning the knobs against fill markouts (R8, `keeper/markouts.mjs`).
 - **CRE live path.** Add an `onReport(bytes,bytes)` entrypoint to the settlement registry and deploy with the registered forwarder address, so the workflow's signed report lands on-chain rather than in simulation.
 - **An oracle on Arc.** The only oracle found deployed on Arc testnet is Stork, a pull oracle that would need an adapter of the same shape as `PythSpotAdapter` plus an update-posting flow. It is recorded as the lead for the follow-on work (the Arc plan, task X1). A live feed would also unblock the USDC/EURC FX-options variant that was cut.
 - **S7, an external volatility anchor.** Not an oracle for price but for implied volatility; it is gated on evidence that the passive surface drifts, because it adds an oracle dependency.

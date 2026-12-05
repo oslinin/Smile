@@ -16,7 +16,7 @@ import {
 import {
   type BuilderLeg,
   DEFAULT_DTE,
-  protocolPremium,
+  legPremium,
   pnlSeries,
   pnlMatrix,
   writerCollateral,
@@ -411,7 +411,7 @@ export function PayoffBuilder({ spot, confirmedLegs = [], proposal, onLegsChange
                 className="w-14 bg-gray-800 border border-gray-700 rounded px-2 py-1 text-white font-mono text-xs focus:outline-none focus:border-blue-600"
               />
               <span className="text-gray-700 font-mono">
-                ~${protocolPremium(spot, leg.strike, leg.isCall, (leg.expiryDays ?? DEFAULT_DTE) / 365).toFixed(0)}
+                ~${legPremium(leg, spot).toFixed(0)}
               </span>
               <button onClick={() => removeLeg(leg.id)} className="ml-auto text-gray-700 hover:text-red-400 transition-colors">
                 ✕

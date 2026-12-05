@@ -8,13 +8,17 @@
 import { blackScholes } from "black-scholes";
 import { getDelta } from "greeks";
 import type { Address } from "viem";
-import { CONTRACTS, contractsFor } from "@/config/wagmi";
+import { CONTRACTS, contractsFor, pricingModelFor } from "@/config/wagmi";
 import {
   type BuilderLeg,
+  type PricingModel,
   DEFAULT_DTE,
+  DEFAULT_SMILE,
   RISK_FREE_RATE,
   SIGMA_GLOBAL,
+  legPremium,
   pnlSeries,
+  protocolAsk,
   protocolPremium,
   smileSigma,
   strategyStats,
@@ -61,11 +65,16 @@ async function liveSigmaByExpiry(client: PublicClient, vault: Address, expiries:
   return out;
 }
 
-/** protocolPremium with the hook's live sigma for that expiry in place of SIGMA_GLOBAL. */
-function liveAsk(spot: number, strike: number, isCall: boolean, tYears: number, sigmaGlobal: number): number {
-  const sigma = smileSigma(spot, strike) * (sigmaGlobal / SIGMA_GLOBAL);
-  const intrinsic = isCall ? Math.max(spot - strike, 0) : Math.max(strike - spot, 0);
-  return intrinsic + spot * sigma * Math.sqrt(Math.max(tYears, 0)) * (Math.min(spot, strike) / Math.max(spot, strike));
+/** protocolAsk with the hook's live sigma for that expiry in place of SIGMA_GLOBAL. */
+function liveAsk(
+  spot: number,
+  strike: number,
+  isCall: boolean,
+  tYears: number,
+  sigmaGlobal: number,
+  model: PricingModel
+): number {
+  return protocolAsk(spot, strike, isCall, tYears, { ...DEFAULT_SMILE, sigma: sigmaGlobal }, model);
 }
 
 /** Black-Scholes implied vol by bisection; null when the premium is below intrinsic. */
@@ -124,6 +133,14 @@ export interface Opportunity {
   openInterest: number;
 }
 
+/** How a back-solved smileIv compares with Deribit IV under each deployment's formula. */
+const MODEL_NOTE: Record<PricingModel, string> = {
+  "black-scholes":
+    "Model note: this deployment prices with Black-Scholes (r = 0) at its smile σ, so smileIv is the surface σ at that strike (before the vault's half-spread and size impact; higher where the 1 bp-of-spot Ask floor binds) and is directly comparable to Deribit IV; the gap is mostly the deployment's σ_global and the smile shape.",
+  legacy:
+    "Model note: this deployment predates the Black-Scholes upgrade and still charges intrinsic + S·σ·√T·min(S,K)/max(S,K), about 2.5x Black-Scholes at the money and far more in short-dated wings, so smileIv reads well above the surface σ and well above Deribit IV. The Deribit gap here measures the old formula, not a mispricing to trade on.",
+};
+
 export async function findOpportunities(
   chainId: number | undefined,
   spot: number,
@@ -131,6 +148,7 @@ export async function findOpportunities(
 ) {
   const [tape, ref] = await Promise.all([loadTape(chainId), tryReference()]);
   const vault = (chainId ? contractsFor(chainId) : CONTRACTS).aquaVault as Address;
+  const model = pricingModelFor(chainId);
   const sigmas = await liveSigmaByExpiry(getPublicClient(chainId), vault, [...new Set(tape.auths.map((a) => a.expiry))]);
   const now = nowSec();
   const byToken = new Map(tape.instruments.map((i) => [`${i.authId}-${i.strike}`, i]));
@@ -141,7 +159,7 @@ export async function findOpportunities(
     if (t <= 0) continue;
     const sigmaGlobal = sigmas.get(a.expiry) ?? SIGMA_GLOBAL;
     for (const k of gridStrikes(a)) {
-      const ask = liveAsk(spot, k, a.isCall, t, sigmaGlobal);
+      const ask = liveAsk(spot, k, a.isCall, t, sigmaGlobal, model);
       const smileIv = impliedVol(ask, spot, k, t, a.isCall);
       const near = ref ? nearestReference(ref, k, a.expiry, a.isCall) : null;
       const referenceIv = near ? near.iv : null;
@@ -182,7 +200,8 @@ export async function findOpportunities(
     universe: { activeRanges: tape.auths.length, strikesScanned: rows.length, instrumentsTraded: tape.instruments.length },
     cheap: opts.side === "expensive" ? undefined : cheap,
     expensive: opts.side === "cheap" ? undefined : expensive,
-    note: "ivEdgePts < 0: Smile's ask implies less vol than the listed reference (cheap to buy). vsLastTradePct: today's ask vs the last fill of the same instrument. freeUnits is what the range can still write at that strike; capacity is shared across the range's strikes. Model caveat: Smile's on-chain time value is S·σ·√T·damping with no Black-Scholes 0.4 factor, so BS-implied vol reads roughly 2× the protocol's σ; the absolute gap to Deribit is mostly that plus the deployment's σ_global, and the σ feedback loop (liveSigmaGlobalByExpiry) moves it with flow — rank instruments against each other and against their own last trades, and quote the Deribit gap as context, not as a free lunch.",
+    pricingModel: model,
+    note: `ivEdgePts < 0: Smile's ask implies less vol than the listed reference (cheap to buy). vsLastTradePct: today's ask vs the last fill of the same instrument. freeUnits is what the range can still write at that strike; capacity is shared across the range's strikes. ${MODEL_NOTE[model]} The σ feedback loop (liveSigmaGlobalByExpiry) moves σ with flow — rank instruments against each other and against their own last trades, and quote the Deribit gap as context, not as a free lunch.`,
   };
 }
 
@@ -266,8 +285,8 @@ export async function liquidityMap(chainId: number | undefined, spot: number, op
 
 // ── portfolio_greeks ────────────────────────────────────────────────────────
 
-function legsStats(legs: BuilderLeg[], spot: number) {
-  const s = strategyStats(legs, spot, pnlSeries(legs, spot));
+function legsStats(legs: BuilderLeg[], spot: number, model: PricingModel) {
+  const s = strategyStats(legs, spot, pnlSeries(legs, spot, undefined, model), model);
   return {
     markValueUsd: round2(-s.cost), // cost of the book at today's marks = its liquidation value, sign flipped
     greeks: {
@@ -284,6 +303,7 @@ function legsStats(legs: BuilderLeg[], spot: number) {
 export async function portfolioGreeks(chainId: number | undefined, spot: number, address: string) {
   const client = getPublicClient(chainId);
   const [wallet, tape] = await Promise.all([readWalletPositions(client, address, chainId), loadTape(chainId)]);
+  const model = pricingModelFor(chainId);
   const now = nowSec();
   const me = address.toLowerCase();
   const longLegs: BuilderLeg[] = wallet.longOptions.map((p) => ({
@@ -316,7 +336,7 @@ export async function portfolioGreeks(chainId: number | undefined, spot: number,
   const longs = wallet.longOptions.map((p) => {
     const c = costByToken.get(p.optionToken.toLowerCase());
     const t = Math.max(p.expiresInDays, 0.01) / 365;
-    const mark = protocolPremium(spot, p.strike, p.isCall, t);
+    const mark = protocolPremium(spot, p.strike, p.isCall, t, DEFAULT_SMILE, model);
     return {
       instrument: `${p.isCall ? "C" : "P"} ${p.strike} · ${Math.round(p.expiresInDays)}d`,
       units: round4(p.amount),
@@ -328,12 +348,12 @@ export async function portfolioGreeks(chainId: number | undefined, spot: number,
   const shorts = written.map((i) => ({
     instrument: `${i.isCall ? "C" : "P"} ${i.strike} · ${Math.round((i.expiry - now) / 86400)}d`,
     units: round4(i.openInterest),
-    markPerUnit: round2(protocolPremium(spot, i.strike, i.isCall, Math.max(i.expiry - now, 864) / YEAR)),
+    markPerUnit: round2(protocolPremium(spot, i.strike, i.isCall, Math.max(i.expiry - now, 864) / YEAR, DEFAULT_SMILE, model)),
     lastSoldPerUnit: round2(i.lastPremiumPerUnit),
     authId: i.authId,
   }));
   const all = [...longLegs, ...shortLegs];
-  const aggregate = all.length ? legsStats(all, spot) : null;
+  const aggregate = all.length ? legsStats(all, spot, model) : null;
   return {
     source: wallet.source,
     spotUsd: spot,
@@ -342,8 +362,8 @@ export async function portfolioGreeks(chainId: number | undefined, spot: number,
     written: shorts,
     ranges: wallet.lpAuths,
     aggregate,
-    long_only: longLegs.length ? legsStats(longLegs, spot) : null,
-    written_only: shortLegs.length ? legsStats(shortLegs, spot) : null,
+    long_only: longLegs.length ? legsStats(longLegs, spot, model) : null,
+    written_only: shortLegs.length ? legsStats(shortLegs, spot, model) : null,
     deltaInEth: aggregate ? round4(aggregate.greeks.delta) : 0,
     deltaInUsd: aggregate ? round2(aggregate.greeks.delta * spot) : 0,
     legs: all,
@@ -359,9 +379,10 @@ export function hedgeSuggestion(
   hedgeWith: "spot" | "call" | "put",
   strike?: number,
   expiryDays?: number,
-  targetDelta = 0
+  targetDelta = 0,
+  model: PricingModel = "black-scholes"
 ) {
-  const before = legsStats(legs, spot);
+  const before = legsStats(legs, spot, model);
   const net = before.greeks.delta - targetDelta;
   if (Math.abs(net) < 1e-4) return { before, hedge: null, note: "Already at the target delta." };
   if (hedgeWith === "spot") {
@@ -381,14 +402,14 @@ export function hedgeSuggestion(
   if (Math.abs(d) < 1e-6) return { before, hedge: null, note: `A ${k} ${hedgeWith} has ~zero delta at ${dte}d — pick a strike nearer the money.` };
   const q = -net / d; // signed units: >0 buy, <0 sell
   const leg: BuilderLeg = { direction: q > 0 ? "buy" : "sell", isCall, strike: k, amount: round4(Math.abs(q)), expiryDays: dte };
-  const after = legsStats([...legs, leg], spot);
+  const after = legsStats([...legs, leg], spot, model);
   return {
     before,
     hedge: {
       instrument: `${isCall ? "call" : "put"} K=${k} ${dte}d (delta ${round4(d)} per unit)`,
       action: leg.direction,
       units: leg.amount,
-      premiumPerUnitUsd: round2(protocolPremium(spot, k, isCall, t)),
+      premiumPerUnitUsd: round2(legPremium(leg, spot, model)),
       leg,
     },
     after,

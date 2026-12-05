@@ -8,7 +8,9 @@
     "roll": "node roll.mjs",
     "margin": "node margin.mjs",
     "insurance:gateway": "node insurance-gateway.mjs",
-    "backstop:wallet": "node backstop-wallet.mjs"
+    "backstop:wallet": "node backstop-wallet.mjs",
+    "markouts": "node markouts.mjs",
+    "test": "node --test markouts.test.mjs"
   },
   "dependencies": {
     "@circle-fin/developer-controlled-wallets": "^10.8.0",

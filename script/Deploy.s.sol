@@ -40,6 +40,41 @@ contract Deploy is Script, StdCheats {
     // Circle USDC + canonical WETH on Sepolia testnet
     address constant USDC_SEPOLIA = 0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238;
     address constant WETH_SEPOLIA = 0x7b79995e5f793A07Bc00c21412e50Ecae098E7f9;
+    /// @dev F2a/F2b: default allowed price age, in seconds, for every vault
+    /// that quotes from the Pyth adapter (env PYTH_MAX_PRICE_AGE overrides).
+    /// The taker picks which signed update to post, so this bounds how stale
+    /// a price they can shop for. Pyth signs roughly every 400 ms; 10 s
+    /// leaves room for inclusion delay when the update and the trade land
+    /// in one transaction, or in two on a fast-block chain (README §6).
+    uint256 constant DEFAULT_PYTH_MAX_PRICE_AGE = 10;
+    /// @dev F2c: default deviationBps for the vaults that quote from the Pyth
+    /// adapter (env PYTH_DEVIATION_BPS overrides): 0, since a price at most
+    /// 10 s old has no deviation threshold to hide behind. An operator who
+    /// lets a keeper push updates and sets a longer PYTH_MAX_PRICE_AGE sets
+    /// this to the move that age can hide.
+    uint256 constant DEFAULT_PYTH_DEVIATION_BPS = 0;
+    /// @dev F2c: deviationBps for a vault that quotes from the Chainlink
+    /// ETH/USD feed. The feed posts a new round only after a 0.5% move, so
+    /// its answer can lag spot by that much with no on-chain signal, and
+    /// every half-spread is floored at delta x 0.5% x spot / price.
+    uint16 constant CHAINLINK_DEVIATION_BPS = 50;
+    /// @dev F2f: k on Pyth's confidence band (1e4 = 1.0), the contracts'
+    /// default; retune from F2e's markouts (keeper/markouts.mjs).
+    uint16 constant CONF_MUL_BPS = 10_000;
+
+    /// @notice What run() deployed, kept so test/DeployPyth.t.sol can check
+    /// the oracle wiring of the real script.
+    address public deployedVault;
+    address public deployedSpread;
+    address public deployedMargin;
+    address public deployedRfq;
+    address public deployedQuoteOracle;
+    address public deployedChainlinkFeed;
+    /// @notice With PYTH set: the price age (seconds) and F2c deviationBps
+    /// set on the vaults that quote from the adapter (PYTH_MAX_PRICE_AGE,
+    /// default 10; PYTH_DEVIATION_BPS, default 0). Both 0 without Pyth.
+    uint256 public pythMaxPriceAge;
+    uint16 public pythDeviationBps;
 
     /// @dev S12 SpreadVault: sibling AquaApp with its own settlement (the
     /// main settlement's registrar is one-time and already the vault).
@@ -52,13 +87,15 @@ contract Deploy is Script, StdCheats {
         address usdcAddr,
         address chainlinkFeed,
         address dao,
-        address deployer
+        address deployer,
+        uint16 deviationBps
     ) internal returns (address) {
         SpreadVault spread = new SpreadVault(aquaAddr, oracleAddr, hookAddr, deployer, wethAddr, usdcAddr);
         AquaOptionSettlement spreadSettlement = new AquaOptionSettlement(deployer, deployer, chainlinkFeed);
         spreadSettlement.setRegistrar(address(spread));
         spread.setSettlement(address(spreadSettlement));
         spread.setPricingDefaults(50, 25, 0.001e18);
+        spread.setOracleSpreadDefaults(deviationBps, CONF_MUL_BPS);
         spread.setProtocolFee(0.01e9, dao);
         return address(spread);
     }
@@ -73,13 +110,15 @@ contract Deploy is Script, StdCheats {
         address chainlinkFeed,
         address tokenFactory,
         address dao,
-        address deployer
+        address deployer,
+        uint16 deviationBps
     ) internal returns (address) {
         RfqVault rfq = new RfqVault(aquaAddr, oracleAddr, hookAddr, deployer, tokenFactory, wethAddr, usdcAddr);
         AquaOptionSettlement rfqSettlement = new AquaOptionSettlement(deployer, deployer, chainlinkFeed);
         rfqSettlement.setRegistrar(address(rfq));
         rfq.setSettlement(address(rfqSettlement));
         rfq.setPricingDefaults(50, 25, 0.001e18);
+        rfq.setOracleSpreadDefaults(deviationBps, CONF_MUL_BPS);
         rfq.setProtocolFee(0.01e9, dao);
         return address(rfq);
     }
@@ -88,9 +127,13 @@ contract Deploy is Script, StdCheats {
     /// backstop pool. On Anvil the backstop and insurance are seeded from
     /// the deployer's mock USDC, otherwise the first fill would hit the
     /// backstop-coupled naked-notional ceiling at zero.
+    /// Always built on the Chainlink feed, never the Pyth adapter: its
+    /// worst-of-hour mark walks `getRoundData`, which the adapter does not
+    /// implement, and its premium quotes read the same immutable oracle, so
+    /// margin quotes stay on Chainlink (and its 1-hour price age) too, with
+    /// the Chainlink deviation floor (F2c).
     function _deployMargin(
         address aquaAddr,
-        address oracleAddr,
         address hookAddr,
         address usdcAddr,
         address chainlinkFeed,
@@ -99,13 +142,14 @@ contract Deploy is Script, StdCheats {
         address deployer,
         bool seed
     ) internal returns (address, address, address) {
-        MarginVault mv = new MarginVault(aquaAddr, oracleAddr, hookAddr, deployer, tokenFactory, usdcAddr);
+        MarginVault mv = new MarginVault(aquaAddr, chainlinkFeed, hookAddr, deployer, tokenFactory, usdcAddr);
         AquaOptionSettlement marginSettlement = new AquaOptionSettlement(deployer, deployer, chainlinkFeed);
         marginSettlement.setRegistrar(address(mv));
         mv.setSettlement(address(marginSettlement));
         MarginBackstop backstop = new MarginBackstop(usdcAddr, address(mv));
         mv.setBackstop(address(backstop));
         mv.setPricingDefaults(50, 25, 0.001e18);
+        mv.setOracleSpreadDefaults(CHAINLINK_DEVIATION_BPS, CONF_MUL_BPS);
         mv.setProtocolFee(0.01e9);
         mv.setFeeSplit(5000, 3000, dao);
         mv.setNotionalCeiling(250_000e6);
@@ -119,6 +163,29 @@ contract Deploy is Script, StdCheats {
         return (address(mv), address(backstop), address(marginSettlement));
     }
 
+    /// @dev F2b: the Pyth price-age bound on the three vaults that quote
+    /// from the adapter (main vault, SpreadVault, RfqVault).
+    function _tightenPriceAge(address vault, address spread, address rfq) internal {
+        AquaCollateralVault(vault).setMaxSpotStaleness(pythMaxPriceAge);
+        SpreadVault(spread).setMaxSpotStaleness(pythMaxPriceAge);
+        RfqVault(rfq).setMaxSpotStaleness(pythMaxPriceAge);
+    }
+
+    /// @dev With PYTH set, reads and checks its two settings before anything
+    /// is deployed. PYTH_MAX_PRICE_AGE (seconds, default 10): every range
+    /// snapshots it into a uint16, and 0 would switch the age check off (any
+    /// stored Pyth price, however old, would quote), so both are rejected.
+    /// PYTH_DEVIATION_BPS (default 0): the F2c deviationBps, at most the 20%
+    /// half-spread cap the vaults' setters enforce.
+    function _readPythSettings() internal {
+        uint256 age = vm.envOr("PYTH_MAX_PRICE_AGE", DEFAULT_PYTH_MAX_PRICE_AGE);
+        require(age != 0 && age <= type(uint16).max, "PYTH_MAX_PRICE_AGE must be 1 to 65535 seconds");
+        uint256 bps = vm.envOr("PYTH_DEVIATION_BPS", DEFAULT_PYTH_DEVIATION_BPS);
+        require(bps <= 2000, "PYTH_DEVIATION_BPS must be at most 2000");
+        pythMaxPriceAge = age;
+        pythDeviationBps = uint16(bps);
+    }
+
     function run() external {
         uint256 deployerKey = vm.envUint("PRIVATE_KEY");
         address deployer    = vm.addr(deployerKey);
@@ -128,6 +195,7 @@ contract Deploy is Script, StdCheats {
         // Arc mainnet chain id is not published as of 2026-09-12; it must be
         // supplied, never guessed (docs/arc-mainnet-checklist.md).
         uint256 arcMainnetId = vm.envOr("ARC_MAINNET_CHAIN_ID", uint256(0));
+        if (vm.envOr("PYTH", address(0)) != address(0)) _readPythSettings();
 
         address usdcAddr;
         address wethAddr;
@@ -225,10 +293,17 @@ contract Deploy is Script, StdCheats {
         // R5: optional Pyth pull-oracle for QUOTING — takers post a signed
         // Hermes update in their own tx and price against a ~400ms-fresh
         // spot. Settlement stays on the Chainlink feed below (round history
-        // is what makes permissionless expiry bracketing verifiable).
+        // is what makes permissionless expiry bracketing verifiable), and so
+        // does MarginVault (see _deployMargin). The main vault, SpreadVault
+        // and RfqVault quote from the adapter at PYTH_MAX_PRICE_AGE seconds
+        // (default 10) with deviationBps = PYTH_DEVIATION_BPS (default 0).
         address chainlinkFeed = oracleAddr;
         address pythAddr = vm.envOr("PYTH", address(0));
+        // F2c: the delta-sized floor is for the feed that can lag; fresh
+        // Pyth prices are bounded by the price age instead.
+        uint16 quoteDeviationBps = CHAINLINK_DEVIATION_BPS;
         if (pythAddr != address(0)) {
+            quoteDeviationBps = pythDeviationBps; // read in _readPythSettings
             bytes32 pythPriceId = vm.envBytes32("PYTH_PRICE_ID");
             oracleAddr = address(new PythSpotAdapter(pythAddr, pythPriceId, 8));
         }
@@ -278,6 +353,9 @@ contract Deploy is Script, StdCheats {
         //    +0.25%/hour of oracle age, and 0.1 vol-points of intra-trade
         //    impact per whole option bought. Snapshotted into new ranges. ──
         vault.setPricingDefaults(50, 25, 0.001e18);
+        // ── F2c/F2f: the delta-sized floor for the quoting oracle (0.5% on
+        //    Chainlink, none on Pyth) and k = 1.0 on Pyth's confidence band. ─
+        vault.setOracleSpreadDefaults(quoteDeviationBps, CONF_MUL_BPS);
         // ── S2: firmness bond — bps of maxCollateral staked at authorize
         //    time, slashed to compensate buyers if a JIT pull is dishonored.
         //    Default 0 (opt-in): LPs must ERC-20 approve the VAULT for the
@@ -290,21 +368,35 @@ contract Deploy is Script, StdCheats {
         // call credit spreads cash-settled in USDC (SpreadVault.cashSettledCalls).
         bool usdcNative = block.chainid == 5042002 || (arcMainnetId != 0 && block.chainid == arcMainnetId);
         address spreadAddr = _deploySpread(
-            aquaAddr, oracleAddr, address(hook), usdcNative ? address(0) : wethAddr, usdcAddr, chainlinkFeed, dao, deployer
+            aquaAddr, oracleAddr, address(hook), usdcNative ? address(0) : wethAddr, usdcAddr, chainlinkFeed, dao, deployer,
+            quoteDeviationBps
         );
 
         // ── S13 MarginVault: opt-in margin tier, own settlement + backstop ─
         (address marginAddr, address backstopAddr, address marginSettlementAddr) = _deployMargin(
-            aquaAddr, oracleAddr, address(hook), usdcAddr, chainlinkFeed, address(tokenFactory), dao, deployer,
+            aquaAddr, address(hook), usdcAddr, chainlinkFeed, address(tokenFactory), dao, deployer,
             block.chainid == 31337 && !forkMainnet // mock USDC only: seed the backstop + insurance
         );
 
         // ── R6 RfqVault: signed-quote tier over the formula floor ─────────
         address rfqAddr = _deployRfq(
-            aquaAddr, oracleAddr, address(hook), wethAddr, usdcAddr, chainlinkFeed, address(tokenFactory), dao, deployer
+            aquaAddr, oracleAddr, address(hook), wethAddr, usdcAddr, chainlinkFeed, address(tokenFactory), dao, deployer,
+            quoteDeviationBps
         );
 
+        // ── F2b: with Pyth on, a seconds-tight price age on every vault that
+        //    quotes from the adapter. Before any range exists, so every
+        //    range snapshots it. MarginVault is on Chainlink: untouched. ──
+        if (pythAddr != address(0)) _tightenPriceAge(address(vault), spreadAddr, rfqAddr);
+
         vm.stopBroadcast();
+
+        deployedVault = address(vault);
+        deployedSpread = spreadAddr;
+        deployedMargin = marginAddr;
+        deployedRfq = rfqAddr;
+        deployedQuoteOracle = oracleAddr;
+        deployedChainlinkFeed = chainlinkFeed;
 
         // ── Output — grep-friendly for shell parsing ──────────────────────
         console.log("NEXT_PUBLIC_USDC_ADDRESS=%s",    usdcAddr);
@@ -323,6 +415,7 @@ contract Deploy is Script, StdCheats {
         console.log("NEXT_PUBLIC_MARGIN_BACKSTOP=%s", backstopAddr);
         console.log("NEXT_PUBLIC_MARGIN_SETTLEMENT=%s", marginSettlementAddr);
         console.log("NEXT_PUBLIC_RFQ_VAULT=%s",       rfqAddr);
+        console.log("NEXT_PUBLIC_TOKEN_FACTORY=%s",   address(tokenFactory));
         console.log("NEXT_PUBLIC_CHAIN_ID=%s", block.chainid);
     }
 }

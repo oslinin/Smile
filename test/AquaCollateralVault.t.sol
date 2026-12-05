@@ -2,6 +2,7 @@
 pragma solidity 0.8.30;
 
 import "forge-std/Test.sol";
+import { Ownable } from "@openzeppelin/contracts/access/Ownable.sol";
 import { ERC20 } from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import { Math } from "@openzeppelin/contracts/utils/math/Math.sol";
 
@@ -12,6 +13,7 @@ import { OptionTokenFactory } from "../src/OptionTokenFactory.sol";
 import { AquaOptionSettlement } from "../src/vaults/AquaOptionSettlement.sol";
 import { SmileSwapVMRouter } from "../src/swapvm/SmileSwapVMRouter.sol";
 import { OptionPricingEngine } from "../src/swapvm/OptionPricingEngine.sol";
+import { OptionPremiumInstruction } from "../src/swapvm/OptionPremiumInstruction.sol";
 import { OptionToken } from "../src/OptionToken.sol";
 import { MockV3Aggregator } from "../src/mocks/MockV3Aggregator.sol";
 
@@ -141,7 +143,7 @@ contract AquaCollateralVaultTest is Test {
 
     function test_authorizeRange_invalidRangeReverts() public {
         vm.prank(lp);
-        vm.expectRevert("invalid range");
+        vm.expectRevert(AquaCollateralVault.InvalidRange.selector);
         vault.authorizeRange(STRIKE_MAX, STRIKE_MIN, expiry, 1e18, address(weth), address(usdc), true);
     }
 
@@ -205,7 +207,7 @@ contract AquaCollateralVaultTest is Test {
     function test_buy_strikeOutOfRangeReverts() public {
         uint256 authId = _authorizeCall(5e18);
         vm.prank(buyer);
-        vm.expectRevert("strike out of range");
+        vm.expectRevert(AquaCollateralVault.StrikeOutOfRange.selector);
         vault.buy(authId, 5000e18, 1e18, type(uint256).max);
     }
 
@@ -287,6 +289,30 @@ contract AquaCollateralVaultTest is Test {
         assertEq(OptionToken(optionToken).balanceOf(buyer), amount);
         (uint256 locked,) = vault.positions(optionToken, lp);
         assertEq(locked, expectedCollateral);
+    }
+
+    /// @dev 1 hour to expiry, 20% out of the money, on both main-vault paths
+    /// (calls through the SwapVM instruction, puts through _putQuote). The
+    /// Black-Scholes value is 0 in WAD; the buyer pays the SmileMath Ask
+    /// floor, 1 bp of spot per unit (+1 wei, ceil to USDC), so locking a
+    /// unit of LP collateral is not free.
+    function test_buy_shortDatedFarOtm_paysAskFloor() public {
+        uint256 callAuth = _authorizeCall(5e18);
+        uint256 putAuth = _authorizePut(10_000e6);
+        vm.warp(expiry - 1 hours);
+
+        oracle.setAnswer(2900e8); // call K = 3,500 is 20.7% above spot
+        vm.prank(buyer);
+        (, uint256 callPaid) = vault.buy(callAuth, 3500e18, 2e18, type(uint256).max);
+        assertEq(callPaid, 580_001, "2 calls: 2 x $0.29 + rounding");
+
+        oracle.setAnswer(3125e8); // put K = 2,500 is 20% below spot
+        (uint256 lpPremium, uint256 fee) = vault.putQuote(putAuth, 2500e18, 2e18);
+        assertEq(lpPremium, 625_001, "2 puts: 2 x $0.3125 + rounding");
+        assertEq(fee, 0);
+        vm.prank(buyer);
+        (, uint256 putPaid) = vault.buy(putAuth, 2500e18, 2e18, type(uint256).max);
+        assertEq(putPaid, lpPremium);
     }
 
     function test_buyPut_capacityEnforcedByAqua() public {
@@ -413,7 +439,7 @@ contract AquaCollateralVaultTest is Test {
         (address optionToken,) = vault.buy(authId, STRIKE, 1e18, type(uint256).max);
 
         vm.prank(buyer);
-        vm.expectRevert("not settled");
+        vm.expectRevert(AquaCollateralVault.NotSettled.selector);
         vault.redeem(optionToken, 1e18);
     }
 
@@ -522,10 +548,10 @@ contract AquaCollateralVaultTest is Test {
     }
 
     function test_setProtocolFee_guards() public {
-        vm.expectRevert("fee too high");
+        vm.expectRevert(AquaCollateralVault.FeeTooHigh.selector);
         vault.setProtocolFee(0.06e9, dao); // > 5% cap
 
-        vm.expectRevert("no recipient");
+        vm.expectRevert(AquaCollateralVault.NoRecipient.selector);
         vault.setProtocolFee(FEE_BPS, address(0));
 
         vm.prank(buyer);
@@ -594,5 +620,53 @@ contract AquaCollateralVaultTest is Test {
         // Buyer paid LP-premium + fee; LP netted premium minus the collateral pull.
         uint256 collateral = (2800e18 * 1e18) / 1e30;
         assertEq(usdc.balanceOf(lp), lpUsdcBefore + (premiumPaid - fee) - collateral);
+    }
+
+    // ── F2a: max price age, snapshotted per range ────────────────────────────
+
+    function test_setMaxSpotStaleness_onlyOwner() public {
+        assertEq(vault.maxSpotStaleness(), 1 hours, "default");
+        vm.prank(lp);
+        vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, lp));
+        vault.setMaxSpotStaleness(10);
+        assertEq(vault.maxSpotStaleness(), 1 hours, "a stranger cannot move the bound");
+
+        vault.setMaxSpotStaleness(10);
+        assertEq(vault.maxSpotStaleness(), 10);
+    }
+
+    function test_newRange_snapshotsStaleness() public {
+        uint256 oldPut = _authorizePut(10_000e6);
+        uint256 oldCall = _authorizeCall(1e18);
+        vault.setMaxSpotStaleness(10);
+        uint256 newPut = _authorizePut(10_000e6);
+        uint256 newCall = _authorizeCall(1e18);
+
+        (,,,,,,,,,,,,,, uint16 oldPutBound,,) = vault.authorizations(oldPut);
+        (,,,,,,,,,,,,,, uint16 newPutBound,,) = vault.authorizations(newPut);
+        (,,,,,,,,,,,,,, uint16 newCallBound,,) = vault.authorizations(newCall);
+        assertEq(oldPutBound, 1 hours, "existing range keeps its snapshot");
+        assertEq(newPutBound, 10, "new put range snapshots the new bound");
+        assertEq(newCallBound, 10, "new call range snapshots the new bound");
+
+        // The oracle answer is now 11 seconds old.
+        (,,, uint256 updatedAt,) = oracle.latestRoundData();
+        vm.warp(updatedAt + 11);
+
+        // Puts: vault-side quote.
+        vault.putQuote(oldPut, 2800e18, 1e18);
+        vm.expectRevert(AquaCollateralVault.StaleOraclePrice.selector);
+        vault.putQuote(newPut, 2800e18, 1e18);
+
+        // Calls: the SwapVM instruction reads the bound baked into the order.
+        vm.prank(buyer);
+        vault.buy(oldCall, STRIKE, 0.1e18, type(uint256).max);
+        vm.prank(buyer);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                OptionPremiumInstruction.OptionPremiumStaleOraclePrice.selector, updatedAt, 10, block.timestamp
+            )
+        );
+        vault.buy(newCall, STRIKE, 0.1e18, type(uint256).max);
     }
 }
