@@ -261,8 +261,8 @@ contract RfqVaultTest is Test {
         rfq.setMaxSpotStaleness(10);
         uint256 newId = _openAndShip(true, 1e18);
 
-        (,,, uint16 oldBound,,,) = rfq.pricingOf(oldId);
-        (,,, uint16 newBound,,,) = rfq.pricingOf(newId);
+        (,,, uint16 oldBound,,,,) = rfq.pricingOf(oldId);
+        (,,, uint16 newBound,,,,) = rfq.pricingOf(newId);
         assertEq(oldBound, 1 hours, "existing range keeps its snapshot");
         assertEq(newBound, 10, "new range snapshots the new bound");
 

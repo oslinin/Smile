@@ -20,6 +20,7 @@ import { SpreadToken } from "./SpreadToken.sol";
 
 interface IBetaSource {
     function beta() external view returns (int256);
+    function alpha() external view returns (uint256);
 }
 
 /// @notice Defined-risk netting sibling vault (S12, rung 2 of the capital-
@@ -72,6 +73,7 @@ contract SpreadVault is AquaApp, Ownable {
         int256 beta;
         uint16 deviationBps; // F2c: delta-sized floor for a lagging oracle (appended: getter prefix unchanged)
         uint16 confMulBps;   // F2f: k on the oracle's confidence band (1e4 = 1.0)
+        uint64 alpha;        // smile curvature snapshot, like beta (appended)
     }
 
     /// @dev Escrow held here per (series token, writer) — what settlement
@@ -241,6 +243,7 @@ contract SpreadVault is AquaApp, Ownable {
         p.impactPerUnit = defaultImpactPerUnit;
         p.spotStaleness = SafeCast.toUint16(maxSpotStaleness);
         p.beta = hook != address(0) ? IBetaSource(hook).beta() : int256(0);
+        p.alpha = uint64(hook != address(0) ? IBetaSource(hook).alpha() : SmilePremiumLib.ALPHA);
         p.deviationBps = defaultDeviationBps;
         p.confMulBps = defaultConfMulBps;
 
@@ -650,6 +653,7 @@ contract SpreadVault is AquaApp, Ownable {
         t.expiry = s.expiry;
         t.sigmaSource = hook;
         t.beta = p.beta;
+        t.alpha = p.alpha;
         t.sigmaMulBps = p.sigmaMulBps;
         t.baseSpreadBps = p.baseSpreadBps;
         t.stalenessSpreadBpsPerHour = p.stalenessSpreadBpsPerHour;

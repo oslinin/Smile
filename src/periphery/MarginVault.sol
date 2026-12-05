@@ -21,6 +21,7 @@ import { SmilePremiumLib } from "./SmilePremiumLib.sol";
 
 interface IBetaSource {
     function beta() external view returns (int256);
+    function alpha() external view returns (uint256);
 }
 
 /// @notice Opt-in true-margin sibling vault (S13, rung 4 of the capital-
@@ -66,6 +67,7 @@ contract MarginVault is AquaApp, Ownable, ReentrancyGuard {
         uint32 feeBps;
         int256 beta;
         uint16 spotStaleness;
+        uint64 alpha; // smile curvature snapshot, like beta
     }
 
     /// @notice One pooled series per (strike, expiry) so takeovers are
@@ -451,6 +453,7 @@ contract MarginVault is AquaApp, Ownable, ReentrancyGuard {
         r.sigmaMulBps = sigmaMulBps;
         r.feeBps = protocolFeeBps;
         r.beta = hook != address(0) ? IBetaSource(hook).beta() : int256(0);
+        r.alpha = uint64(hook != address(0) ? IBetaSource(hook).alpha() : SmilePremiumLib.ALPHA);
         r.spotStaleness = SafeCast.toUint16(maxSpotStaleness);
         r.strategyHash = keccak256(_strategy(authId));
 
@@ -551,6 +554,7 @@ contract MarginVault is AquaApp, Ownable, ReentrancyGuard {
         t.expiry = r.expiry;
         t.sigmaSource = hook;
         t.beta = r.beta;
+        t.alpha = r.alpha;
         t.sigmaMulBps = r.sigmaMulBps;
         t.baseSpreadBps = p.baseSpreadBps;
         t.stalenessSpreadBpsPerHour = p.stalenessSpreadBpsPerHour;

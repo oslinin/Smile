@@ -24,7 +24,7 @@ interface ISigmaSource {
 /// demand-feedback loop (L7), and a two-leg spread quote must never
 /// collapse to 0 on the way — the floor is inert at the default σ.
 library SmilePremiumLib {
-    uint256 internal constant ALPHA = 2e18;
+    uint256 internal constant ALPHA = 2e18; // the default alpha when there is no hook
     uint256 internal constant DEFAULT_SIGMA = 0.8e18;
     uint256 internal constant MIN_QUOTE_SIGMA = 0.2e18;
     uint256 internal constant MAX_HALF_SPREAD_BPS = BlackScholes.MAX_HALF_SPREAD_BPS;
@@ -39,6 +39,7 @@ library SmilePremiumLib {
         uint256 expiry;
         address sigmaSource;
         int256 beta;
+        uint256 alpha; // smile curvature (the range's snapshot of the hook's alpha)
         uint16 sigmaMulBps;
         uint16 baseSpreadBps;
         uint16 stalenessSpreadBpsPerHour;
@@ -108,7 +109,7 @@ library SmilePremiumLib {
         if (t.sigmaMulBps != 0) sigma = (sigma * t.sigmaMulBps) / 1e4; // S5
         if (sigma < MIN_QUOTE_SIGMA) sigma = MIN_QUOTE_SIGMA;
 
-        sigmaStrike = SmileMath.smileVol(t.spotWad, t.strike, sigma, ALPHA, t.beta);
+        sigmaStrike = SmileMath.smileVol(t.spotWad, t.strike, sigma, t.alpha, t.beta);
 
         // R2: size-convex impact.
         uint256 impact = (uint256(t.impactPerUnit) * amountWad) / (2 * 1e18);

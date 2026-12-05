@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fitSmile, fitOnchainSmile, sigmaFromFit, parseInstrument, surfaceFromDeribit, surfaceFromFixture, fitFor, SIGMA_MIN } from "../lib/surface.mjs";
+import { fitSmile, fitOnchainSmile, hookCalibration, sigmaFromFit, parseInstrument, surfaceFromDeribit, surfaceFromFixture, fitFor, SIGMA_MIN } from "../lib/surface.mjs";
 import { readFileSync } from "node:fs";
 
 test("fitSmile recovers known parameters", () => {
@@ -46,4 +46,13 @@ test("fitOnchainSmile: exact when the market has alpha = 2; fixture miss recorde
   const g = fitOnchainSmile(e.marks.map((m) => ({ k: Math.log(m.strike / fx.spot), iv: m.iv })));
   assert.ok(Math.abs(g.sigma - 0.73887) < 5e-6 && Math.abs(g.beta + 0.14696) < 5e-6, JSON.stringify(g));
   assert.ok(g.maxErr > 0.05 && g.maxErr < 0.06, "alpha = 2 misses by ~5.7 vol points");
+});
+
+test("hookCalibration: sigma per bucket, beta and alpha from the 30-day fit", () => {
+  const fx = JSON.parse(readFileSync(new URL("../fixtures/deribit-eth-synthetic.json", import.meta.url)));
+  const c = hookCalibration(surfaceFromFixture(fx, 1_800_000_000));
+  // The values test/SurfaceCalibration.t.sol calibrates the hook with.
+  assert.deepEqual(c.sigmas.map((x) => +x.toFixed(5)), [0.82017, 0.82017, 0.77966, 0.75152]);
+  assert.equal(+c.beta.toFixed(4), -0.1273);
+  assert.equal(+c.alpha.toFixed(5), 1.16981);
 });

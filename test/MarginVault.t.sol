@@ -85,7 +85,7 @@ contract MarginVaultTest is Test {
     function test_openRange_shipHashMatchesAqua() public {
         uint256 authId = _openAndShip(CAPACITY, false);
 
-        (,,,,,,,,, bytes32 strategyHash,,,) = mv.ranges(authId);
+        (,,,,,,,,, bytes32 strategyHash,,,,) = mv.ranges(authId);
         (uint248 balance,) = aqua.rawBalances(lp, address(mv), strategyHash, address(usdc));
         assertEq(balance, CAPACITY, "Aqua virtual balance is the shipped margin capacity under this vault's hash");
         assertEq(usdc.balanceOf(address(mv)), 0, "nothing moves until a fill pulls margin");
@@ -387,8 +387,8 @@ contract MarginVaultTest is Test {
         mv.setMaxSpotStaleness(10);
         uint256 newId = _openAndShip(CAPACITY, false);
 
-        (,,,,,,,,,,,, uint16 oldBound) = mv.ranges(oldId);
-        (,,,,,,,,,,,, uint16 newBound) = mv.ranges(newId);
+        (,,,,,,,,,,,, uint16 oldBound,) = mv.ranges(oldId);
+        (,,,,,,,,,,,, uint16 newBound,) = mv.ranges(newId);
         assertEq(oldBound, 1 hours, "existing range keeps its snapshot");
         assertEq(newBound, 10, "new range snapshots the new bound");
 

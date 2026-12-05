@@ -23,6 +23,7 @@ import { SmilePremiumLib } from "./SmilePremiumLib.sol";
 
 interface IBetaSource {
     function beta() external view returns (int256);
+    function alpha() external view returns (uint256);
 }
 
 /// @notice The one Bloxchain account view A5a reads: whether `wallet` holds
@@ -99,6 +100,7 @@ contract RfqVault is AquaApp, Ownable, EIP712 {
         int256 beta;
         uint16 deviationBps; // F2c: delta-sized floor for a lagging oracle (appended: getter prefix unchanged)
         uint16 confMulBps;   // F2f: k on the oracle's confidence band (1e4 = 1.0)
+        uint64 alpha;        // smile curvature snapshot, like beta (appended)
     }
 
     struct Position {
@@ -287,6 +289,7 @@ contract RfqVault is AquaApp, Ownable, EIP712 {
         p.impactPerUnit = defaultImpactPerUnit;
         p.spotStaleness = SafeCast.toUint16(maxSpotStaleness);
         p.beta = hook != address(0) ? IBetaSource(hook).beta() : int256(0);
+        p.alpha = uint64(hook != address(0) ? IBetaSource(hook).alpha() : SmilePremiumLib.ALPHA);
         p.deviationBps = defaultDeviationBps;
         p.confMulBps = defaultConfMulBps;
 
@@ -408,6 +411,7 @@ contract RfqVault is AquaApp, Ownable, EIP712 {
         t.expiry = r.expiry;
         t.sigmaSource = hook;
         t.beta = p.beta;
+        t.alpha = p.alpha;
         t.baseSpreadBps = p.baseSpreadBps;
         t.stalenessSpreadBpsPerHour = p.stalenessSpreadBpsPerHour;
         t.impactPerUnit = p.impactPerUnit;

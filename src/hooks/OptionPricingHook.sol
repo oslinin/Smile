@@ -36,6 +36,13 @@ contract OptionPricingHook is IHooks {
     /// @dev Signed skew β in WAD (0 = symmetric smile; negative = downside skew).
     int256 public beta;
 
+    /// @dev Smile curvature α in WAD (σ_strike's ln² term). Vaults snapshot it into each
+    /// new range, like β. 2 until calibrated.
+    uint256 public alpha = 2e18;
+    uint256 public constant MAX_ALPHA = 10e18;
+
+    event Calibrated(uint256[4] sigmas, int256 beta, uint256 alpha);
+
     /// @dev Demand feedback step: γ = 0.5% per trade (in WAD).
     uint256 public constant GAMMA = 0.005e18;
     uint256 public constant WAD = 1e18;
@@ -62,6 +69,21 @@ contract OptionPricingHook is IHooks {
     function setBeta(int256 beta_) external {
         require(msg.sender == admin, "only admin");
         beta = beta_;
+    }
+
+    /// @notice Fit the whole surface to market implied vols (deployer only): σ per tenor
+    /// bucket, skew β and curvature α, e.g. from agents/scripts/calibrate.mjs. Order flow
+    /// then moves σ from there; open ranges keep the β and α they snapshotted.
+    function calibrate(uint256[4] calldata sigmas, int256 beta_, uint256 alpha_) external {
+        require(msg.sender == admin, "only admin");
+        require(alpha_ <= MAX_ALPHA, "alpha out of bounds");
+        for (uint256 i = 0; i < 4; i++) {
+            require(sigmas[i] > 0, "zero sigma");
+            sigmaBuckets[i] = sigmas[i];
+        }
+        beta = beta_;
+        alpha = alpha_;
+        emit Calibrated(sigmas, beta_, alpha_);
     }
 
     // ── Vol surface reads ─────────────────────────────────────────────────────
@@ -149,7 +171,7 @@ contract OptionPricingHook is IHooks {
         bytes calldata hookData
     ) external view returns (bytes4, BeforeSwapDelta, uint24) {
         if (hookData.length >= 128) {
-            (uint256 spot, uint256 strike, uint256 expiry, uint256 alpha) =
+            (uint256 spot, uint256 strike, uint256 expiry, uint256 alphaArg) =
                 abi.decode(hookData, (uint256, uint256, uint256, uint256));
 
             bool isBuy = params.amountSpecified < 0; // exactOut → buy
@@ -158,7 +180,7 @@ contract OptionPricingHook is IHooks {
                 strike: strike,
                 expiry: expiry,
                 sigmaGlobal: sigmaFor(expiry > block.timestamp ? expiry - block.timestamp : 0),
-                alpha: alpha,
+                alpha: alphaArg,
                 isBuy: isBuy
             });
 

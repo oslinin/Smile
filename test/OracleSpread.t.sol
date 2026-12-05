@@ -663,10 +663,10 @@ contract OracleSpreadTest is Test {
         (,,,,,,, dev, k) = clVault.pricingOf(newCall);
         assertEq(dev, DEVIATION, "new range snapshots the deviation");
         assertEq(k, 25_000, "new range snapshots k");
-        (,,,,, dev, k) = clRfq.pricingOf(oldRfq);
+        (,,,,, dev, k,) = clRfq.pricingOf(oldRfq);
         assertEq(dev, 0);
         assertEq(k, K_ONE);
-        (,,,,, dev, k) = clRfq.pricingOf(newRfq);
+        (,,,,, dev, k,) = clRfq.pricingOf(newRfq);
         assertEq(dev, DEVIATION);
         assertEq(k, 25_000);
         (,,, dev, k) = clMargin.pricingOf(oldMargin);
@@ -675,10 +675,10 @@ contract OracleSpreadTest is Test {
         (,,, dev, k) = clMargin.pricingOf(newMargin);
         assertEq(dev, DEVIATION);
         assertEq(k, 25_000);
-        (,,,,,, dev, k) = clSpread.pricingOf(oldSpread);
+        (,,,,,, dev, k,) = clSpread.pricingOf(oldSpread);
         assertEq(dev, 0);
         assertEq(k, K_ONE);
-        (,,,,,, dev, k) = clSpread.pricingOf(newSpread);
+        (,,,,,, dev, k,) = clSpread.pricingOf(newSpread);
         assertEq(dev, DEVIATION);
         assertEq(k, 25_000);
 
@@ -861,6 +861,7 @@ contract OracleSpreadTest is Test {
                 expiry: exp,
                 sigmaSource: sigmaSource,
                 beta: beta,
+                alpha: 2e18, // the main vault keeps ALPHA = 2
                 sigmaMulBps: sigmaMulBps,
                 baseSpreadBps: base,
                 stalenessSpreadBpsPerHour: slope,

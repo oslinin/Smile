@@ -51,6 +51,19 @@ export function fitOnchainSmile(points, alpha = 2) {
   return { sigma, beta, maxErr };
 }
 
+/**
+ * Hook parameters from a fitted surface, for OptionPricingHook.calibrate: the on-chain smile
+ * σ_tenor (1 + α k² + β k) is the agents' quadratic with σ = a, β = b / a, α = c / a.
+ * σ per tenor bucket ([0,7d) [7d,30d) [30d,90d) [90d,∞)) is `a` of the listed expiry nearest the
+ * bucket's start; β and α (global) come from the expiry nearest 30 days.
+ */
+export function hookCalibration(surface) {
+  const days = (e) => (e.expiry - surface.asOf) / 86400;
+  const near = (d) => surface.expiries.reduce((b, e) => (Math.abs(days(e) - d) < Math.abs(days(b) - d) ? e : b));
+  const ref = near(30).fit;
+  return { sigmas: [0, 7, 30, 90].map((d) => near(d).fit.a), beta: ref.b / ref.a, alpha: ref.c / ref.a };
+}
+
 function solve3(M, y) {
   const det = (m) =>
     m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) -

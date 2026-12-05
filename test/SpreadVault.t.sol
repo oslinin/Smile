@@ -126,7 +126,8 @@ contract SpreadVaultTest is Test {
             uint16 spotStaleness,
             int256 beta,
             ,
-            uint16 confMulBps
+            uint16 confMulBps,
+            uint64 alphaSnap
         ) = spread.pricingOf(authId);
         (uint256 spotWad, uint256 ageSec) = SmilePremiumLib.readSpot(IPriceOracle(address(oracle)), spotStaleness);
         t = SmilePremiumLib.Terms({
@@ -136,6 +137,7 @@ contract SpreadVaultTest is Test {
             expiry: expiry,
             sigmaSource: address(0),
             beta: beta,
+            alpha: alphaSnap,
             sigmaMulBps: sigmaMulBps,
             baseSpreadBps: baseSpreadBps,
             stalenessSpreadBpsPerHour: stalenessSpreadBpsPerHour,
@@ -199,6 +201,7 @@ contract SpreadVaultTest is Test {
             expiry: exp,
             sigmaSource: sigmaSource,
             beta: beta,
+            alpha: 2e18, // the main vault keeps ALPHA = 2
             sigmaMulBps: sigmaMulBps,
             baseSpreadBps: baseSpreadBps,
             stalenessSpreadBpsPerHour: stalenessSpreadBpsPerHour,
@@ -243,6 +246,7 @@ contract SpreadVaultTest is Test {
             expiry: expiry,
             sigmaSource: address(0),
             beta: beta,
+            alpha: 2e18, // the main vault keeps ALPHA = 2
             sigmaMulBps: 0,
             baseSpreadBps: baseSpreadBps,
             stalenessSpreadBpsPerHour: stalenessSpreadBpsPerHour,
@@ -405,8 +409,8 @@ contract SpreadVaultTest is Test {
         spread.setMaxSpotStaleness(10);
         uint256 newId = _openAndShipPut(ESCROW_USDC);
 
-        (,,,, uint16 oldBound,,,) = spread.pricingOf(oldId);
-        (,,,, uint16 newBound,,,) = spread.pricingOf(newId);
+        (,,,, uint16 oldBound,,,,) = spread.pricingOf(oldId);
+        (,,,, uint16 newBound,,,,) = spread.pricingOf(newId);
         assertEq(oldBound, 1 hours, "existing structure keeps its snapshot");
         assertEq(newBound, 10, "new structure snapshots the new bound");
 
