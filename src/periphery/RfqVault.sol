@@ -92,6 +92,7 @@ contract RfqVault is AquaApp, Ownable, EIP712 {
     struct Position {
         uint256 locked;
         address collateralToken;
+        uint256 units; // Fix 3: this writer's outstanding short units in the series
     }
 
     bytes32 public constant QUOTE_TYPEHASH =
@@ -119,7 +120,14 @@ contract RfqVault is AquaApp, Ownable, EIP712 {
     mapping(uint256 => Range) public ranges;
     mapping(uint256 => Pricing) public pricingOf;
     /// @notice authId => strike => OptionToken (deployed on first fill).
+    /// @notice The option token for (range, strike). Fix 3: series are keyed
+    /// by terms (expiry, strike, call/put), so every range with the same
+    /// terms maps to the SAME token, and identical options net.
     mapping(uint256 => mapping(uint256 => address)) public optionTokens;
+    /// @notice Fix 3: terms series id => token.
+    mapping(bytes32 => address) public tokenOfSeries;
+    /// @notice Fix 3: collateral held for a token across all its writers.
+    mapping(address => uint256) public seriesLocked;
     mapping(address => mapping(address => Position)) public positions;
     /// @notice lp => nonce => consumed (filled or cancelled).
     mapping(address => mapping(uint256 => bool)) public nonceUsed;
@@ -159,6 +167,7 @@ contract RfqVault is AquaApp, Ownable, EIP712 {
     error AlreadySet();
     error NotSettled();
     error NothingToReclaim();
+    error NotEnoughShort();
     error StalenessTooLong();
     error QuoteBelowFloor(uint256 lpPremium, uint256 formulaLpPremium);
     error QuoteLifeTooLong();
@@ -178,6 +187,7 @@ contract RfqVault is AquaApp, Ownable, EIP712 {
     event QuoteFilled(bytes32 indexed quoteHash, uint256 indexed authId, address indexed buyer, uint256 amount, uint256 premium, uint256 formulaPremium);
     event Redeemed(address indexed optionToken, address indexed holder, uint256 amount, uint256 payout);
     event CollateralReleased(address indexed optionToken, address indexed lp, uint256 amount);
+    event ShortCovered(address indexed optionToken, address indexed lp, uint256 amount, uint256 released);
 
     constructor(address aqua_, address oracle_, address hook_, address owner_, address tokenFactory_, address weth_, address usdc_)
         AquaApp(IAqua(aqua_))
@@ -489,27 +499,64 @@ contract RfqVault is AquaApp, Ownable, EIP712 {
         AQUA.pull(lp, strategyHash, collateralToken, collateral, address(this));
     }
 
-    function seriesId(uint256 authId, uint256 strike) public pure returns (bytes32) {
-        return keccak256(abi.encode("SMILE-RFQ-1", authId, strike));
+    /// @notice Settlement series id for (range, strike). Fix 3: keyed by the
+    /// terms, so ranges with the same expiry, strike and type share it.
+    function seriesId(uint256 authId, uint256 strike) public view returns (bytes32) {
+        Range storage r = ranges[authId];
+        return termsSeriesId(r.expiry, strike, r.isCall);
+    }
+
+    /// @dev The series token for (range, strike), resolved by terms, so any
+    /// range with the same expiry and type reaches it.
+    function _tokenFor(uint256 authId, uint256 strike) internal view returns (address) {
+        Range storage r = ranges[authId];
+        return tokenOfSeries[termsSeriesId(r.expiry, strike, r.isCall)];
+    }
+
+    function termsSeriesId(uint256 expiry, uint256 strike, bool isCall) public pure returns (bytes32) {
+        return keccak256(abi.encode("SMILE-RFQ-2", expiry, strike, isCall));
+    }
+
+    /// @notice Fix 3: a writer burns tokens it holds of a series it is short
+    /// (e.g. bought back from another writer) and gets that escrow back at
+    /// once. Identical options net: no need to wait for expiry.
+    function coverShort(uint256 authId, uint256 strike, uint256 amount) external returns (uint256 released) {
+        Range storage r = ranges[authId];
+        require(msg.sender == r.lp, NotLp());
+        require(block.timestamp < r.expiry, Expired());
+        require(amount > 0, ZeroAmount());
+        address token = _tokenFor(authId, strike);
+        require(token != address(0), UnknownRange());
+        Position storage pos = positions[token][r.lp];
+        require(pos.units >= amount, NotEnoughShort());
+        OptionToken(token).burn(msg.sender, amount);
+        // The last unit releases whatever is left, so per-fill rounding never strands collateral.
+        released = pos.units == amount ? pos.locked : Math.min(pos.locked, r.isCall ? amount : (strike * amount) / 1e30);
+        pos.units -= amount;
+        pos.locked -= released;
+        seriesLocked[token] -= released;
+        if (released > 0) IERC20(pos.collateralToken).safeTransfer(r.lp, released);
+        emit ShortCovered(token, r.lp, amount, released);
     }
 
     // ── Settlement, redeem, reclaim (same shape as the main vault) ───────────
 
     function redeem(uint256 authId, uint256 strike, uint256 amount) external returns (uint256 payout) {
         require(amount > 0, ZeroAmount());
-        address token = optionTokens[authId][strike];
+        address token = _tokenFor(authId, strike);
         require(token != address(0), UnknownRange());
         (bool settled, uint256 price) = _settlementOf(authId, strike);
         require(settled, NotSettled());
         Range storage r = ranges[authId];
 
         OptionToken(token).burn(msg.sender, amount);
+        // Fix 3: paid from the series' pooled collateral (every writer of it
+        // escrowed its own units in full, so the pool always covers holders).
         payout = _intrinsic(r.isCall, price, strike, amount);
-        Position storage pos = positions[token][r.lp];
-        if (payout > pos.locked) payout = pos.locked;
+        if (payout > seriesLocked[token]) payout = seriesLocked[token];
         if (payout > 0) {
-            pos.locked -= payout;
-            IERC20(pos.collateralToken).safeTransfer(msg.sender, payout);
+            seriesLocked[token] -= payout;
+            IERC20(r.collateralToken).safeTransfer(msg.sender, payout);
         }
         emit Redeemed(token, msg.sender, amount, payout);
     }
@@ -517,18 +564,26 @@ contract RfqVault is AquaApp, Ownable, EIP712 {
     function reclaim(uint256 authId, uint256 strike) external returns (uint256 amount) {
         Range storage r = ranges[authId];
         require(msg.sender == r.lp, NotLp());
-        address token = optionTokens[authId][strike];
+        address token = _tokenFor(authId, strike);
         require(token != address(0), UnknownRange());
         (bool settled, uint256 price) = _settlementOf(authId, strike);
         require(settled, NotSettled());
 
-        uint256 owed = _intrinsic(r.isCall, price, strike, IERC20(token).totalSupply());
+        // Fix 3: this writer owes the payoff on its own outstanding units,
+        // rounded up, so the writers' reserves always cover every holder.
         Position storage pos = positions[token][r.lp];
+        uint256 owed = _intrinsicUp(r.isCall, price, strike, pos.units);
         require(pos.locked > owed, NothingToReclaim());
         amount = pos.locked - owed;
         pos.locked = owed;
+        seriesLocked[token] -= amount;
         IERC20(pos.collateralToken).safeTransfer(r.lp, amount);
         emit CollateralReleased(token, r.lp, amount);
+    }
+
+    function _intrinsicUp(bool isCall, uint256 price, uint256 strike, uint256 amount) internal pure returns (uint256) {
+        if (isCall) return price > strike ? Math.mulDiv(amount, price - strike, price, Math.Rounding.Ceil) : 0;
+        return price < strike ? Math.mulDiv(amount, strike - price, 1e30, Math.Rounding.Ceil) : 0;
     }
 
     function _intrinsic(bool isCall, uint256 price, uint256 strike, uint256 amount) internal pure returns (uint256) {
@@ -582,15 +637,22 @@ contract RfqVault is AquaApp, Ownable, EIP712 {
     {
         token = optionTokens[authId][strike];
         if (token == address(0)) {
-            token = tokenFactory.deployOption(r.collateralToken, strike, r.expiry, r.isCall, address(this));
-            optionTokens[authId][strike] = token;
-            if (settlement != address(0)) {
-                AquaOptionSettlement(settlement).registerSeries(seriesId(authId, strike), token, r.expiry, strike, r.isCall);
+            bytes32 sid = termsSeriesId(r.expiry, strike, r.isCall);
+            token = tokenOfSeries[sid];
+            if (token == address(0)) {
+                token = tokenFactory.deployOption(r.collateralToken, strike, r.expiry, r.isCall, address(this));
+                tokenOfSeries[sid] = token;
+                if (settlement != address(0)) {
+                    AquaOptionSettlement(settlement).registerSeries(sid, token, r.expiry, strike, r.isCall);
+                }
             }
+            optionTokens[authId][strike] = token;
         }
         Position storage pos = positions[token][r.lp];
         pos.locked += collateral;
+        pos.units += amount;
         pos.collateralToken = r.collateralToken;
+        seriesLocked[token] += collateral;
         OptionToken(token).mint(buyer, amount);
     }
 }

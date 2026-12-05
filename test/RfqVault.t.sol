@@ -221,9 +221,12 @@ contract RfqVaultTest is Test {
         assertEq(payout, uint256(1e18 * 300e18) / uint256(3300e18), "call intrinsic (S-K)/S in WETH");
         vm.prank(lp);
         uint256 back = rfq.reclaim(authId, K);
-        assertEq(payout + back, 1e18, "conservation");
+        // Fix 3: the writer's reserve is rounded up (pooled series must cover every
+        // holder in any order), so at most 1 wei per writer stays as dust.
+        assertApproxEqAbs(payout + back, 1e18, 1, "conservation (<= 1 wei reserve rounding)");
         assertEq(IERC20(token).totalSupply(), 0);
-        assertEq(weth.balanceOf(address(rfq)), 0);
+        assertLe(weth.balanceOf(address(rfq)), 1, "at most 1 wei of dust");
+        assertEq(payout + back + weth.balanceOf(address(rfq)), 1e18, "nothing created or lost");
     }
 
     function test_wiring_isOneTime() public {
