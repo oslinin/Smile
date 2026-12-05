@@ -109,6 +109,9 @@ contract BookVault is Ownable, EIP712, ReentrancyGuard {
         uint256 dailyBuyCap;   // USDC (6 dec) the agent may spend on longs per UTC day; 0 = no buys by the agent
         uint64 day;
         uint256 spentToday;
+        uint256 dailySellCap;  // option units the agent may sell by signed quote per UTC day; 0 = no sales by the agent
+        uint64 sellDay;
+        uint256 soldToday;
     }
 
     bytes32 public constant QUOTE_TYPEHASH = keccak256(
@@ -151,6 +154,8 @@ contract BookVault is Ownable, EIP712, ReentrancyGuard {
     mapping(bytes32 => address) internal _owner;
 
     error AlreadySet();
+    error AgentSelfFill();
+    error SellCapExceeded();
     error NoSettlement();
     error ZeroAmount();
     error Expired();
@@ -189,6 +194,7 @@ contract BookVault is Ownable, EIP712, ReentrancyGuard {
     event Redeemed(address indexed token, address indexed holder, uint256 amount, uint256 usdcPaid, uint256 wethPaid);
     event LimitsSet(address indexed writer, address agent, uint16 maxSlippageBps, uint256 dailyBuyCap);
     event QuoteCancelled(address indexed writer, uint256 indexed nonce);
+    event SellCapSet(address indexed writer, uint256 dailySellCap);
 
     constructor(
         address usdc_,
@@ -239,6 +245,14 @@ contract BookVault is Ownable, EIP712, ReentrancyGuard {
         l.maxSlippageBps = maxSlippageBps;
         l.dailyBuyCap = dailyBuyCap;
         emit LimitsSet(msg.sender, agent, maxSlippageBps, dailyBuyCap);
+    }
+
+    /// @notice Cap what the agent may sell by quote, in option units per UTC
+    /// day. Quotes the writer signs itself are not capped. Zero (the default)
+    /// means the agent sells nothing.
+    function setSellCap(uint256 dailySellCap) external {
+        limitsOf[msg.sender].dailySellCap = dailySellCap;
+        emit SellCapSet(msg.sender, dailySellCap);
     }
 
     function deposit(uint256 expiry, uint256 usdcAmount, uint256 wethAmount) external nonReentrant {
@@ -325,12 +339,19 @@ contract BookVault is Ownable, EIP712, ReentrancyGuard {
         bytes32 key = bookKey(q.writer, q.expiry);
         address owner_ = _ownerOfKey(key, q.writer);
         address agent = limitsOf[owner_].agent;
+        bool signedByOwner = SignatureChecker.isValidSignatureNow(owner_, digest, signature);
         require(
-            SignatureChecker.isValidSignatureNow(owner_, digest, signature)
-                || (agent != address(0) && SignatureChecker.isValidSignatureNow(agent, digest, signature)),
+            signedByOwner || (agent != address(0) && SignatureChecker.isValidSignatureNow(agent, digest, signature)),
             BadSigner()
         );
         nonceUsed[q.writer][q.nonce] = true;
+        if (!signedByOwner) {
+            // The agent prices and signs, so the agent may not take its own
+            // quote, and what it sells is capped per day. The cap bounds a
+            // zero-premium sale even when it goes to a second wallet.
+            require(msg.sender != agent, AgentSelfFill());
+            _spendSellCap(owner_, amount);
+        }
 
         (uint256 lpPremium, uint256 fee) = fillCost(q, amount);
         premiumPaid = lpPremium + fee;
@@ -405,6 +426,7 @@ contract BookVault is Ownable, EIP712, ReentrancyGuard {
         IERC20(token).safeTransferFrom(msg.sender, address(this), amount);
         require(IERC20(token).balanceOf(address(this)) - bal0 == amount, NotRfqToken());
         _addHolding(key, expiry, token, authId, strike, amount);
+        _check(key);
         emit LongAdded(msg.sender, expiry, token, amount, 0);
     }
 
@@ -581,6 +603,15 @@ contract BookVault is Ownable, EIP712, ReentrancyGuard {
         require(spent <= l.dailyBuyCap, DailyBuyCapExceeded());
         l.day = today;
         l.spentToday = spent;
+    }
+
+    function _spendSellCap(address writer, uint256 units) internal {
+        WriterLimits storage l = limitsOf[writer];
+        uint64 today = uint64(block.timestamp / 1 days);
+        uint256 sold = (l.sellDay == today ? l.soldToday : 0) + units;
+        require(sold <= l.dailySellCap, SellCapExceeded());
+        l.sellDay = today;
+        l.soldToday = sold;
     }
 
     function _ensureExpiry(uint256 expiry) internal {

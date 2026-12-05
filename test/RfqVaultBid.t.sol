@@ -160,15 +160,39 @@ contract RfqVaultBidTest is Test {
         acct.requestAndApproveExecution(address(usdc), abi.encodeCall(IERC20.approve, (address(rfq), type(uint256).max)));
         acct.requestAndApproveExecution(address(rfq), abi.encodeCall(RfqVault.openRange, (2500e18, 3500e18, expiry, 1e18, true)));
         uint256 authId = rfq.nextAuthId() - 1;
-        acct.requestAndApproveExecution(address(rfq), abi.encodeCall(RfqVault.setSignerPolicy, (authId, role, 0, 0, 0)));
+        acct.requestAndApproveExecution(address(rfq), abi.encodeCall(RfqVault.setSignerPolicy, (authId, role, 0, 0, 5e18)));
         vm.stopPrank();
 
-        RfqVault.Bid memory b = RfqVault.Bid(authId, K, 1e18, 275e6, vm.getBlockTimestamp() + 60, 1);
+        RfqVault.Bid memory b = RfqVault.Bid(authId, K, 1e18, 265e6, vm.getBlockTimestamp() + 60, 1); // under formulaQuote
         bytes memory sig6 = _sig(agentKey, rfq.bidHash(b));
         vm.prank(holder);
         rfq.fillBid(b, sig6, 1e18, 0);
         assertEq(IERC20(token).balanceOf(address(acct)), 1e18);
-        assertEq(usdc.balanceOf(address(acct)), 725e6);
+        assertEq(usdc.balanceOf(address(acct)), 735e6);
+    }
+
+    function test_bid_delegateAboveFormula_rejected() public {
+        // An agent bidding far above the protocol's Ask could sell its own tokens into its
+        // own bid and drain the LP's USDC: a delegate's bid is capped at formulaQuote.
+        uint256 agentKey = 0xA6E;
+        bytes32 role = keccak256("QUOTE_SIGNER");
+        address bc = address(0xBC);
+        MockBloxAccount acct = new MockBloxAccount(address(this), bc, 1 days);
+        usdc.mint(address(acct), 10_000e6);
+        vm.startPrank(bc);
+        acct.createRole(role);
+        acct.addWallet(role, vm.addr(agentKey));
+        acct.requestAndApproveExecution(address(usdc), abi.encodeCall(IERC20.approve, (address(rfq), type(uint256).max)));
+        acct.requestAndApproveExecution(address(rfq), abi.encodeCall(RfqVault.openRange, (2500e18, 3500e18, expiry, 1e18, true)));
+        uint256 authId = rfq.nextAuthId() - 1;
+        acct.requestAndApproveExecution(address(rfq), abi.encodeCall(RfqVault.setSignerPolicy, (authId, role, 0, 0, 5e18)));
+        vm.stopPrank();
+        (uint256 formula,) = rfq.formulaQuote(authId, K, 1e18);
+        RfqVault.Bid memory b = RfqVault.Bid(authId, K, 1e18, 9_000e6, vm.getBlockTimestamp() + 60, 1);
+        bytes memory sig = _sig(agentKey, rfq.bidHash(b));
+        vm.prank(holder);
+        vm.expectRevert(abi.encodeWithSelector(RfqVault.BidAboveFormula.selector, 9_000e6, formula));
+        rfq.fillBid(b, sig, 1e18, 0);
     }
 
     function test_bid_thenCoverShort_netsTheWriter() public {

@@ -155,7 +155,10 @@ contract RfqVault is AquaApp, Ownable, EIP712 {
     struct SignerPolicy {
         bytes32 role;          // wallets holding this role on r.lp (a Bloxchain account) may sign for it; 0 = only r.lp
         uint16 floorBps;       // a fill's LP premium must be >= floorBps/1e4 x formulaQuote's; 0 = off
-        uint32 maxQuoteLife;   // a quote's ttl may be at most this many seconds after the fill; 0 = off
+        // The ttl may be at most this many seconds after the fill; 0 = off. This bounds the quote's remaining
+        // validity at fill, not when it was signed: a quote carries no issue time, so one signed long ago with
+        // a far ttl can fill once its ttl is near. The floor is what bounds a stale price.
+        uint32 maxQuoteLife;
         uint128 dailyCap;      // option units filled per UTC day on the range; 0 = off
         uint64 day;            // day index of filledToday
         uint128 filledToday;
@@ -188,6 +191,8 @@ contract RfqVault is AquaApp, Ownable, EIP712 {
     error DailyCapExceeded();
     error NotTighter();
     error NotSigner();
+    error BidAboveFormula(uint256 proceeds, uint256 formulaLpPremium);
+    error RoleNeedsLimit();
 
     event RangeOpened(uint256 indexed authId, address indexed lp, uint256 strikeMin, uint256 strikeMax, uint256 expiry, bool isCall, uint256 maxCollateral);
     event RangeRevoked(uint256 indexed authId);
@@ -335,6 +340,9 @@ contract RfqVault is AquaApp, Ownable, EIP712 {
         external
     {
         require(ranges[authId].lp == msg.sender, NotLp());
+        // A delegate with neither a price floor nor a daily cap could sign zero-premium quotes against
+        // the LP's collateral, so a role must come with at least one of them.
+        require(role == bytes32(0) || floorBps != 0 || dailyCap != 0, RoleNeedsLimit());
         SignerPolicy storage sp = signerPolicy[authId];
         sp.role = role;
         sp.floorBps = floorBps;
@@ -475,8 +483,9 @@ contract RfqVault is AquaApp, Ownable, EIP712 {
     /// RfqVault token: it is looked up here, never passed in) to the LP and
     /// receives `pricePerUnit x amount` from the LP's wallet, fee-free. Same
     /// signer rules (LP or A5a delegate), ttl, size cap and single-use nonce
-    /// as {fill}; the range's quote lifetime and daily cap apply too. The LP
-    /// can then {coverShort} against its own shorts in the series.
+    /// as {fill}; the range's quote lifetime and daily cap apply too. A
+    /// delegate's bid may not pay more than {formulaQuote}'s LP premium. The
+    /// LP can then {coverShort} against its own shorts in the series.
     function fillBid(Bid calldata b, bytes calldata signature, uint256 amount, uint256 minProceeds)
         external
         returns (uint256 proceeds)
@@ -501,6 +510,13 @@ contract RfqVault is AquaApp, Ownable, EIP712 {
 
         proceeds = (b.pricePerUnit * amount) / 1e18;
         require(proceeds >= minProceeds, PremiumAboveMax());
+        // A delegate (an agent) must not bid above the protocol's own Ask for the same
+        // option: otherwise it could sell its own tokens into its own bid and drain the
+        // LP's USDC. Fails closed when the formula cannot quote. The LP's own bids are free.
+        if (signer != r.lp) {
+            (uint256 formulaPremium,) = formulaQuote(b.authId, b.strike, amount);
+            require(proceeds <= formulaPremium, BidAboveFormula(proceeds, formulaPremium));
+        }
         IERC20(token).safeTransferFrom(msg.sender, r.lp, amount);
         if (proceeds > 0) IERC20(r.premiumToken).safeTransferFrom(r.lp, msg.sender, proceeds);
         emit BidFilled(digest, b.authId, msg.sender, token, amount, proceeds);

@@ -125,6 +125,7 @@ async function main() {
         await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "anvil_setCode", params: [address, "0x"] }) });
       }
     }
+    const startBlock = await makeClients(RPC, CHAIN_ID).publicClient.getBlockNumber(); // log scans start here (a fork has history upstream)
     const a = deploySmile();
     const deployer = makeClients(RPC, CHAIN_ID, KEYS[0]);
     if (REMOTE) {
@@ -196,12 +197,12 @@ async function main() {
       const [app, strategy, tokens, amounts] = await deployer.publicClient.readContract({ address: rfq, abi: RFQ_ABI, functionName: "getShipParams", args: [authId] });
       await accountCall(blox, a.NEXT_PUBLIC_AQUA, AQUA_ABI, "ship", [app, strategy, tokens, amounts]);
       await accountCall(blox, rfq, RFQ_ABI, "setSignerPolicy", [authId, ROLE, 9000, 120, 0n]);
-      aRange = { authId, lpKey: KEYS[8] };
+      aRange = { authId, lpKey: KEYS[8], fromBlock: startBlock };
       console.log(`  A's LP is Bloxchain BasicAccount ${blox.account} (official factory ${blox.factory}), owner ${owner.account.address}`);
       console.log(`  range #${authId} owned by the account; A signs with ${signer} (${ROLE_NAME}: ${await hasSignerRole(blox, signer)}); floor 90%, max quote life 120 s`);
     }
     const A = createAgent({ ...common, name: "agent-A", persona: "A", lpKey: KEYS[1], hedgeKey: KEYS[2], strikes: [3000], boardPort: 8601, floorBps: 9000, logPath: logs.A, ...(BLOX ? { ...aRange, floorBps: undefined } : {}) });
-    const B = createAgent({ ...common, name: "agent-B", persona: "B", lpKey: KEYS[4], hedgeKey: KEYS[5], strikes: [3000, 3200], boardPort: 8602, logPath: logs.B, bids: true, openInterest: openInterestSource({ subgraphUrl: process.env.SUBGRAPH_URL, publicClient: deployer.publicClient, rfq }), model: modelConfigFromEnv() ? createModelAdjuster({ ...modelConfigFromEnv(), refreshSec: 3600 }) : undefined });
+    const B = createAgent({ ...common, name: "agent-B", persona: "B", lpKey: KEYS[4], hedgeKey: KEYS[5], strikes: [3000, 3200], boardPort: 8602, logPath: logs.B, bids: true, openInterest: openInterestSource({ subgraphUrl: process.env.SUBGRAPH_URL, publicClient: deployer.publicClient, rfq, fromBlock: startBlock }), model: modelConfigFromEnv() ? createModelAdjuster({ ...modelConfigFromEnv(), refreshSec: 3600 }) : undefined });
     console.log(modelConfigFromEnv() ? `B's σ view: LLM ${modelConfigFromEnv().model} (clamped to ±5 vol pts)` : "B's σ view: deterministic fallback (set OPENROUTER_API_KEY, or npm run demo:llm)");
     agents.push(A, B);
     await A.start();

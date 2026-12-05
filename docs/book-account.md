@@ -14,7 +14,7 @@ A book belongs to one writer and one expiry. It holds:
 
 The writer, or one agent the writer names, can:
 
-- sell options by signing quotes (EIP-712; contract wallets work through ERC-1271);
+- sell options by signing quotes (EIP-712; contract wallets work through ERC-1271), within a daily cap on the units it sells (`setSellCap`, zero until the writer sets one). The agent cannot fill its own quote. The writer's own quotes are not capped;
 - buy RfqVault options for the book, within a daily spending cap;
 - swap WETH and USDC on Uniswap, within a slippage limit set against the oracle price.
 
@@ -28,7 +28,7 @@ At settlement price S, the book is worth
 
 V is a straight line between strikes, so it only needs checking at a few points. V must be non-negative at S = 0 and at every strike. Above the top strike, the slope (WETH + long calls - short calls) must be non-negative.
 
-Every sale, purchase, swap, cover and withdrawal re-checks the rule, and any action that would break it reverts. Short payoffs are rounded up. Each RfqVault long adds 1 micro-USDC of margin, for the rounding when it is redeemed.
+Every sale, purchase, long deposit, swap, cover and withdrawal re-checks the rule, and any action that would break it reverts. Short payoffs are rounded up. Each RfqVault long adds 1 micro-USDC of margin, for the rounding when it is redeemed.
 
 ## What qualifies
 
@@ -71,6 +71,8 @@ The views `worstCase`, `freeUsdc`, `freeWeth` and `bookValueAt` show the collate
 
 **Takeover.** The liquidator adds collateral until the book passes the full worst-case rule. The liquidator then becomes the book's owner (withdrawals, signing, agent), the book leaves stress mode, and the original writer loses control.
 
+**Parameters per book.** The stress parameters (`stressSigma`, `volShift`, `bufferBps`) are snapshotted when a book opts in, and `stressParamsOf` reads a book's snapshot. The owner's `setStressParams` changes apply only to books opened afterwards. An open book is never repriced, so the owner cannot push it into liquidation by changing them.
+
 **Demo numbers.** Spot 3,000, a 30-day 3,000 call sold for about $269:
 - The Fix 4 book rejects a 0.55 WETH hedge.
 - The stress book accepts it, and the writer can even withdraw down to about 0.25 WETH before the +30%, high-vol point binds.
@@ -95,6 +97,6 @@ The writer can withdraw whatever exceeds the payoff owed on every outstanding op
 
 - **One expiry per book.** WETH and USDC are not shared across expiries.
 - **Matching settlement prices.** The book values its longs at its own settlement price. It assumes the RfqVault settles them at the same price, which holds when both use the first Chainlink round after expiry. A forwarder-set price that differs would break that assumption.
-- **No limit on swap count.** Slippage is capped per swap, but not the number of swaps. An agent could lose up to the slippage limit on each one; the daily cap applies only to buying longs.
+- **No limit on swap count.** Slippage is capped per swap, but not the number of swaps. An agent could lose up to the slippage limit on each one; the daily caps cover buying longs (`dailyBuyCap`) and selling by quote (`dailySellCap`), not swaps.
 - **Longs cannot be withdrawn before settlement.**
 - **At most 16 strikes and 16 long holdings per book.**

@@ -32,8 +32,9 @@ export async function subgraphOpenInterest(url, expiry, fetchFn = fetch) {
 }
 
 /** The same numbers from RfqVault's events (no indexer needed). */
-export async function chainOpenInterest(publicClient, rfq, expiry) {
-  const logs = await publicClient.getLogs({ address: rfq, fromBlock: 0n, toBlock: "latest" });
+export async function chainOpenInterest(publicClient, rfq, expiry, fromBlock = 0n) {
+  // ponytail: rescans from fromBlock on every call; fine on a demo chain, use the subgraph on a real one.
+  const logs = await publicClient.getLogs({ address: rfq, fromBlock, toBlock: "latest" });
   const abi = [...RFQ_ABI, ...EXTRA_ABI];
   const rangeExpiry = new Map(); // authId -> expiry, isCall
   const tokenStrike = new Map(); // option token -> strike, for our expiry's calls only
@@ -61,12 +62,12 @@ export async function chainOpenInterest(publicClient, rfq, expiry) {
 }
 
 /** `read(expiry)` -> { source, byStrike }: the subgraph when configured and reachable, else RfqVault's events. */
-export function openInterestSource({ subgraphUrl, publicClient, rfq, fetchFn = fetch }) {
+export function openInterestSource({ subgraphUrl, publicClient, rfq, fromBlock = 0n, fetchFn = fetch }) {
   return async (expiry) => {
     if (subgraphUrl) {
       try { return { source: "subgraph", byStrike: await subgraphOpenInterest(subgraphUrl, expiry, fetchFn) }; }
       catch (e) { if (!publicClient) throw e; /* fall through to the chain */ }
     }
-    return { source: "rfq-events", byStrike: await chainOpenInterest(publicClient, rfq, expiry) };
+    return { source: "rfq-events", byStrike: await chainOpenInterest(publicClient, rfq, expiry, fromBlock) };
   };
 }
