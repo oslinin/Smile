@@ -1,6 +1,6 @@
 # Video script: Smile at Agentic Markets 2026 (5:00)
 
-What the video must land, in order: **Smile's vision** (options where collateral never leaves the LP's wallet, priced fairly, so professional market makers, human or agent, can work on-chain); **the agents** (two competing market makers that price, hedge, learn and stay inside on-chain limits); **the sponsors** (ParticleCS's Bloxchain holds the agent's leash; Hedera keeps the audit trail). Every number below is from the deterministic demo run or the app on Anvil (December 5).
+What the video must land, in order: **Smile's vision** (options where collateral never leaves the LP's wallet, priced fairly, so professional market makers, human or agent, can work on-chain); **the agents** (two competing market makers that price, hedge, learn and stay inside on-chain limits); **the sponsors** (ParticleCS's Bloxchain holds the agent's leash; Hedera keeps the audit trail; the agents hedge on Uniswap, live on Unichain). Every number below is from the deterministic demo run or the app on Anvil (December 5).
 
 Outcome and limitations: [submission-agentic-markets.md](submission-agentic-markets.md).
 
@@ -10,7 +10,7 @@ Outcome and limitations: [submission-agentic-markets.md](submission-agentic-mark
 2. **Two-agent demo:** in a second terminal, `cd agents && sh link-viem.sh`. Do a dry run of `npm run demo` so the output is warm; record a fresh run with `DEMO_PAUSE=5 npm run demo` and the app's **Agents** tab (Live) beside the terminal: the cards fill in as the agents act.
 3. **Bloxchain (the Leash, live on Sepolia):** the local app (`cd frontend && npm run dev`), network picker on **Sepolia**, **Agents** tab: the Leash panel is at the top. Its buttons send real Sepolia transactions (each takes 15–40 s; cut the waits). Budget: the floor only ratchets up within a day and the daily cap is 5 fills (UTC day), so rehearse with "Revoke / Re-grant" and the stale quote (neither uses the cap), and press "Tighten" at most once on camera. Fallback: `npm run demo:blox` (mainnet fork).
 4. **Hedera:** open https://hashscan.io/testnet/topic/0.0.11746620 in a browser tab, and the app with the network picker on **Hedera Testnet**, Agents tab (source: Hedera topic).
-5. **Unichain:** a tab on A's Uniswap hedge: https://sepolia.uniscan.xyz/tx/ (from the app's Receipts tab on **Unichain Sepolia**).
+5. **Unichain:** a tab on A's Uniswap hedge: https://sepolia.uniscan.xyz/tx/0xc65270e2ebdcb62d1b41ff5b6edb0fbd3b7969390055b867f3356ebda34c634e (also in the app's Receipts tab on **Unichain Sepolia**).
 6. Terminal font large (16 pt+), browser zoom 110%, close everything else. Book tab: deposit $2,000 and opt into stress margin before recording, so the on-camera step is just the sale.
 
 ## The run
@@ -65,11 +65,12 @@ Outcome and limitations: [submission-agentic-markets.md](submission-agentic-mark
 
 - **ParticleCS / Bloxchain:** "official Bloxchain contracts", "the agent holds a signer role and can't move funds", "time-locked loosening, instant tightening", "revoke stops the next quote". Show `QuoteBelowFloor` and `BadSigner`.
 - **Hedera:** "Hedera Consensus Service", "every decision, in order", "Hedera testnet", "SaucerSwap checked before every hedge", the topic id 0.0.11746620 on screen, "never blocks trading".
-- Infrastructure, named once: 1inch Aqua (just-in-time collateral), Uniswap (A's hedge, real V3 on Unichain Sepolia), Pyth and Chainlink (oracles), Deribit (the surface).
+- **Uniswap:** "the agents hedge every option on Uniswap", "live on Unichain", "Uniswap's own router, a real V3 pool", "the fair price lives in a Uniswap v4 hook". Show the uniscan tab and an agent's hedge-position box.
+- Infrastructure, named once: 1inch Aqua (just-in-time collateral), Pyth and Chainlink (oracles), Deribit (the surface).
 
 ## Be honest on camera
 
-- The demo's Uniswap and Aave are local stand-ins with the same interfaces (the Uniswap legs pass against the real router on a fork).
+- On Anvil the Uniswap and Aave are local stand-ins with the same interfaces. On Unichain Sepolia and Sepolia the swaps are real Uniswap V3 (our pools, official factory and router); the Aave borrow is a stand-in everywhere.
 - The vol surface in the demo is a synthetic fixture so the numbers repeat.
 - Both testnets use mock WETH/USDC and a settable oracle; on Hedera the hedge runs on the stand-in because SaucerSwap's testnet has no ETH pool.
 - Sepolia and Arc still run version 2's contracts (Sepolia's gas rules no longer fit the v3 vaults).
