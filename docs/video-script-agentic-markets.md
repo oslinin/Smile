@@ -65,7 +65,7 @@ Outcome and limitations: [submission-agentic-markets.md](submission-agentic-mark
 
 - **ParticleCS / Bloxchain:** "official Bloxchain contracts", "the agent holds a signer role and can't move funds", "time-locked loosening, instant tightening", "revoke stops the next quote". Show `QuoteBelowFloor` and `BadSigner`.
 - **Hedera:** "Hedera Consensus Service", "every decision, in order", "Hedera testnet", "SaucerSwap checked before every hedge", the topic id 0.0.11746620 on screen, "never blocks trading".
-- **Uniswap:** "the agents hedge every option on Uniswap", "live on Unichain", "Uniswap's own router, a real V3 pool", "the fair price lives in a Uniswap v4 hook". Show the uniscan tab and an agent's hedge-position box.
+- **Uniswap:** "the agents hedge every option on Uniswap", "live on Unichain", "Uniswap's own router, a real V3 pool", "the vol surface is a Uniswap v4-style hook" (it implements the v4 hook interface; on the testnets it is not attached to a v4 pool, so don't say it is). Show the uniscan tab and an agent's hedge-position box.
 - Infrastructure, named once: 1inch Aqua (just-in-time collateral), Pyth and Chainlink (oracles), Deribit (the surface).
 
 ## Be honest on camera
