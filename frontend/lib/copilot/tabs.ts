@@ -4,7 +4,7 @@
 // Shared by the client (starters) and the server (prompt).
 
 export type TabId =
-  | "story" | "chain" | "income" | "lp-auth" | "spreads" | "margin" | "risk" | "rfq" | "book" | "lp-position" | "surface" | "proof";
+  | "story" | "chain" | "income" | "lp-auth" | "spreads" | "margin" | "risk" | "rfq" | "book" | "agents" | "lp-position" | "surface" | "proof";
 
 export interface TabBriefing {
   label: string;
@@ -80,6 +80,13 @@ export const TABS: Record<TabId, TabBriefing> = {
     docs: ["guide/rfq-rfqvault"],
     suggest: "Explain why a covered call locks nothing extra (the WETH covers every price) and why a partial hedge needs Fix 5's stress tier, using the panel's numbers.",
     starters: ["Why does my book lock less than full collateral?", "What does the stress test check?", "When would a stress book get a margin call?"],
+  },
+  agents: {
+    label: "Agents",
+    shows: "The agent market makers' decision logs, live from this machine (agents/logs) or from the Hedera Consensus Service topic they mirror to. Agent A trades off delta: net delta against the ±0.1 ETH no-trade band, gamma, vega, and its hedges and their venue (Uniswap, or SaucerSwap on Hedera). Agent B reads the FOMC/CPI calendar, configured headlines and open interest from The Graph (or RfqVault events) to shift σ, up to ±5 vol points (an LLM when configured, else rules). Both show their signed quotes, fills, markouts and a decision feed.",
+    docs: ["guide/rfq-rfqvault"],
+    suggest: "Walk through one agent's loop with the panel's numbers: data → σ → quote → fill → delta → hedge → markout. Stress that the LLM may only move σ within ±5 vol points; Greeks, hedge size and limits are deterministic code.",
+    starters: ["Why did agent A hedge?", "What moved agent B's σ?", "Why do A and B quote different prices?"],
   },
   "lp-position": {
     label: "My Positions",

@@ -12,9 +12,10 @@ import { loadSurface, fitFor, sigmaFromFit } from "./lib/surface.mjs";
 import { adjustHalfSpread, bookDomain, signBookQuote, priceAsk, priceBid, rfqDomain, signBid, signQuote, strikeWad, usdToBidPerUnit, usdToPremiumPerUnit } from "./lib/quotes.mjs";
 import { DEFAULT_LIMITS, decideHedge, planLegs, minOut, collateralForShort } from "./lib/hedge.mjs";
 import { createLog, readLog } from "./lib/log.mjs";
-import { createModelAdjuster, modelConfigFromEnv } from "./lib/model.mjs";
+import { createModelAdjuster, eventsUntil, modelConfigFromEnv } from "./lib/model.mjs";
 import { openInterestSource } from "./lib/oi.mjs";
 import { startBoard } from "./lib/board.mjs";
+import { SAUCER_ABI, saucerQuote } from "./lib/venues.mjs";
 import { AAVE_ABI, AQUA_ABI, BOOK_ABI, ERC20_ABI, RFQ_ABI, ROUTER_ABI, makeClients, readSpot, send } from "./lib/chain.mjs";
 
 const WAD = 10n ** 18n;
@@ -99,12 +100,15 @@ export function createAgent(cfg) {
   function sigmaFor(strike, expiry, spot) {
     const fit = fitFor(state.surface, expiry);
     let s = sigmaFromFit(fit, spot, strike);
-    if (cfg.persona === "B") {
-      const m = cfg.model?.get(strike);
-      s += clampAdjust(m ? m.shift : cfg.adjust ? cfg.adjust({ strike, expiry, spot }) : fallbackAdjust({ openInterest: oiAt(strike) }));
-    }
+    if (cfg.persona === "B") s += viewShift(strike, expiry, spot);
     if (cfg.sigmaOverride) s = cfg.sigmaOverride; // demo only: the off-market quote
     return s;
+  }
+
+  /** Persona B's clamped σ shift: the LLM's answer when it has one, else the rules. */
+  function viewShift(strike, expiry, spot) {
+    const m = cfg.model?.get(strike);
+    return clampAdjust(m ? m.shift : cfg.adjust ? cfg.adjust({ strike, expiry, spot }) : fallbackAdjust({ openInterest: oiAt(strike) }));
   }
 
   /** Market-wide open interest at `strike` when a source is configured, else this agent's own shorts. */
@@ -114,6 +118,7 @@ export function createAgent(cfg) {
   async function readOpenInterest() {
     try {
       const { source, byStrike } = await cfg.openInterest(state.expiry);
+      state.oiSource = source;
       const key = JSON.stringify([...byStrike]);
       if (key !== state.marketOIKey) log.write("oi", { source, byStrike: Object.fromEntries(byStrike), reason: `market open interest (${source}): ${[...byStrike].map(([k, v]) => `${k}: ${v}`).join(", ") || "none"}` });
       state.marketOI = byStrike;
@@ -131,6 +136,21 @@ export function createAgent(cfg) {
       if (r.cached) continue;
       if (r.error) log.write("model", { strike: K, model: cfg.model.model, error: r.error, reason: `model unavailable, fallback σ shift: ${r.error}` });
       else log.write("model", { strike: K, model: r.model, volPoints: +(r.shift * 100).toFixed(2), applied: +(clampAdjust(r.shift) * 100).toFixed(2), reason: `model: ${(r.shift * 100).toFixed(1)} vol pts (clamped ${(clampAdjust(r.shift) * 100).toFixed(1)}): ${r.reason}` });
+    }
+  }
+
+  /** Persona B: what its σ view is built from (calendar, headlines, open interest), logged when it changes. */
+  function logView(now) {
+    const events = eventsUntil(state.expiry, now);
+    const news = cfg.news ?? [];
+    for (const K of cfg.strikes) {
+      const m = cfg.model?.get(K);
+      const shift = viewShift(K, state.expiry);
+      const view = { strike: K, events, news, oiSource: state.oiSource ?? "own fills", marketOI: oiAt(K), ownShort: shortUnitsAt(state.positions, K, true), source: m ? "llm" : "rules", volPoints: +(shift * 100).toFixed(2) };
+      const key = JSON.stringify(view);
+      if (state.viewKey?.[K] === key) continue;
+      (state.viewKey ??= {})[K] = key;
+      log.write("view", { ...view, reason: `K=${K}: ${events.length} scheduled events before expiry, ${news.length} headlines, open interest ${view.marketOI} (${view.oiSource}) -> σ ${shift >= 0 ? "+" : ""}${(shift * 100).toFixed(1)} vol pts (${m ? "LLM" : "rules: +4 base, +0.5 per option of open interest"})` });
     }
   }
 
@@ -169,6 +189,7 @@ export function createAgent(cfg) {
     markToMarket(spot, now);
     if (cfg.persona === "B" && cfg.openInterest) await readOpenInterest();
     if (cfg.persona === "B" && cfg.model) await askModel(spot, now);
+    if (cfg.persona === "B") logView(now);
     const domain = book ? bookDomain(cfg.chainId, book.address) : rfqDomain(cfg.chainId, a.rfq);
     const quotes = [];
     const bids = [];
@@ -195,7 +216,7 @@ export function createAgent(cfg) {
         const bid = { authId: state.authId, strike: strikeWad(K), maxAmount: quote.maxAmount, pricePerUnit: usdToBidPerUnit(bidUsd), ttl: quote.ttl, nonce: state.nonce++ };
         bids.push({ strike: K, isCall: true, expiry: state.expiry, sigma, fair: g.price, bidUsd, bid, signature: await signBid(lp.account, domain, bid) });
       }
-      log.write("quote", { strike: K, spot, sigma: +sigma.toFixed(4), fair: +g.price.toFixed(2), mid: +px.mid.toFixed(2), ask: +px.ask.toFixed(2), delta: +g.delta.toFixed(4), skew: px.skew, ttl: quote.ttl, nonce: quote.nonce, reason: `K=${K} σ=${(sigma * 100).toFixed(1)}% fair $${g.price.toFixed(2)} ask $${px.ask.toFixed(2)}` });
+      log.write("quote", { strike: K, spot, sigma: +sigma.toFixed(4), fair: +g.price.toFixed(2), mid: +px.mid.toFixed(2), ask: +px.ask.toFixed(2), ...(bidUsd ? { bid: +bidUsd.toFixed(2) } : {}), delta: +g.delta.toFixed(4), skew: px.skew, ttl: quote.ttl, nonce: quote.nonce, reason: `K=${K} σ=${(sigma * 100).toFixed(1)}% fair $${g.price.toFixed(2)}${bidUsd ? ` bid $${bidUsd.toFixed(2)}` : ""} ask $${px.ask.toFixed(2)}` });
     }
     state.quotes = quotes;
     state.bids = bids;
@@ -323,8 +344,21 @@ export function createAgent(cfg) {
     const ethWei = BigInt(Math.round(leg.eth * 1e9)) * 10n ** 9n;
     const swap = async (wethToUsdc, amountIn) => {
       const [tin, tout] = wethToUsdc ? [a.weth, a.usdc] : [a.usdc, a.weth];
-      await send(hedger, { address: tin, abi: ERC20_ABI, functionName: "approve", args: [a.router, amountIn] });
       const mo = minOut({ amountIn, spot, wethToUsdc, slippageBps: limits.slippageBps });
+      if (cfg.saucerswap) {
+        // Hedera: try SaucerSwap first; route there only if it quotes at least minOut.
+        const ss = cfg.saucerswap;
+        const q = await saucerQuote(hedger.publicClient, ss, { tokenIn: tin, tokenOut: tout, amountIn });
+        const use = q.ok && q.amountOut >= mo;
+        log.write("venue", { venue: "saucerswap", ok: q.ok, used: use, amountIn, amountOut: q.amountOut, minOut: mo, reason: use ? q.reason : `${q.ok ? `quote ${q.amountOut} below minOut ${mo}` : q.reason}; hedging on the fallback router` });
+        if (use) {
+          await send(hedger, { address: tin, abi: ERC20_ABI, functionName: "approve", args: [ss.router, amountIn] });
+          const deadline = (await hedger.publicClient.getBlock()).timestamp + 300n;
+          const { hash } = await send(hedger, { address: ss.router, abi: SAUCER_ABI, functionName: "exactInputSingle", args: [{ tokenIn: tin, tokenOut: tout, fee: ss.fee ?? 3000, recipient: me, deadline, amountIn, amountOutMinimum: mo, sqrtPriceLimitX96: 0n }] });
+          return hash;
+        }
+      }
+      await send(hedger, { address: tin, abi: ERC20_ABI, functionName: "approve", args: [a.router, amountIn] });
       const { hash } = await send(hedger, { address: a.router, abi: ROUTER_ABI, functionName: "exactInputSingle", args: [{ tokenIn: tin, tokenOut: tout, fee: cfg.poolFee ?? 500, recipient: me, amountIn, amountOutMinimum: mo, sqrtPriceLimitX96: 0n }] });
       return hash;
     };
@@ -483,6 +517,7 @@ export function configFromEnv(env = process.env) {
     fixturePath: new URL("./fixtures/deribit-eth-synthetic.json", import.meta.url).pathname,
     logPath: env.LOG_PATH ?? `logs/${name}.jsonl`,
     openInterest: env.PERSONA === "B" ? openInterestSource({ subgraphUrl: env.SUBGRAPH_URL, publicClient: makeClients(env.RPC_URL ?? "http://127.0.0.1:8545", Number(env.CHAIN_ID ?? 31337)).publicClient, rfq: env.RFQ_VAULT }) : undefined,
+    news: (env.AGENT_NEWS ?? "").split("|").map((x) => x.trim()).filter(Boolean),
     model: env.PERSONA === "B" && modelConfigFromEnv(env) ? createModelAdjuster({ ...modelConfigFromEnv(env), news: (env.AGENT_NEWS ?? "").split("|").map((x) => x.trim()).filter(Boolean) }) : undefined,
   };
 }

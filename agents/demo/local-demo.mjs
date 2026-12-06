@@ -27,6 +27,7 @@ import { createModelAdjuster, modelConfigFromEnv } from "../lib/model.mjs";
 import { openInterestSource } from "../lib/oi.mjs";
 import { bestAsk, bestBid, fetchBoard, fillQuote, sellIntoBid } from "../taker.mjs";
 import { AAVE_ABI, AQUA_ABI, ERC20_ABI, ORACLE_ABI, RFQ_ABI, makeClients, send } from "../lib/chain.mjs";
+import { SAUCERSWAP_TESTNET, saucerQuote } from "../lib/venues.mjs";
 import { createTopic, hashscanTopic, hcsSink, hederaClient, topicSubmitter } from "../lib/hcs.mjs";
 import { bsPrice } from "../lib/pricing.mjs";
 import { ROLE, ROLE_NAME, accountCall, hasSignerRole, lockLoosening, provisionAccount, revokeSigner } from "../lib/blox.mjs";
@@ -63,7 +64,8 @@ if (REMOTE) {
   for (let i = 1; i < KEYS.length; i++) KEYS[i] = keccak256(concat([KEYS[0], numberToHex(i, { size: 32 })]));
 }
 
-const step = (n, s) => console.log(`\n── ${n}. ${s} ${"─".repeat(Math.max(0, 70 - s.length))}`);
+// DEMO_PAUSE=<seconds> waits before each step, so the Agents tab can be narrated as the agents act.
+const step = async (n, s) => { if (Number(process.env.DEMO_PAUSE) > 0) await new Promise((r) => setTimeout(r, Number(process.env.DEMO_PAUSE) * 1000)); console.log(`\n── ${n}. ${s} ${"─".repeat(Math.max(0, 70 - s.length))}`); };
 const usd = (x) => `$${Number(x).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 async function waitForRpc(url, ms = 15000) {
@@ -118,7 +120,7 @@ async function main() {
   const logs = { A: join(HERE, "..", "logs", "demo-agent-A.jsonl"), B: join(HERE, "..", "logs", "demo-agent-B.jsonl"), C: join(HERE, "..", "logs", "demo-agent-C.jsonl") };
   for (const p of Object.values(logs)) rmSync(p, { force: true });
 
-  step(1, "Start anvil; deploy Smile, the Uniswap/Aave mocks and BookVault (Fix 4)");
+  await step(1, "Start anvil; deploy Smile, the Uniswap/Aave mocks and BookVault (Fix 4)");
   const anvil = REMOTE ? undefined : spawn(process.env.ANVIL ?? "anvil", ["--port", String(PORT), "--silent", ...(FORK_URL ? ["--fork-url", FORK_URL, "--chain-id", String(CHAIN_ID), "--gas-limit", "60000000"] : [])], { stdio: "ignore" });
   const cleanup = () => { try { anvil?.kill("SIGTERM"); } catch { /* gone */ } };
   process.on("exit", cleanup);
@@ -176,6 +178,17 @@ async function main() {
     await send(deployer, { address: oracle, abi: ORACLE_ABI, functionName: "setAnswer", args: [3000n * 10n ** 8n] }); // fresh price
     console.log(`RfqVault  ${rfq}\nBookVault ${book}\nrouter    ${router} (DemoSwapRouter, Uniswap-shaped)\nAave      ${aavePool} (DemoAavePool, Aave V3-shaped)\nspot      $3,000`);
 
+    // Hedera: SaucerSwap is the hedge venue (Uniswap's role on other chains). Its testnet has no
+    // ETH pool and takes only HTS tokens, so the agents quote it before each hedge, log the result
+    // (to HCS too) and fall back to the stand-in router. SAUCERSWAP=0 turns it off.
+    const saucerswap = (CHAIN_ID === 296 && process.env.SAUCERSWAP !== "0") || process.env.SAUCERSWAP === "1" ? SAUCERSWAP_TESTNET : undefined;
+    if (saucerswap) {
+      const pc = deployer.publicClient;
+      const live = await saucerQuote(pc, saucerswap, { tokenIn: saucerswap.usdc, tokenOut: saucerswap.whbar, amountIn: 10n * E6 });
+      const eth = await saucerQuote(pc, saucerswap, { tokenIn: usdc, tokenOut: weth, amountIn: 1000n * E6 });
+      console.log(`SaucerSwap V2 (router ${saucerswap.router}): 10 USDC -> ${live.ok ? (Number(live.amountOut) / 1e8).toFixed(4) + " HBAR" : live.reason}; WETH/USDC: ${eth.ok ? "pool found" : eth.reason}`);
+    }
+
     if (process.env.HCS_TOPIC || process.env.HCS_CREATE) {
       const net = process.env.HEDERA_NETWORK ?? "testnet";
       const h = await hederaClient({ privateKey: KEYS[0], network: net });
@@ -184,14 +197,14 @@ async function main() {
       console.log(`decision log on HCS: topic ${topic}  ${hashscanTopic(net, topic)}`);
     }
 
-    step(2, "Agents A and B open and ship their own RfqVault ranges");
+    await step(2, "Agents A and B open and ship their own RfqVault ranges");
     const expiry = Math.floor(Date.now() / 1000) + 30 * 86400;
     const common = {
       rpcUrl: RPC, chainId: CHAIN_ID, addresses: { rfq, aqua: a.NEXT_PUBLIC_AQUA, usdc, weth, oracle, router, aavePool },
       expiry, range: { strikeMin: 2500, strikeMax: 3500, capacityWeth: 3 }, halfSpread: 0.006, ttlSec: 45,
       fixturePath: join(HERE, "..", "fixtures", "deribit-eth-synthetic.json"), liveData: false,
       limits: { band: 0.1, maxHedgeEth: 2, slippageBps: 50, minHealthFactor: 1.5, dailyCostBudgetUsd: 100 },
-      logSink: hcs?.sink,
+      logSink: hcs?.sink, saucerswap,
     };
     let blox, aRange = {};
     if (BLOX) {
@@ -219,7 +232,7 @@ async function main() {
     await A.start();
     await B.start();
 
-    step(3, "Both price, sign and serve quotes");
+    await step(3, "Both price, sign and serve quotes");
     await A.tick();
     await B.tick();
     const boards = async () => Promise.all([8601, 8602].map((p) => fetchBoard(`http://127.0.0.1:${p}/quotes`)));
@@ -232,14 +245,14 @@ async function main() {
     const bidBefore = bidOf(bB).bidUsd;
     const askBefore = { A: atm(bA).ask, B: atm(bB).ask };
 
-    step(4, "Flow 1: a taker buys the call from the lower Ask (A); A hedges on Uniswap");
+    await step(4, "Flow 1: a taker buys the call from the lower Ask (A); A hedges on Uniswap");
     const best = bestAsk([bA, bB], 3000, 1);
     const f1 = await fillQuote({ clients: taker, rfq, usdc, quote: best.quote, signature: best.signature, units: 1 });
     console.log(`  taker filled ${best.agent}: ${usd(f1.lpPremium)} + 1% fee ${usd(f1.fee)} = ${usd(f1.total)} (formula Ask ${usd(f1.formula)})`);
     const tA = await A.tick();
     console.log(`  A: net delta ${tA.hedge.risk.delta.toFixed(3)} ETH -> ${tA.hedge.decision.action} ${tA.hedge.decision.eth.toFixed(4)} ETH; hedge holds ${A.state.hedge.held.toFixed(4)} WETH`);
 
-    step(5, "Flow 2: the taker sells the call into B's Bid (A6a, fee-free); B shorts ETH on Aave");
+    await step(5, "Flow 2: the taker sells the call into B's Bid (A6a, fee-free); B shorts ETH on Aave");
     [bA, bB] = await boards();
     const bb = bestBid([bA, bB], 3000, 1);
     const f2 = await sellIntoBid({ clients: taker, rfq, bid: bb.bid, signature: bb.signature, units: 1, expiry });
@@ -248,7 +261,7 @@ async function main() {
     const acct = await B.hedger.publicClient.readContract({ address: aavePool, abi: AAVE_ABI, functionName: "getUserAccountData", args: [B.hedger.account.address] });
     console.log(`  B: net delta ${tB.hedge.risk.delta.toFixed(3)} ETH -> ${tB.hedge.decision.action} ${tB.hedge.decision.eth.toFixed(4)} ETH; Aave debt ${B.state.hedge.debt.toFixed(4)} WETH, health factor ${(Number(acct[5]) / 1e18).toFixed(2)}`);
 
-    step(6, "Convergence: inventory skew moves A's Ask and B's Bid toward each other");
+    await step(6, "Convergence: inventory skew moves A's Ask and B's Bid toward each other");
     await A.tick();
     await B.tick();
     [bA, bB] = await boards();
@@ -257,7 +270,7 @@ async function main() {
     console.log(`  B's Bid ${usd(bidBefore)} -> ${usd(bidOf(bB).bidUsd)} (long 1 call)`);
     console.log(`  B's Bid minus A's Ask (with A's 1% fee): ${usd(gap0 - askBefore.A * 0.01)} -> ${usd(gap1 - atm(bA).ask * 0.01)}  (an arbitrage while positive)`);
 
-    step(7, "Guardrail: an off-market quote (stale 68% vol) is rejected on-chain");
+    await step(7, "Guardrail: an off-market quote (stale 68% vol) is rejected on-chain");
     const T = 30 / 365;
     const bad = priceAsk({ fair: bsPrice(3000, 3000, T, 0.68, true), spot: 3000, halfSpread: 0.006 });
     const badQuote = { authId: A.state.authId, strike: strikeWad(3000), maxAmount: E18, premiumPerUnit: usdToPremiumPerUnit(bad.ask), ttl: BigInt(Math.floor(Date.now() / 1000) + 45), nonce: 777n };
@@ -273,7 +286,7 @@ async function main() {
     }
 
     if (BLOX) {
-      step("7b", "Bloxchain: the LP revokes A's signer role; A's next quote is rejected on-chain");
+      await step("7b", "Bloxchain: the LP revokes A's signer role; A's next quote is rejected on-chain");
       await revokeSigner(blox, A.lp.account.address);
       await A.tick();
       [bA] = await boards();
@@ -288,7 +301,7 @@ async function main() {
       }
     }
 
-    step(8, "Capital relief (Fix 4): the long 3200 call releases the covering WETH");
+    await step(8, "Capital relief (Fix 4): the long 3200 call releases the covering WETH");
     for (const [token, spender, c] of [[weth, book, writer], [usdc, book, writer], [usdc, book, taker]]) await send(c, { address: token, abi: ERC20_ABI, functionName: "approve", args: [spender, maxUint256] });
     await send(writer, { address: book, abi: BOOK_ABI, functionName: "deposit", args: [BigInt(expiry), 0n, E18] });
     const sell = priceAsk({ fair: bsPrice(3000, 3000, T, 0.78, true), spot: 3000, halfSpread: 0.006 });
@@ -320,7 +333,7 @@ async function main() {
     console.log(`  withdrew 1 WETH: book now ${done.weth} WETH, ${usd(done.usdc)} USDC, rule holds: ${done.ok}`);
     console.log(`  (a partial 0.55 ETH delta hedge would count only under Fix 5's stress-tested margin)`);
 
-    step("8b", "Hedging inside the book (Fix 5): agent C sells from a stress-margin book and hedges in it");
+    await step("8b", "Hedging inside the book (Fix 5): agent C sells from a stress-margin book and hedges in it");
     const bsLib = await deployArtifact(deployer, "BlackScholes.sol", "BlackScholes", []);
     const sbook = await deployArtifact(deployer, "StressBookVault.sol", "StressBookVault", [usdc, weth, oracle, rfq, router, 500, factory, deployer.account.address], { BlackScholes: bsLib });
     const sSettle = await deployArtifact(deployer, "AquaOptionSettlement.sol", "AquaOptionSettlement", [deployer.account.address, deployer.account.address, oracle]);
@@ -358,7 +371,7 @@ async function main() {
     const s2 = await stressView();
     console.log(`  the writer withdraws ${usd(free / 1e6)}: one short call now backed by ${s2.weth.toFixed(4)} WETH + ${usd(s2.usdc)} USDC (${usd(s2.weth * 3000 + s2.usdc)}), ${s2.status}; Fix 4's full cover would lock 1 WETH (${usd(3000)})`);
 
-    step("8c", "Learning: five minutes on, spot is up 2%; each agent marks its fills to market");
+    await step("8c", "Learning: five minutes on, spot is up 2%; each agent marks its fills to market");
     await send(deployer, { address: oracle, abi: ORACLE_ABI, functionName: "setAnswer", args: [3060n * 10n ** 8n] });
     const later = Math.floor(Date.now() / 1000) + 301; // the agents' clock jumps past the 5-minute markout horizon
     const hs = (ag) => `${((ag.state.halfSpread[3000] ?? 0.006) * 100).toFixed(2)}%`;
@@ -368,7 +381,7 @@ async function main() {
     for (const [n, ag] of [["A", A], ["B", B]]) for (const r of marks(ag)) console.log(`  ${n}: ${r.reason}`);
     console.log(`  3000-strike half-spread: A ${hs(A)}, B ${hs(B)}  (a pick-off widens it; good fills ease it back to 0.60%)`);
 
-    step(9, "Summary");
+    await step(9, "Summary");
     for (const [k, p] of Object.entries(logs)) {
       const lines = readFileSync(p, "utf8").trim().split("\n").map((l) => JSON.parse(l));
       const by = (t) => lines.filter((l) => l.type === t).length;

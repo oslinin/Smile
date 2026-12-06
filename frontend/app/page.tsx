@@ -27,6 +27,7 @@ import { MarginDesk } from "@/components/MarginDesk";
 import { RfqDesk } from "@/components/RfqDesk";
 import { RfqNetting } from "@/components/RfqNetting";
 import { BookDesk } from "@/components/BookDesk";
+import { AgentDesk } from "@/components/AgentDesk";
 import { Story } from "@/components/Story";
 import { RiskMonitor } from "@/components/RiskMonitor";
 import { IncomeOneClick } from "@/components/IncomeOneClick";
@@ -142,7 +143,7 @@ export default function Home() {
   const [proposal, setProposal] = useState<{ legs: Omit<Leg, "id">[]; key: number } | null>(null);
   const [builderLegs, setBuilderLegs] = useState<Leg[]>([]);
   const [surfaceTrade, setSurfaceTrade] = useState<SurfaceTrade | null>(null);
-  const [activeTab, setActiveTab] = useState<"story" | "income" | "lp-auth" | "spreads" | "margin" | "risk" | "rfq" | "book" | "chain" | "surface" | "lp-position" | "proof">("story");
+  const [activeTab, setActiveTab] = useState<"story" | "income" | "lp-auth" | "spreads" | "margin" | "risk" | "rfq" | "book" | "agents" | "chain" | "surface" | "lp-position" | "proof">("story");
   // The builder's "Sell spread" button prefills the Spreads form and jumps to it.
   const [spreadPrefill, setSpreadPrefill] = useState<{ isCall: boolean; k1: number; k2: number; units: number; key: number } | null>(null);
   // The copilot's prepare_* cards switch to the form they prefill.
@@ -246,6 +247,7 @@ export default function Home() {
     { id: "risk",         label: "Risk Monitor", v: 2 },
     { id: "rfq",          label: "RFQ", v: 2 },
     { id: "book",         label: "Book", v: 3 },
+    { id: "agents",       label: "Agents", v: 3 },
     { id: "lp-position",  label: "My Positions", v: 1 },
     { id: "surface",      label: "Vol Surface", v: 1 },
     { id: "proof",        label: "Receipts", v: 1 },
@@ -481,6 +483,8 @@ export default function Home() {
             <RfqNetting spot={spotPrice ?? 3420} />
           </div>
         )}
+
+        {activeTab === "agents" && <AgentDesk />}
 
         {activeTab === "book" && (
           <div className="space-y-4">
