@@ -41,7 +41,7 @@ export function createAgent(cfg) {
   const mk = cfg.makeClients ?? makeClients; // the injection point for tests
   const lp = mk(cfg.rpcUrl, cfg.chainId, cfg.lpKey);
   const hedger = mk(cfg.rpcUrl, cfg.chainId, cfg.hedgeKey ?? cfg.lpKey);
-  const log = createLog(cfg.logPath ?? `logs/${name}.jsonl`, { agent: name, echo: cfg.echo ?? true, sink: cfg.logSink });
+  const log = createLog(cfg.logPath ?? `logs/${name}.jsonl`, { agent: name, echo: cfg.echo ?? true, sink: cfg.logSink, chainId: cfg.chainId });
   const limits = { ...DEFAULT_LIMITS, ...(cfg.limits ?? {}) };
   const a = cfg.addresses;
   const state = {

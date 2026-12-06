@@ -3,7 +3,7 @@
 import { useAccount, useReadContract, useBalance, usePublicClient, useWriteContract, useWaitForTransactionReceipt } from "wagmi";
 import { useState, useEffect, useCallback } from "react";
 import { CONTRACTS } from "@/config/wagmi";
-import { fetchAuthorizationsByLp, isLocalChain, subgraphUrlFor } from "@/lib/subgraph";
+import { fetchAuthorizationsByLp, isLogChain, logFromBlock, subgraphUrlFor } from "@/lib/subgraph";
 import { readTape } from "@/lib/tape";
 import type { PublicClient, Address } from "viem";
 import type { ActiveAuth } from "@/components/AuthorizeRange";
@@ -95,14 +95,14 @@ export function LPDashboard() {
       } catch {
         // Indexer unreachable — on a public network there is nothing else to
         // read from; on Anvil fall through to the event scan.
-        if (!isLocalChain(chainId)) { setMyAuth(null); return; }
+        if (!isLogChain(chainId)) { setMyAuth(null); return; }
       }
     }
     const logs = await publicClient.getLogs({
       address: CONTRACTS.aquaVault as `0x${string}`,
       event: VAULT_ABI[1],
       args: { lp: address },
-      fromBlock: BigInt(0),
+      fromBlock: logFromBlock(chainId),
       toBlock: "latest",
     });
     const authIds = Array.from(new Set(logs.map((l) => l.args.authId as bigint)))

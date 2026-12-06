@@ -16,6 +16,16 @@ import { DEPLOYMENTS } from "@/lib/deployments";
 
 export const isLocalChain = (chainId?: number): boolean => chainId === 31337 || chainId === 1337;
 
+// Public chains with no subgraph (Agentic Markets deploys): positions come from eth_getLogs,
+// starting at the deployment block (Hedera's relay refuses ranges over 7 days).
+export const LOG_FROM_BLOCK: Record<number, bigint> = {
+  296: BigInt(43985067),  // Hedera testnet, deployments/hedera-testnet-296.env
+  1301: BigInt(69668198), // Unichain Sepolia, deployments/unichain-sepolia-1301.env
+};
+/** Chains whose state is read from event logs instead of a subgraph. */
+export const isLogChain = (chainId?: number): boolean => isLocalChain(chainId) || (chainId !== undefined && chainId in LOG_FROM_BLOCK);
+export const logFromBlock = (chainId?: number): bigint => (chainId !== undefined ? LOG_FROM_BLOCK[chainId] : undefined) ?? BigInt(0);
+
 const isServer = typeof window === "undefined";
 
 /** The subgraph endpoint this process should query for `chainId`, or "" if none. */

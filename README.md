@@ -643,6 +643,8 @@ flowchart TD
 
 ## 📍 Deployed Addresses (Sepolia)
 
+> **v3 (Agentic Markets) runs on Unichain Sepolia and Hedera testnet**: addresses in [docs/v3-updates.md](docs/v3-updates.md). The Sepolia stack below is v2; Sepolia's current gas rules (about 1,600 gas per code byte, a 16.7M per-transaction cap) no longer fit the v3 vaults.
+
 Redeployed 2026-09-10 (EthOnline 2026) — the full current stack, on real
 Circle USDC, canonical WETH and the real Chainlink ETH/USD feed. Every
 address, deploy hash and demo transaction: the Sepolia deployment notes;
@@ -908,6 +910,16 @@ so the browser can `fetch()` the JSON; the script handles that. Stop it with
 ---
 
 ## 🤖 Agent Market Makers (Agentic Markets 2026)
+
+**Smile v3.** What changed, every v3 address as a link and the on-chain demo receipts: **[docs/v3-updates.md](docs/v3-updates.md)**. Outcome and limitations: [docs/submission-agentic-markets.md](docs/submission-agentic-markets.md).
+
+| Chain | What runs there | Hedge venue |
+|---|---|---|
+| **Unichain Sepolia** (1301) | This tree's full stack, calibrated; the two-agent demo ran end to end | **Uniswap V3**: our WETH/USDC pool [0x59Da…AD18](https://sepolia.uniscan.xyz/address/0x59Da6655a09c974395a326fefebB9a011633AD18) on the official factory, swaps through SwapRouter02 ([A's hedge](https://sepolia.uniscan.xyz/tx/0x37be3e4024fcf488718e14ef11ef8f947df829b58fbbbdfd8b7ccbcf855333ef)) |
+| **Hedera testnet** (296) | This tree's full stack, calibrated; decision log on HCS topic [0.0.11746620](https://hashscan.io/testnet/topic/0.0.11746620) | **SaucerSwap V2**, quoted before every hedge; its testnet has no ETH pool and takes only HTS tokens, so the hedge falls back to the stand-in and the log says why |
+| Anvil (`./local.sh`) | Everything, with 100 seeded trades | Local stand-in |
+
+In the app, the network picker switches all of it (addresses, oracle, receipts, venue), with or without a wallet. The **Agents** tab shows agent A trading off its delta and agent B reading the calendar, headlines and The Graph's open interest, live from the agents' logs or from the Hedera topic.
 
 [`agents/`](agents/README.md) holds reference market-maker agents.
 

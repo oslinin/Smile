@@ -1,7 +1,7 @@
 // Chain access: clients and the ABI fragments the agents use.
 
 import { createPublicClient, createWalletClient, defineChain, http, parseAbi } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
+import { nonceManager, privateKeyToAccount } from "viem/accounts";
 
 export const RFQ_ABI = parseAbi([
   "function openRange(uint256 strikeMin, uint256 strikeMax, uint256 expiry, uint256 maxCollateral, bool isCall) returns (uint256)",
@@ -102,7 +102,8 @@ export function makeClients(rpcUrl, chainId, privateKey) {
   const chain = makeChain(rpcUrl, chainId);
   const transport = http(rpcUrl);
   const publicClient = createPublicClient({ chain, transport, pollingInterval: 250 });
-  const account = privateKey ? privateKeyToAccount(privateKey) : undefined;
+  // nonceManager: count nonces locally (shared per address), so a lagging RPC node cannot hand back a stale one.
+  const account = privateKey ? privateKeyToAccount(privateKey, { nonceManager }) : undefined;
   const walletClient = account ? createWalletClient({ chain, transport, account }) : undefined;
   return { chain, publicClient, walletClient, account };
 }

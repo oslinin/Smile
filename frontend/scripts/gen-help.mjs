@@ -72,6 +72,7 @@ const readDoc = (relPath) => readFileSync(join(repoRoot, relPath), "utf8");
 
 const pages = [
   { id: "overview", label: "Overview", source: "README.md", mermaid: true },
+  { id: "v3", label: "v3 Updates", source: "docs/v3-updates.md", mermaid: false },
   { id: "guide", label: "User Guide", source: "docs/guide.md", mermaid: false },
   { id: "screens", label: "Screens", source: "docs/screens.md", mermaid: false },
   { id: "limitations", label: "Limitations", source: "docs/limitations.md", mermaid: false },

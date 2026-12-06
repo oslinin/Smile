@@ -202,7 +202,9 @@ contract Deploy is Script, StdCheats {
         address oracleAddr;
         address aquaAddr;
 
-        if (block.chainid == 11155111) {
+        // MOCKS=true: mock tokens and a settable oracle on any chain (the agent demo on Sepolia/Hedera).
+        bool mocks = vm.envOr("MOCKS", false);
+        if (block.chainid == 11155111 && !mocks) {
             // ── Sepolia: real Circle USDC + canonical WETH + Chainlink feed ──
             usdcAddr   = USDC_SEPOLIA;
             wethAddr   = WETH_SEPOLIA;
@@ -375,7 +377,7 @@ contract Deploy is Script, StdCheats {
         // ── S13 MarginVault: opt-in margin tier, own settlement + backstop ─
         (address marginAddr, address backstopAddr, address marginSettlementAddr) = _deployMargin(
             aquaAddr, address(hook), usdcAddr, chainlinkFeed, address(tokenFactory), dao, deployer,
-            block.chainid == 31337 && !forkMainnet // mock USDC only: seed the backstop + insurance
+            (block.chainid == 31337 && !forkMainnet) || mocks // mock USDC only: seed the backstop + insurance
         );
 
         // ── R6 RfqVault: signed-quote tier over the formula floor ─────────

@@ -8,7 +8,11 @@
 // `npm run mm` runs) or the Hedera Consensus Service topic the logs mirror to.
 
 import { useEffect, useState } from "react";
+import { useChainId } from "wagmi";
 import { VersionBadge } from "@/lib/versions";
+import { HEDGE_VENUE } from "@/lib/venues";
+import { CONTRACTS } from "@/config/wagmi";
+import { explorerAddressUrl } from "@/lib/explorer";
 
 type Rec = { ts: string; agent: string; type: string; reason?: string; [k: string]: unknown };
 type Source = "local" | "hedera";
@@ -167,7 +171,11 @@ function AgentCard({ name, recs }: { name: string; recs: Rec[] }) {
 }
 
 export function AgentDesk() {
-  const [source, setSource] = useState<Source>("local");
+  const chainId = useChainId();
+  const venue = HEDGE_VENUE[chainId];
+  const rfqUrl = CONTRACTS.rfqVault ? explorerAddressUrl(chainId, CONTRACTS.rfqVault) : null;
+  // Local chains read this machine's logs; deployed chains read the Hedera topic every run mirrors to.
+  const [source, setSource] = useState<Source>(chainId === 31337 || chainId === 1337 ? "local" : "hedera");
   const [recs, setRecs] = useState<Rec[]>([]);
   const [err, setErr] = useState<string>();
 
@@ -184,6 +192,7 @@ export function AgentDesk() {
   const byAgent = new Map<string, Rec[]>();
   for (const r of [...recs].sort((a, b) => a.ts.localeCompare(b.ts))) {
     if (!r.agent) continue;
+    if (source === "hedera" && r.chainId !== chainId) continue; // the topic carries every chain's runs
     byAgent.set(r.agent, [...(byAgent.get(r.agent) ?? []), r]);
   }
 
@@ -195,6 +204,12 @@ export function AgentDesk() {
           Each agent prices from a fitted vol surface, signs quotes, watches its fills, computes its book&apos;s Greeks and hedges delta
           outside a ±0.1 ETH band. B adds a view from an LLM, clamped to ±5 vol points; everything else is deterministic code.
           Every line below is a record from the agent&apos;s decision log, written as it acts.
+        </p>
+        <p className="text-xs text-gray-300">
+          On this chain the agents quote on RfqVault{" "}
+          {rfqUrl ? <a className="font-mono text-blue-400 hover:underline" href={rfqUrl} target="_blank" rel="noopener noreferrer">{CONTRACTS.rfqVault}</a> : <span className="font-mono">{CONTRACTS.rfqVault || "(none)"}</span>}
+          {venue && <> and hedge on <span className="text-fuchsia-300 font-semibold">{venue.name}</span>: {venue.status}
+            {venue.links.map((l) => <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" className="ml-1.5 text-blue-400 hover:underline">{l.label} ↗</a>)}</>}
         </p>
         <div className="flex gap-2 text-xs">
           {(["local", "hedera"] as const).map((s) => (

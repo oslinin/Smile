@@ -64,7 +64,7 @@ export function buildSystemPrompt(ctx: CopilotContext): string {
 
 ## Current context
 - ETH/USD spot: $${ctx.spot} (the same price the UI displays — use it everywhere)
-- Chain: ${ctx.chainId === 31337 || ctx.chainId === 1337 ? "Anvil local devnet" : ctx.chainId === 11155111 ? "Sepolia testnet" : ctx.chainId === 5042002 ? "Arc testnet" : `chain ${ctx.chainId ?? "unknown"}`}
+- Chain: ${ctx.chainId === 31337 || ctx.chainId === 1337 ? "Anvil local devnet" : ctx.chainId === 11155111 ? "Sepolia testnet" : ctx.chainId === 5042002 ? "Arc testnet" : ctx.chainId === 296 ? "Hedera testnet" : ctx.chainId === 1301 ? "Unichain Sepolia" : `chain ${ctx.chainId ?? "unknown"}`}
 - Wallet: ${ctx.address ? ctx.address : "not connected (position/portfolio tools unavailable — ask the user to connect)"}
 ${tabBriefing(ctx.tab)}
 ## The pricing model (SmileMath.sol — know this cold)

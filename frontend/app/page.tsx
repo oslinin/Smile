@@ -28,6 +28,7 @@ import { RfqDesk } from "@/components/RfqDesk";
 import { RfqNetting } from "@/components/RfqNetting";
 import { BookDesk } from "@/components/BookDesk";
 import { AgentDesk } from "@/components/AgentDesk";
+import { HEDGE_VENUE } from "@/lib/venues";
 import { Story } from "@/components/Story";
 import { RiskMonitor } from "@/components/RiskMonitor";
 import { IncomeOneClick } from "@/components/IncomeOneClick";
@@ -51,6 +52,20 @@ const ADDABLE_CHAINS: Record<number, unknown> = {
     chainName: "Anvil",
     nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
     rpcUrls: ["http://127.0.0.1:8545"],
+  },
+  296: {
+    chainId: "0x128",
+    chainName: "Hedera Testnet",
+    nativeCurrency: { name: "HBAR", symbol: "HBAR", decimals: 18 },
+    rpcUrls: ["https://testnet.hashio.io/api"],
+    blockExplorerUrls: ["https://hashscan.io/testnet"],
+  },
+  1301: {
+    chainId: "0x515",
+    chainName: "Unichain Sepolia",
+    nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+    rpcUrls: ["https://sepolia.unichain.org"],
+    blockExplorerUrls: ["https://sepolia.uniscan.xyz"],
   },
   5042002: {
     chainId: "0x4cef52",
@@ -76,7 +91,9 @@ async function switchToNetwork(chainId: number) {
 }
 
 const NETWORKS = [
-  { id: 11155111, name: "Sepolia" },
+  { id: 1301,     name: "Unichain Sepolia" },
+  { id: 296,      name: "Hedera Testnet" },
+  { id: 11155111, name: "Sepolia (v2)" },
   { id: 5042002,  name: "Arc Testnet" },
   ...(arcMainnet ? [{ id: arcMainnet.id, name: "Arc" }] : []),
   { id: 31337,    name: "Anvil" },
@@ -131,7 +148,7 @@ export default function Home() {
   const handleSwitch = (id: number) => {
     setNetworkOpen(false);
     setSwitchError(null);
-    if (!isConnected) { switchToNetwork(id); return; }
+    // With no wallet, wagmi switches the app's own chain (read-only browsing); with one, the wallet too.
     switchChain(
       { chainId: id as never }, // one of the configured chains (NETWORKS ⊂ config.chains)
       { onError: (e) => setSwitchError(e.message.split("\n")[0]) },
@@ -282,9 +299,7 @@ export default function Home() {
                 onClick={() => setNetworkOpen((o) => !o)}
                 className="flex items-center gap-1.5 text-xs font-semibold px-2 py-1 rounded border transition-colors bg-gray-800 text-gray-300 border-gray-700 hover:bg-gray-700"
               >
-                {switching ? "Switching…" : isConnected
-                  ? (NETWORKS.find((n) => n.id === chainId)?.name ?? currentChain?.name ?? `Chain ${chainId}`)
-                  : "Network"}
+                {switching ? "Switching…" : (NETWORKS.find((n) => n.id === chainId)?.name ?? currentChain?.name ?? `Chain ${chainId}`)}
                 <svg className="w-3 h-3 opacity-60" viewBox="0 0 12 12" fill="currentColor">
                   <path d="M6 8L1 3h10z"/>
                 </svg>
@@ -296,13 +311,13 @@ export default function Home() {
                       key={n.id}
                       onClick={() => handleSwitch(n.id)}
                       className={`w-full text-left px-3 py-2.5 text-xs transition-colors flex items-center justify-between ${
-                        isConnected && chainId === n.id
+                        chainId === n.id
                           ? "text-white bg-blue-900/40"
                           : "text-gray-400 hover:text-white hover:bg-gray-800"
                       }`}
                     >
                       <span>{n.name}</span>
-                      {isConnected && chainId === n.id && <span className="text-blue-400 text-[10px]">✓ active</span>}
+                      {chainId === n.id && <span className="text-blue-400 text-[10px]">✓ active</span>}
                     </button>
                   ))}
                 </div>
@@ -425,6 +440,14 @@ export default function Home() {
                spot.source === "chainlink"   ? "Chainlink"   :
                spot.source === "mock"        ? "mock feed (the oracle this chain's vaults price from)" :
                                                "static"}
+            </span>
+          )}
+          {HEDGE_VENUE[chainId] && (
+            <span className="text-xs text-gray-400" title={HEDGE_VENUE[chainId].status}>
+              · agents hedge on <span className="text-fuchsia-300 font-semibold">{HEDGE_VENUE[chainId].name}</span>
+              {HEDGE_VENUE[chainId].links.map((l) => (
+                <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" className="ml-1.5 text-blue-400 hover:underline">{l.label} ↗</a>
+              ))}
             </span>
           )}
         </div>

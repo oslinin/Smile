@@ -13,8 +13,12 @@ const USDC_MAINNET = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48";
 const CHAINLINK_FEEDS: Record<number, `0x${string}`> = {
   11155111: "0x694AA1769357215DE4FAC081bf1f309aDC325306", // Sepolia ETH/USD
   5042002:  "0xd525D62124874B690942cfEef78fdC44AD08Eaf4", // Arc testnet — mock (docs/arc-testnet-deployment.md)
+  1301:     "0xad1cE2065f1588caFB6BA6176D1b87cf4Ec7B8D6", // Unichain Sepolia — mock (deployments/unichain-sepolia-1301.env)
+  296:      "0x2Fc22C62CA6c2d3f1C7380697C3b9C7f43Ab158B", // Hedera testnet — mock (deployments/hedera-testnet-296.env)
 };
-const MOCK_FEED_CHAINS = new Set([5042002, 31337, 1337]);
+const MOCK_FEED_CHAINS = new Set([5042002, 31337, 1337, 296, 1301]);
+// Chains whose vaults price from a settable mock feed (Agentic Markets deploys, MOCKS=true).
+const CHAIN_RPC: Record<number, string> = { 5042002: "https://rpc.testnet.arc.network", 296: "https://testnet.hashio.io/api", 1301: "https://sepolia.unichain.org" };
 const ARC_RPC = "https://rpc.testnet.arc.network";
 
 const CHAINLINK_ABI = [
@@ -74,7 +78,7 @@ async function fetchChainlink(chainId: number): Promise<number> {
 
   const local = chainId === 31337 || chainId === 1337;
   const chain = local ? hardhat : sepolia; // only the transport matters for a raw read
-  const transport = local ? http("http://localhost:8545") : chainId === 5042002 ? http(ARC_RPC) : http();
+  const transport = local ? http("http://localhost:8545") : CHAIN_RPC[chainId] ? http(CHAIN_RPC[chainId]) : http();
 
   const client = createPublicClient({ chain, transport });
   const [, answer] = await client.readContract({

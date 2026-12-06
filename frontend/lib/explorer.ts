@@ -4,12 +4,16 @@ export const EXPLORER_TX: Record<number, string> = {
   1:        "https://etherscan.io/tx/",
   11155111: "https://sepolia.etherscan.io/tx/",
   5042002:  "https://testnet.arcscan.app/tx/",
+  296:      "https://hashscan.io/testnet/transaction/",
+  1301:     "https://sepolia.uniscan.xyz/tx/",
 };
 
 export const EXPLORER_ADDRESS: Record<number, string> = {
   1:        "https://etherscan.io/address/",
   11155111: "https://sepolia.etherscan.io/address/",
   5042002:  "https://testnet.arcscan.app/address/",
+  296:      "https://hashscan.io/testnet/contract/",
+  1301:     "https://sepolia.uniscan.xyz/address/",
 };
 
 export function explorerAddressUrl(chainId: number, address: string): string | null {

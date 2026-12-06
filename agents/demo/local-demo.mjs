@@ -11,7 +11,8 @@
 // Env: FORGE, ANVIL (default on PATH), SOLC_USE (passed to forge as --use), DEMO_PORT (8547).
 // Remote mode (e.g. Hedera testnet): DEMO_RPC, DEMO_CHAIN_ID, DEMO_KEY (a funded key). The other
 // six keys are derived from DEMO_KEY and funded with DEMO_GAS_EACH native coins (default 15).
-// DEPLOY_SCRIPT=script/DeployAgents.s.sol:DeployAgents deploys only the agents' slice of Smile.
+// DEPLOY_SCRIPT=script/DeployAgents.s.sol:DeployAgents deploys only the agents' slice of Smile;
+// DEMO_ADDRESSES=<env file> reuses an existing deployment instead (e.g. deployments/hedera-testnet.env).
 // OPENROUTER_API_KEY (+ COPILOT_MODEL) gives B a live LLM σ view, as the copilot uses (npm run demo:llm).
 // HCS_TOPIC (or HCS_CREATE=1) mirrors both decision logs to a Hedera Consensus Service topic (H1).
 
@@ -81,6 +82,12 @@ async function waitForRpc(url, ms = 15000) {
 }
 
 function deploySmile() {
+  // DEMO_ADDRESSES=<file with NEXT_PUBLIC_*=0x… lines>: trade on an existing deployment (the one the app shows).
+  if (process.env.DEMO_ADDRESSES) {
+    const addr = {};
+    for (const m of readFileSync(process.env.DEMO_ADDRESSES, "utf8").matchAll(/(NEXT_PUBLIC_[A-Z_]+)=(0x[0-9a-fA-F]{40})/g)) addr[m[1]] = m[2];
+    return addr;
+  }
   const args = ["script", process.env.DEPLOY_SCRIPT ?? "script/Deploy.s.sol:Deploy", "--rpc-url", RPC, "--broadcast", "--slow"];
   if (process.env.SOLC_USE) args.push("--use", process.env.SOLC_USE);
   const out = execFileSync(process.env.FORGE ?? "forge", args, { cwd: REPO, env: { ...process.env, PRIVATE_KEY: KEYS[0] }, encoding: "utf8", maxBuffer: 64 << 20 });
@@ -104,6 +111,9 @@ async function deployArtifact(clients, file, name, args, libs = {}) {
   }
   const hash = await clients.walletClient.deployContract({ abi: art.abi, bytecode: code, args });
   const rc = await clients.publicClient.waitForTransactionReceipt({ hash });
+  // Load-balanced RPCs can serve a node that has not seen the block yet; a call simulated there
+  // against an empty address "succeeds" with too little gas. Wait until the code is visible.
+  for (let i = 0; i < 30 && !(await clients.publicClient.getCode({ address: rc.contractAddress })); i++) await new Promise((r) => setTimeout(r, 1000));
   return rc.contractAddress;
 }
 
@@ -150,7 +160,9 @@ async function main() {
       }
     }
     const usdc = a.NEXT_PUBLIC_USDC_ADDRESS, weth = a.NEXT_PUBLIC_WETH_ADDRESS, oracle = a.NEXT_PUBLIC_SPOT_ORACLE, rfq = a.NEXT_PUBLIC_RFQ_VAULT;
-    const router = await deployArtifact(deployer, "DemoSwapRouter.sol", "DemoSwapRouter", [oracle, weth, usdc]);
+    // UNISWAP_ROUTER=<SwapRouter02>: hedge on real Uniswap V3 (a WETH/USDC pool at fee 500 must exist), not the stand-in.
+    const realRouter = process.env.UNISWAP_ROUTER;
+    const router = realRouter ?? (await deployArtifact(deployer, "DemoSwapRouter.sol", "DemoSwapRouter", [oracle, weth, usdc]));
     const aavePool = await deployArtifact(deployer, "DemoAavePool.sol", "DemoAavePool", [oracle, usdc, weth]);
     const factory = await deployArtifact(deployer, "OptionTokenFactory.sol", "OptionTokenFactory", []);
     const BOOK_ABI = artifact("BookVault.sol", "BookVault").abi;
@@ -166,8 +178,10 @@ async function main() {
     const taker = makeClients(RPC, CHAIN_ID, KEYS[3]);
     const writer = makeClients(RPC, CHAIN_ID, KEYS[6]);
     const mint = (token, to, amt) => send(deployer, { address: token, abi: ERC20_ABI, functionName: "mint", args: [to, amt] });
-    await mint(usdc, router, 5_000_000n * E6);
-    await mint(weth, router, 1_000n * E18);
+    if (!realRouter) {
+      await mint(usdc, router, 5_000_000n * E6);
+      await mint(weth, router, 1_000n * E18);
+    }
     await mint(weth, aavePool, 500n * E18);
     for (const lp of [1, 4]) await mint(weth, addrOf(lp), 5n * E18);
     await mint(usdc, addrOf(4), 10_000n * E6); // B's LP wallet pays its bids (A6a)
@@ -176,7 +190,7 @@ async function main() {
     await mint(weth, writer.account.address, 1n * E18);
     await mint(usdc, writer.account.address, 1_000n * E6);
     await send(deployer, { address: oracle, abi: ORACLE_ABI, functionName: "setAnswer", args: [3000n * 10n ** 8n] }); // fresh price
-    console.log(`RfqVault  ${rfq}\nBookVault ${book}\nrouter    ${router} (DemoSwapRouter, Uniswap-shaped)\nAave      ${aavePool} (DemoAavePool, Aave V3-shaped)\nspot      $3,000`);
+    console.log(`RfqVault  ${rfq}\nBookVault ${book}\nrouter    ${router} (${realRouter ? "Uniswap V3 SwapRouter02" : "DemoSwapRouter, Uniswap-shaped"})\nAave      ${aavePool} (DemoAavePool, Aave V3-shaped)\nspot      $3,000`);
 
     // Hedera: SaucerSwap is the hedge venue (Uniswap's role on other chains). Its testnet has no
     // ETH pool and takes only HTS tokens, so the agents quote it before each hedge, log the result
@@ -191,7 +205,7 @@ async function main() {
 
     if (process.env.HCS_TOPIC || process.env.HCS_CREATE) {
       const net = process.env.HEDERA_NETWORK ?? "testnet";
-      const h = await hederaClient({ privateKey: KEYS[0], network: net });
+      const h = await hederaClient({ privateKey: process.env.HEDERA_KEY ?? KEYS[0], network: net }); // HEDERA_KEY: post from another chain's run
       const topic = process.env.HCS_TOPIC ?? (await createTopic(h, "Smile agents A and B: decision log (H1)"));
       hcs = { h, topic, sink: hcsSink(topicSubmitter(h, topic), { onError: (e) => console.log(`  HCS post failed, trading continues: ${e.message}`) }) };
       console.log(`decision log on HCS: topic ${topic}  ${hashscanTopic(net, topic)}`);

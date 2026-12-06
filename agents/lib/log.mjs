@@ -6,13 +6,13 @@ import { dirname } from "node:path";
 
 const replacer = (_k, v) => (typeof v === "bigint" ? v.toString() : v);
 
-export function createLog(path, { agent, echo = false, sink } = {}) {
+export function createLog(path, { agent, echo = false, sink, chainId } = {}) {
   mkdirSync(dirname(path), { recursive: true });
   return {
     path,
     /** `quiet: true` keeps a record out of the console echo (it is still logged). */
     write(type, { quiet = false, ...fields } = {}) {
-      const rec = { ts: new Date().toISOString(), agent, type, ...fields };
+      const rec = { ts: new Date().toISOString(), agent, ...(chainId ? { chainId } : {}), type, ...fields }; // chainId: one HCS topic serves every chain
       const line = JSON.stringify(rec, replacer);
       appendFileSync(path, line + "\n");
       sink?.(rec, line); // e.g. H1's HCS mirror; queued, never throws

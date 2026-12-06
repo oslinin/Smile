@@ -5,7 +5,8 @@
 // The v1 section (main vault) is LPDashboard. Colours: lib/versions.tsx.
 
 import { useEffect, useState, type ReactNode } from "react";
-import { useAccount, usePublicClient, useReadContract, useReadContracts } from "wagmi";
+import { useAccount, useChainId, usePublicClient, useReadContract, useReadContracts } from "wagmi";
+import { logFromBlock } from "@/lib/subgraph";
 import { parseAbiItem, type Address } from "viem";
 import { CONTRACTS } from "@/config/wagmi";
 import { VERSIONS, VersionBadge, type Version } from "@/lib/versions";
@@ -54,6 +55,7 @@ const Row = ({ left, right }: { left: string; right: string }) => (
 export function PortfolioByVersion() {
   const { address: me } = useAccount();
   const client = usePublicClient();
+  const chainId = useChainId();
   const spreads = useMine<readonly [Address, number, bigint, bigint, boolean]>(CONTRACTS.spreadVault, SPREAD, "structures", me);
   const margin = useMine<readonly [Address, bigint, bigint, bigint]>(CONTRACTS.marginVault, RANGE, "ranges", me);
   const rfq = useMine<readonly [Address, bigint, bigint, bigint]>(CONTRACTS.rfqVault, RANGE, "ranges", me);
@@ -61,10 +63,10 @@ export function PortfolioByVersion() {
   const [expiries, setExpiries] = useState<bigint[]>([]);
   useEffect(() => {
     if (!client || !me || !CONTRACTS.bookVault) return;
-    client.getLogs({ address: CONTRACTS.bookVault as Address, event: DEPOSITED, args: { writer: me }, fromBlock: BigInt(0), toBlock: "latest" })
+    client.getLogs({ address: CONTRACTS.bookVault as Address, event: DEPOSITED, args: { writer: me }, fromBlock: logFromBlock(chainId), toBlock: "latest" })
       .then((logs) => setExpiries([...new Set(logs.map((l) => l.args.expiry as bigint))]))
       .catch(() => setExpiries([]));
-  }, [client, me]);
+  }, [client, me, chainId]);
   const { data: books } = useReadContracts({
     allowFailure: true,
     contracts: expiries.map((e) => ({ address: CONTRACTS.bookVault as Address, abi: BOOK, functionName: "bookOf", args: [me!, e] })),
