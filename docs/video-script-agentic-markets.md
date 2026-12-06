@@ -1,65 +1,84 @@
 # Video script: Smile at Agentic Markets 2026 (5:00)
 
-What the video must land, in order: **Smile's vision** (options where collateral never leaves the LP's wallet, priced fairly, so professional market makers, human or agent, can work on-chain); **the agents** (two competing market makers that price, hedge, learn and stay inside on-chain limits); **the sponsors** (ParticleCS's Bloxchain holds the agent's leash; Hedera keeps the audit trail; the agents hedge on Uniswap, live on Unichain). Every number below is from the deterministic demo run or the app on Anvil (December 5).
+What the video must land, in order: **Smile's vision** (options where collateral never leaves the LP's wallet, priced fairly, so professional market makers, human or agent, can work on-chain); **the agents** (two competing market makers that price, hedge, learn and stay inside on-chain limits); **the sponsors** (ParticleCS's Bloxchain holds the agent's leash; Hedera keeps the audit trail; the agents hedge on Uniswap, live on Unichain). Three chains, no switching on camera: the agents run **live on Unichain Sepolia**, the Leash is a **Sepolia** tab, and Hedera is the **hashscan** tab. Every number below is from the Unichain Sepolia rehearsal (December 6, 98 s end to end); the run is deterministic, so a fresh take prints the same quotes.
 
 Outcome and limitations: [submission-agentic-markets.md](submission-agentic-markets.md).
 
 ## Before recording (15 minutes)
 
-1. **App:** `./local.sh` (Anvil, every vault, calibrated hook, 100 seeded trades, the app on http://localhost:3000). Connect a wallet on Anvil (account 0 as writer, account 1 as taker).
-2. **Two-agent demo:** in a second terminal, `cd agents && sh link-viem.sh`. Do a dry run of `npm run demo` so the output is warm; record a fresh run with `DEMO_PAUSE=5 npm run demo` and the app's **Agents** tab (Live) beside the terminal: the cards fill in as the agents act.
-3. **Bloxchain (the Leash, live on Sepolia):** the local app (`cd frontend && npm run dev`), network picker on **Sepolia**, **Agents** tab: the Leash panel is at the top. Its buttons send real Sepolia transactions (each takes 15–40 s; cut the waits). Budget: the floor only ratchets up within a day and the daily cap is 5 fills (UTC day), so rehearse with "Revoke / Re-grant" and the stale quote (neither uses the cap), and press "Tighten" at most once on camera. Fallback: `npm run demo:blox` (mainnet fork).
-4. **Hedera:** open https://hashscan.io/testnet/topic/0.0.11746620 in a browser tab, and the app with the network picker on **Hedera Testnet**, Agents tab (source: Hedera topic).
-5. **Unichain:** a tab on A's Uniswap hedge: https://sepolia.uniscan.xyz/tx/0xc65270e2ebdcb62d1b41ff5b6edb0fbd3b7969390055b867f3356ebda34c634e (also in the app's Receipts tab on **Unichain Sepolia**).
-6. Terminal font large (16 pt+), browser zoom 110%, close everything else. Book tab: deposit $2,000 and opt into stress margin before recording, so the on-camera step is just the sale.
+One browser tab per chain, opened before recording; cut between tabs, never switch the picker on camera.
+
+1. **App on Unichain (tab 1):** `cd frontend && npm run dev`, open http://localhost:3000, network picker on **Unichain Sepolia** (the header says "agents hedge on Uniswap V3"), **Agents** tab, source **Live** (reads this machine's agent logs every 2 s; "Hedera topic" also works, about 10 s behind).
+2. **Re-centre the pool, then the live run (terminal):** every run leaves the agents net long about 1 ETH from our pool (+0.3%), and after a couple of takes A's first hedge fails "Too little received". Before **every** take:
+   ```sh
+   cd agents && sh link-viem.sh && set -a && . ../.env.sepolia && set +a
+   RPC_URL=https://unichain-sepolia-rpc.publicnode.com CHAIN_ID=1301 KEY=$PRIVATE_KEY \
+     ADDRESSES=../deployments/unichain-sepolia-1301.env \
+     POOL=0x59Da6655a09c974395a326fefebB9a011633AD18 ROUTER=0xd1AAE39293221B77B0C71fBD6dCb7Ea29Bb5B166 \
+     node scripts/recenter-pool.mjs
+   HEDERA_KEY=… HCS_TOPIC=0.0.11746620 DEMO_RPC=https://unichain-sepolia-rpc.publicnode.com DEMO_CHAIN_ID=1301 \
+     DEMO_KEY=$PRIVATE_KEY DEMO_GAS_EACH=0.003 DEMO_ADDRESSES=../deployments/unichain-sepolia-1301.env \
+     UNISWAP_ROUTER=0xd1AAE39293221B77B0C71fBD6dCb7Ea29Bb5B166 DEMO_PAUSE=5 npm run demo
+   ```
+   (`HEDERA_KEY` is `DEMO_KEY` from `~/.config/smile/hedera-testnet.env`.) A take costs about 0.00002 Unichain ETH; the deployer has 0.033.
+3. **The Leash on Sepolia (tab 2):** a second app tab, picker on **Sepolia**, **Agents** tab: the Leash panel is at the top. Its buttons send real Sepolia transactions (each takes 15–40 s; cut the waits). Budget: the floor only ratchets up within a day and the daily cap is 5 fills (UTC day), so rehearse with "Revoke / Re-grant" and the stale quote (neither uses the cap), and press "Tighten" at most once on camera. Fallback: `npm run demo:blox` (mainnet fork).
+4. **Hedera (tab 3):** https://hashscan.io/testnet/topic/0.0.11746620. The live run's records arrive here tagged chain 1301; the Hedera run's records (SaucerSwap checks) are further down, tagged 296. Open one `venue` message from the Hedera run in advance.
+5. **Uniswap (tab 4):** after the take, click the sell / hedge transaction in an agent's hedge-position box to open uniscan (or the earlier hedge: https://sepolia.uniscan.xyz/tx/0xc65270e2ebdcb62d1b41ff5b6edb0fbd3b7969390055b867f3356ebda34c634e).
+6. Terminal font large (16 pt+), browser zoom 110%, close everything else.
 
 ## The run
 
-### 0:00 – 0:30 · The vision (Overview tab)
+### 0:00 – 0:25 · The vision (Overview tab, Unichain)
 
-**Screen:** the Overview tab; the tab bar's version legend (v1 blue, v2 amber, v3 pink).
+**Screen:** the Overview tab: the "Which vault?" card; the tab bar's groups (Buy, Provide liquidity, Watch) and version colours (v1 blue, v2 amber, v3 pink).
 
 **Say:** "Smile puts ETH options on-chain without asking LPs to lock anything up. Their collateral stays in their own wallet until a buyer fills, and is pulled just in time through 1inch Aqua. Version 1 was the formula; version 2 added spreads, margin and signed quotes. This weekend, version 3: we made the pricing fair, and built agent market makers that trade on it like a professional options desk, without being trusted with anyone's money."
 
-### 0:30 – 1:05 · Fair pricing, calibrated (Vol Surface, then RFQ)
+### 0:25 – 0:50 · Fair pricing, calibrated (Vol Surface)
 
-**Screen:** Vol Surface: point at "α 1.170 · β −0.127 · read from the on-chain hook". Then RFQ: the range's pricing terms panel.
+**Screen:** Vol Surface: point at α, β and σ "read from the on-chain hook".
 
-**Say:** "The old formula overcharged at-the-money options about two and a half times. Now every vault prices with Black-Scholes, on a vol surface calibrated to Deribit: all eleven strikes within a third of a vol point. Fair prices remove the old cushion, so a stale oracle became worth picking off. Each range carries its defences: a maximum price age, a spread sized to what a lagging oracle can hide, and a wider spread when Pyth's sources disagree."
+**Say:** "The old formula overcharged at-the-money options about two and a half times. Now every vault prices with Black-Scholes, on a vol surface calibrated to Deribit: all eleven strikes within a third of a vol point. Fair prices remove the old cushion, so each range now carries oracle defences: a maximum price age and a spread sized to what a lagging oracle can hide."
 
-### 1:05 – 2:20 · Two agents compete (Agents tab beside `DEMO_PAUSE=5 npm run demo`, steps 3 to 6)
+### 0:50 – 2:05 · Two agents compete, live on Unichain (Agents tab beside the terminal, steps 3 to 6)
 
-**Screen:** the Agents tab, Live. Point at A's delta gauge and B's "News, calendar and The Graph" card; keep the terminal small beside it.
+**Screen:** tab 1, Agents, Live, with the terminal small beside it. Point at A's delta gauge and B's "News, calendar and The Graph" card.
 
 **Say:**
 - (step 3) "Two agents, each with its own money and its own model, and you can watch both think. A watches one thing, its delta, and prices straight from the fitted surface: σ 78%, Ask $268.56. B reads the news: the FOMC and CPI dates before expiry, and the market's open interest from The Graph. That's its card here. It adds four vol points: σ 82%, Ask $282.28, and it bids $278.91. The LLM can move σ by five vol points at most. Everything else (the Greeks, hedge size, limits) is deterministic code."
-- (step 4) "A taker buys from the cheaper Ask, A's, for $271.28 with the fee. Watch A's gauge: delta jumps out of the band, so it buys 0.5445 ETH on Uniswap to hedge, and the needle goes back to the middle. We ran this on Unichain Sepolia too: here is that hedge, through Uniswap's own router, on a real V3 pool." (cut to the uniscan tab for two seconds)
-- (step 5) "The taker sells the same call into B's bid for $278.91: $7.64 of arbitrage between two models. B hedges the other way, shorting ETH through Aave, health factor 1.65."
+- (step 4) "A taker buys from the cheaper Ask, A's, for $271.28 with the fee. Watch A's gauge: delta jumps out of the band, so it buys 0.5445 ETH on Uniswap to hedge, and the needle goes back to the middle."
+- (step 5) "The taker sells the same call into B's bid for $278.91: $7.64 of arbitrage between two models. B hedges the other way: it borrows ETH and sells it on Uniswap, a short, health factor 1.65."
 - (step 6) "Inventory moves both quotes: A's Ask up, B's Bid down. The gap closes from $7.66 to $3.84. That's price discovery between agents, on-chain."
 
-### 2:20 – 3:20 · The leash: ParticleCS Bloxchain (app on Sepolia, Agents tab, the Leash panel)
+### 2:05 – 2:30 · Uniswap: every option hedged, on Unichain (tab 1, then uniscan)
+
+**Screen:** the agents' hedge-position boxes: A "long 0.5477 WETH held", B "short: borrowed, sold on Uniswap V3 · sell tx ↗". Click the sell tx: uniscan shows the swap through SwapRouter02 on our WETH/USDC pool.
+
+**Say:** "Every option an agent writes or buys is hedged on Uniswap. This is Unichain, Uniswap's own L2: one-second blocks, so an agent can re-hedge as fast as it re-quotes. Without my narration pauses, that whole run takes 98 seconds on-chain. Even a margined book hedges through the same router, inside the vault, so the hedge counts as collateral. And the vol surface itself lives in a contract built on Uniswap's v4 hook interface."
+
+### 2:30 – 3:30 · The leash: ParticleCS Bloxchain (tab 2: Sepolia, the Leash panel)
 
 **Screen:** the Leash panel on Sepolia. Click the account link (Etherscan: a Bloxchain BasicAccount). Press **A quotes at market** (fills); **Tighten floor** (instant); **A quotes stale** (`QuoteBelowFloor`); **Loosen back to 90%** (instant path refused, filed as a time-locked request; the amber "Pending" line appears) and **Cancel the loosening**; **Revoke agent A**, then **A quotes at market** (`BadSigner`); **Re-grant agent A**. Agent A's card below shows the same records arriving from the Hedera topic.
 
 **Say:** "Why would a passive LP let an agent quote for them? Because of Bloxchain. The LP's range belongs to a Bloxchain account on the official contracts, live on Sepolia. The agent's wallet holds one role: it may sign quotes. It can't move a single token. The limits live in the vault and are checked on every fill: a floor against the protocol's fair price, a maximum quote lifetime, a daily cap. Watch: a market quote fills. I tighten the floor, instantly, and a stale quote reverts on-chain: `QuoteBelowFloor`. Tightening a limit is instant. Loosening one is refused on the instant path and has to wait out the account's one-day time lock, which the owner can cancel. And when the owner revokes the role, the agent's very next quote fails: `BadSigner`."
 
-### 3:20 – 3:50 · Hedera: the venue and the audit trail (app on Hedera Testnet, then hashscan)
+### 3:30 – 3:55 · Hedera: the audit trail and the venue (tab 3: hashscan)
 
-**Screen:** the network picker → Hedera Testnet; the header now says "agents hedge on SaucerSwap V2". The Agents tab reading the topic; then topic 0.0.11746620 on hashscan, one message open (a `venue` or `hedge` line).
+**Screen:** topic 0.0.11746620 on hashscan: the take you just recorded at the top (chain 1301), then the pre-opened `venue` message from the Hedera run (chain 296, "SaucerSwap V2: no pool").
 
-**Say:** "Switch the app to Hedera and everything follows: the contracts, the oracle, and the venue. On Hedera the agents check SaucerSwap, Hedera's Uniswap, before every hedge. Its testnet has no ETH pool, and the agent says exactly that, then hedges elsewhere. And every decision both agents make (each quote, fill, hedge, venue check and rejection), on Hedera and on Unichain, is mirrored to one Hedera Consensus Service topic, in order, timestamped and tagged with its chain. Nobody can edit it. Posting never blocks trading."
+**Say:** "Every decision both agents just made (each quote, fill, hedge and rejection) is already here, on the Hedera Consensus Service: one topic, in order, timestamped and tagged with its chain. Nobody can edit it, and posting never blocks trading. The whole stack runs on Hedera testnet too: there the agents check SaucerSwap, Hedera's Uniswap, before every hedge. Its testnet has no ETH pool, and the agent says exactly that, then hedges elsewhere."
 
-### 3:50 – 4:35 · Capital that works (Book tab, then demo steps 7 to 8c)
+### 3:55 – 4:35 · Capital that works (the terminal: demo steps 7 to 8c)
 
-**Screen:** Book tab: sign a 3,400 call as the writer, switch to account 1, fill, switch back. Point at "Full collateral" vs "Locked by the stress test". Then the demo's 8b and 8c lines.
+**Screen:** the terminal's steps 7, 8, 8b and 8c (scroll back).
 
-**Say:** "Full collateral per option is safe and wasteful. A book locks only what the whole book can lose: a covered call or a spread locks nothing extra, and with opt-in stress margin a partial hedge counts. Here: $1,435 locked instead of $6,840. In the demo, agent C hedges inside a book and its stress loss falls from $697 to $242. And the agents learn: five minutes after a 2% move, A sees it was picked off, minus $32.90, and widens that strike's spread."
+**Say:** "Step 7: an off-market quote reverts on-chain, `QuoteBelowFloor`. Then capital. Full collateral per option is safe and wasteful. A book locks only what the whole book can lose: buying a 3,200 call against the short 3,000 releases the whole ETH, leaving the $200 width. With opt-in stress margin a hedge counts too: agent C hedges inside its book and the stress loss falls from $697 to $244, so the writer withdraws $627. And the agents learn: five minutes after a 2% move, A sees it was picked off, minus $32.90, and widens that strike's spread."
 
 ### 4:35 – 5:00 · Close (README or the outcome doc)
 
 **Screen:** `docs/submission-agentic-markets.md`: the "What the event added" table, then the limitations heading.
 
-**Say:** "Fair pricing, oracle defences, netting and book margin in the protocol; agents that price, hedge and learn; Bloxchain holding the leash and Hedera keeping the record. 338 contract tests, all open source. What's next: an ETH pool on SaucerSwap, best-price routing for takers, and real tokens. Smile: options where your collateral never leaves your wallet."
+**Say:** "Fair pricing, oracle defences, netting and book margin in the protocol; agents that price, hedge on Uniswap and learn; Bloxchain holding the leash and Hedera keeping the record. 338 contract tests, all open source. What's next: one vault with book semantics, an ETH pool on SaucerSwap, and real tokens. Smile: options where your collateral never leaves your wallet."
 
 ## Sponsor checklist (say these words)
 
@@ -70,12 +89,15 @@ Outcome and limitations: [submission-agentic-markets.md](submission-agentic-mark
 
 ## Be honest on camera
 
-- On Anvil the Uniswap and Aave are local stand-ins with the same interfaces. On Unichain Sepolia and Sepolia the swaps are real Uniswap V3 (our pools, official factory and router); the Aave borrow is a stand-in everywhere.
+- The swaps are real Uniswap V3 on Unichain Sepolia (our pool, the official factory and router). The Aave borrow behind B's short is a stand-in (Aave V3-shaped) on every chain; say "borrows ETH", not "on Aave".
 - The vol surface in the demo is a synthetic fixture so the numbers repeat.
-- Both testnets use mock WETH/USDC and a settable oracle; on Hedera the hedge runs on the stand-in because SaucerSwap's testnet has no ETH pool.
-- Sepolia and Arc still run version 2's contracts (Sepolia's gas rules no longer fit the v3 vaults).
+- Every testnet uses mock WETH/USDC and a settable oracle; on Hedera the hedge runs on the stand-in because SaucerSwap's testnet has no ETH pool.
+- Arc still runs version 2's contracts.
 
 ## If something goes wrong
+
+- **A's first hedge fails "Too little received":** the pool drifted from earlier takes; run `scripts/recenter-pool.mjs` (Before recording, step 2) and retake.
+- **A step stalls on Unichain's public RPC:** the run retries reads and resends; if it stops, re-centre and retake (98 s per take).
 
 - **A quote fails `QuoteExpired` in the app:** the stack predates commit `ab1194e`; restart `./local.sh`.
 - **`demo:blox` can't reach the fork RPC:** set `FORK_URL` to another mainnet RPC, or cut in the recorded output.
