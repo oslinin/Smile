@@ -8,7 +8,7 @@ Outcome and limitations: [submission-agentic-markets.md](submission-agentic-mark
 
 1. **App:** `./local.sh` (Anvil, every vault, calibrated hook, 100 seeded trades, the app on http://localhost:3000). Connect a wallet on Anvil (account 0 as writer, account 1 as taker).
 2. **Two-agent demo:** in a second terminal, `cd agents && sh link-viem.sh`. Do a dry run of `npm run demo` so the output is warm; record a fresh run with `DEMO_PAUSE=5 npm run demo` and the app's **Agents** tab (Live) beside the terminal: the cards fill in as the agents act.
-3. **Bloxchain:** `npm run demo:blox` (forks mainnet, about 2 minutes). Run it once before recording; record the second run or cut its output in.
+3. **Bloxchain (the Leash, live on Sepolia):** the local app (`cd frontend && npm run dev`), network picker on **Sepolia**, **Agents** tab: the Leash panel is at the top. Its buttons send real Sepolia transactions (each takes 15–40 s; cut the waits). Budget: the floor only ratchets up within a day and the daily cap is 5 fills (UTC day), so rehearse with "Revoke / Re-grant" and the stale quote (neither uses the cap), and press "Tighten" at most once on camera. Fallback: `npm run demo:blox` (mainnet fork).
 4. **Hedera:** open https://hashscan.io/testnet/topic/0.0.11746620 in a browser tab, and the app with the network picker on **Hedera Testnet**, Agents tab (source: Hedera topic).
 5. **Unichain:** a tab on A's Uniswap hedge: https://sepolia.uniscan.xyz/tx/ (from the app's Receipts tab on **Unichain Sepolia**).
 6. Terminal font large (16 pt+), browser zoom 110%, close everything else. Book tab: deposit $2,000 and opt into stress margin before recording, so the on-camera step is just the sale.
@@ -37,11 +37,11 @@ Outcome and limitations: [submission-agentic-markets.md](submission-agentic-mark
 - (step 5) "The taker sells the same call into B's bid for $278.91: $7.64 of arbitrage between two models. B hedges the other way, shorting ETH through Aave, health factor 1.65."
 - (step 6) "Inventory moves both quotes: A's Ask up, B's Bid down. The gap closes from $7.66 to $3.84. That's price discovery between agents, on-chain."
 
-### 2:20 – 3:20 · The leash: ParticleCS Bloxchain (terminal: `npm run demo:blox` output, then demo step 7)
+### 2:20 – 3:20 · The leash: ParticleCS Bloxchain (app on Sepolia, Agents tab, the Leash panel)
 
-**Screen:** the `demo:blox` output: account minted, fill, `QuoteBelowFloor`, `NoPermission`, `BeforeReleaseTime`, `BadSigner`.
+**Screen:** the Leash panel on Sepolia. Click the account link (Etherscan: a Bloxchain BasicAccount). Press **A quotes at market** (fills); **Tighten floor** (instant); **A quotes stale** (`QuoteBelowFloor`); **Loosen back to 90%** (instant path refused, filed as a time-locked request; the amber "Pending" line appears) and **Cancel the loosening**; **Revoke agent A**, then **A quotes at market** (`BadSigner`); **Re-grant agent A**. Agent A's card below shows the same records arriving from the Hedera topic.
 
-**Say:** "Why would a passive LP let an agent quote for them? Because of Bloxchain. The LP's range belongs to a Bloxchain account on the official mainnet contracts, here on a fork. The agent's wallet holds one role: it may sign quotes. It can't move a single token. The limits live in the vault and are checked on every fill: a floor against the protocol's fair price, a maximum quote lifetime, a daily cap. Watch: an off-market quote at a stale 68% vol reverts on-chain, `QuoteBelowFloor`. Tightening a limit is instant. Loosening one is refused on the instant path and has to wait out the account's one-day time lock, which the owner can cancel. And when the owner revokes the role, the agent's very next quote fails: `BadSigner`."
+**Say:** "Why would a passive LP let an agent quote for them? Because of Bloxchain. The LP's range belongs to a Bloxchain account on the official contracts, live on Sepolia. The agent's wallet holds one role: it may sign quotes. It can't move a single token. The limits live in the vault and are checked on every fill: a floor against the protocol's fair price, a maximum quote lifetime, a daily cap. Watch: a market quote fills. I tighten the floor, instantly, and a stale quote reverts on-chain: `QuoteBelowFloor`. Tightening a limit is instant. Loosening one is refused on the instant path and has to wait out the account's one-day time lock, which the owner can cancel. And when the owner revokes the role, the agent's very next quote fails: `BadSigner`."
 
 ### 3:20 – 3:50 · Hedera: the venue and the audit trail (app on Hedera Testnet, then hashscan)
 

@@ -931,7 +931,7 @@ quoting from Pyth&#39;s fresh prices (<code>deviationBps</code> 0) avoids the ga
 <hr>
 <h2 id="-deployed-addresses-sepolia">📍 Deployed Addresses (Sepolia)</h2>
 <blockquote>
-<p><strong>v3 (Agentic Markets) runs on Unichain Sepolia and Hedera testnet</strong>: addresses in <a href="docs/v3-updates.md">docs/v3-updates.md</a>. The Sepolia stack below is v2; Sepolia&#39;s current gas rules (about 1,600 gas per code byte, a 16.7M per-transaction cap) no longer fit the v3 vaults.</p>
+<p><strong>v3 (Agentic Markets) runs on Sepolia, Unichain Sepolia and Hedera testnet</strong>: addresses in <a href="docs/v3-updates.md">docs/v3-updates.md</a>. The Sepolia stack below is v2 (September); the v3 stack on Sepolia is a separate deployment.</p>
 </blockquote>
 <p>Redeployed 2026-09-10 (EthOnline 2026) — the full current stack, on real
 Circle USDC, canonical WETH and the real Chainlink ETH/USD feed. Every
@@ -1251,6 +1251,11 @@ so the browser can <code>fetch()</code> the JSON; the script handles that. Stop 
 </tr>
 </thead>
 <tbody><tr>
+<td><strong>Sepolia</strong> (11155111)</td>
+<td>This tree&#39;s full stack, calibrated; the two-agent demo; <strong>the Leash</strong>: an LP&#39;s range owned by a Bloxchain account (<a href="https://sepolia.etherscan.io/address/0x6Cc41440566861E8B43142cf673f156348f55078">0x6Cc41440…5078</a>, official factory), agent A signing through its role</td>
+<td><strong>Uniswap V3</strong>: our pool <a href="https://sepolia.etherscan.io/address/0x0989e2815afD8fc1edAd7B2FEE53f1f9df747b3a">0x0989e281…7b3a</a> on the official factory, SwapRouter02</td>
+</tr>
+<tr>
 <td><strong>Unichain Sepolia</strong> (1301)</td>
 <td>This tree&#39;s full stack, calibrated; the two-agent demo ran end to end</td>
 <td><strong>Uniswap V3</strong>: our WETH/USDC pool <a href="https://sepolia.uniscan.xyz/address/0x59Da6655a09c974395a326fefebB9a011633AD18">0x59Da…AD18</a> on the official factory, swaps through SwapRouter02 (<a href="https://sepolia.uniscan.xyz/tx/0xc65270e2ebdcb62d1b41ff5b6edb0fbd3b7969390055b867f3356ebda34c634e">A&#39;s hedge</a>)</td>
@@ -1774,7 +1779,106 @@ PRIVATE_KEY=0x… ./script/arc-smoke.sh                       # real-USDC fills 
 <li>Book tab, RFQ range terms and Net a short, the calibrated Vol Surface, My Positions split by version.</li>
 </ul>
 <h2 id="where-v3-runs">Where v3 runs</h2>
-<p>Both chains run this tree&#39;s contracts on mock WETH/USDC and a settable oracle (<code>MOCKS=true</code> in <code>script/Deploy.s.sol</code>), so the demo can move spot. Neither has a subgraph: the app reads positions from event logs from the deployment block.</p>
+<p>All three chains run this tree&#39;s contracts on mock WETH/USDC and a settable oracle (<code>MOCKS=true</code> in <code>script/Deploy.s.sol</code>), so the demo can move spot. Neither has a subgraph: the app reads positions from event logs from the deployment block.</p>
+<h3 id="sepolia-11155111-real-uniswap-v3-and-bloxchains-official-contracts">Sepolia (11155111): real Uniswap V3 and Bloxchain&#39;s official contracts</h3>
+<p>Explorer: <a href="https://sepolia.etherscan.io">sepolia.etherscan.io</a>. Env file: <a href="../deployments/sepolia-11155111-v3.env">deployments/sepolia-11155111-v3.env</a>. Deployed December 6 from block 12279536; the v2 stack from September (below the v3 rows in the app&#39;s Receipts tab, and in <a href="sepolia-deployment.md">sepolia-deployment.md</a>) is untouched.</p>
+<table>
+<thead>
+<tr>
+<th>Contract</th>
+<th>Address</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>AquaCollateralVault (main)</td>
+<td><a href="https://sepolia.etherscan.io/address/0xd8dCB1641ACB6238f3f53D4371C1403F34e5AD06">0xd8dCB1641ACB6238f3f53D4371C1403F34e5AD06</a></td>
+</tr>
+<tr>
+<td>RfqVault</td>
+<td><a href="https://sepolia.etherscan.io/address/0xB58977871DF0c71170016e1442449C1c2bF35EAd">0xB58977871DF0c71170016e1442449C1c2bF35EAd</a></td>
+</tr>
+<tr>
+<td>StressBookVault</td>
+<td><a href="https://sepolia.etherscan.io/address/0xA340C0aB4613eE692d8fFea9eCBfda1B9bC1e15a">0xA340C0aB4613eE692d8fFea9eCBfda1B9bC1e15a</a></td>
+</tr>
+<tr>
+<td>SpreadVault</td>
+<td><a href="https://sepolia.etherscan.io/address/0x65e3aeDD095b5735C5eeF046AFe107B3552f19a6">0x65e3aeDD095b5735C5eeF046AFe107B3552f19a6</a></td>
+</tr>
+<tr>
+<td>MarginVault</td>
+<td><a href="https://sepolia.etherscan.io/address/0x5a9bA09D24cE39B97B036e5526340a2A66209Ba9">0x5a9bA09D24cE39B97B036e5526340a2A66209Ba9</a></td>
+</tr>
+<tr>
+<td>OptionPricingHook (calibrated)</td>
+<td><a href="https://sepolia.etherscan.io/address/0xA716fd07c4035B8EE991A7cd441C8F28528dC6A8">0xA716fd07c4035B8EE991A7cd441C8F28528dC6A8</a></td>
+</tr>
+<tr>
+<td>Aqua</td>
+<td><a href="https://sepolia.etherscan.io/address/0xa66c4201222843fB5BAC1ca4e15F8a087c97d408">0xa66c4201222843fB5BAC1ca4e15F8a087c97d408</a></td>
+</tr>
+<tr>
+<td>Spot oracle (settable mock)</td>
+<td><a href="https://sepolia.etherscan.io/address/0x5A5273348Bc5ff7D4909332468CFd496eF21629f">0x5A5273348Bc5ff7D4909332468CFd496eF21629f</a></td>
+</tr>
+<tr>
+<td>WETH / USDC (mock)</td>
+<td><a href="https://sepolia.etherscan.io/address/0xe03f1c8B4606cD79F7F43A8CaAcFae7F55885A74">0xe03f1c8B…5A74</a> / <a href="https://sepolia.etherscan.io/address/0x43C1F326f8D32856CdbddD904C31eC4088e7AF0d">0x43C1F326…AF0d</a></td>
+</tr>
+<tr>
+<td><strong>Uniswap V3 pool</strong>, WETH/USDC 0.05%, 3M USDC + 1,000 WETH at $3,000 (ours, on the official factory)</td>
+<td><a href="https://sepolia.etherscan.io/address/0x0989e2815afD8fc1edAd7B2FEE53f1f9df747b3a">0x0989e2815afD8fc1edAd7B2FEE53f1f9df747b3a</a></td>
+</tr>
+<tr>
+<td>Uniswap V3 SwapRouter02 (official)</td>
+<td><a href="https://sepolia.etherscan.io/address/0x3bFA4769FB09eefC5a80d6E87c3B9C650f7Ae48E">0x3bFA4769FB09eefC5a80d6E87c3B9C650f7Ae48E</a></td>
+</tr>
+<tr>
+<td><strong>Bloxchain BasicAccount</strong> (the LP; owns RfqVault range #0)</td>
+<td><a href="https://sepolia.etherscan.io/address/0x6Cc41440566861E8B43142cf673f156348f55078">0x6Cc41440566861E8B43142cf673f156348f55078</a></td>
+</tr>
+<tr>
+<td>Bloxchain BasicFactory (official)</td>
+<td><a href="https://sepolia.etherscan.io/address/0xd0B7fb73518a6F02A06213c909EcB9F410C48Da8">0xd0B7fb73518a6F02A06213c909EcB9F410C48Da8</a></td>
+</tr>
+</tbody></table>
+<p>The two-agent demo on this deployment (<code>DEMO_ADDRESSES=../deployments/sepolia-11155111-v3.env UNISWAP_ROUTER=0x3bFA…e48E</code>), decision log on HCS:</p>
+<!-- SEP_RUN -->
+<!-- /SEP_RUN --><h4>The Leash: agent A trades for a Bloxchain account</h4>
+<p>The LP&#39;s RfqVault range #0 belongs to a BasicAccount minted from Bloxchain&#39;s official factory on Sepolia. Agent A&#39;s wallet <a href="https://sepolia.etherscan.io/address/0xC42bD09e7ecc3B5611835402Bd629eb4635735dB">0xC42bD09e…35dB</a> holds the account&#39;s <code>SMILE_QUOTE_SIGNER</code> role and never the LP&#39;s keys; RfqVault checks the role, a price floor against the formula, a maximum quote life and a daily cap on every fill. Tightening a limit is instant; loosening one is refused on the instant path and waits out the account&#39;s 1-day time lock, in public, where the owner can cancel it. The Agents tab on Sepolia shows the account, the role, the limits and any pending change, with buttons (local app only: they sign with the demo&#39;s keys) that run <code>agents/demo/leash.mjs</code>. Tested on Sepolia:</p>
+<table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>A quotes at market (σ 84%), taker fills</td>
+<td>filled at 100.0% of the formula, <a href="https://sepolia.etherscan.io/tx/0x20d68379c721d2f75a477d74db809b9498e4d0b1a99be80ea750e421ccb20750">0x20d68379…0750</a></td>
+</tr>
+<tr>
+<td>Tighten the floor 90% → 97%</td>
+<td>instant, <a href="https://sepolia.etherscan.io/tx/0x2ab9e19d12867b6825d05e60a92122e7eee1708b472bf56a7eacb95baffd71f8">0x2ab9e19d…71f8</a></td>
+</tr>
+<tr>
+<td>A quotes stale (σ 78%)</td>
+<td>rejected on-chain: <code>QuoteBelowFloor(268.67, 289.13)</code>, 92.9% of the formula</td>
+</tr>
+<tr>
+<td>Loosen back to 90%</td>
+<td>instant path refused (<code>NoPermission</code>); filed through the time lock as Bloxchain tx #11, releasable a day later</td>
+</tr>
+<tr>
+<td>Revoke agent A, then A quotes</td>
+<td>rejected on-chain: <code>BadSigner(agent, account)</code>; revoke <a href="https://sepolia.etherscan.io/tx/0x08d013fbf3665a8f0c54ab1a8d6ea04cb95ab6b3006e3e4eb05f983a8949320e">0x08d013fb…320e</a></td>
+</tr>
+<tr>
+<td>Re-grant agent A</td>
+<td>role restored, <a href="https://sepolia.etherscan.io/tx/0xa2bebcfa8181e75bab2e76b333af265baa0fd039ca86fcabe067c5f15a8efc62">0xa2bebcfa…fc62</a></td>
+</tr>
+</tbody></table>
+<p>Sepolia&#39;s late-2026 gas repricing (about 1,600 gas per byte of new code, and dearer storage) breaks the SDK&#39;s mainnet gas envelope: an account mint needs over 60M gas (the SDK sends 16.7M, which leaves <code>initialize</code> short and the account half-made), and the config batches need several times the mainnet figures. <code>lib/blox.mjs</code> takes <code>BLOX_GAS_SCALE</code> (8 on Sepolia) and mints with 100M; some of the public RPC&#39;s backends cap <code>eth_call</code> at 50M, so the mint&#39;s pre-flight simulation is advisory there.</p>
 <h3 id="unichain-sepolia-1301-agents-hedge-on-real-uniswap-v3">Unichain Sepolia (1301): agents hedge on real Uniswap V3</h3>
 <p>Explorer: <a href="https://sepolia.uniscan.xyz">sepolia.uniscan.xyz</a>. Env file: <a href="../deployments/unichain-sepolia-1301.env">deployments/unichain-sepolia-1301.env</a>.</p>
 <table>
@@ -1872,7 +1976,7 @@ PRIVATE_KEY=0x… ./script/arc-smoke.sh                       # real-USDC fills 
 </tr>
 </tbody></table>
 <!-- /UNI_RUN --><p>Also in the run: an off-market quote at 68% σ reverted on-chain with <code>QuoteBelowFloor</code>; five minutes on, with spot up 2%, A marked its sale −$32.90 and widened its spread 0.60% → 0.70%, B marked its bid fill +$37.98. The agents&#39; logs: <a href="../deployments/runs/">deployments/runs/</a>.</p>
-<p>Why not Sepolia: Sepolia now charges about 1,600 gas per byte of deployed code (200 before) and caps a transaction at 16.7M gas, so RfqVault (27.6M) and the main vault (~39M) cannot deploy there. They take 3.9M on Unichain Sepolia. Sepolia keeps running the v2 contracts.</p>
+<p>Unichain Sepolia came first because a first Sepolia attempt ran out of gas. The cause was Foundry estimating code deposits at the old 200 gas per byte, not a transaction cap (Sepolia accepts 45M-gas transactions); with <code>--gas-estimate-multiplier 1000</code> the full stack deployed on Sepolia too, above.</p>
 <h3 id="hedera-testnet-296-saucerswap-is-the-venue-hcs-the-record">Hedera testnet (296): SaucerSwap is the venue, HCS the record</h3>
 <p>Explorer: <a href="https://hashscan.io/testnet">hashscan.io/testnet</a>. Env file: <a href="../deployments/hedera-testnet-296.env">deployments/hedera-testnet-296.env</a>. Full deploy: 56 HBAR.</p>
 <table>
@@ -1975,6 +2079,11 @@ PRIVATE_KEY=0x… ./script/arc-smoke.sh                       # real-USDC fills 
 <pre><code class="language-sh">./local.sh                                   # Anvil, every vault, calibrated, 100 seeded trades, app on :3000
 cd agents &amp;&amp; sh link-viem.sh
 DEMO_PAUSE=5 npm run demo                    # two agents; watch them on the Agents tab
+# on Sepolia (funded key), real Uniswap V3:
+DEMO_RPC=https://ethereum-sepolia-rpc.publicnode.com DEMO_CHAIN_ID=11155111 DEMO_KEY=0x… \
+  DEMO_ADDRESSES=../deployments/sepolia-11155111-v3.env UNISWAP_ROUTER=0x3bFA4769FB09eefC5a80d6E87c3B9C650f7Ae48E npm run demo
+# the Leash (Bloxchain account) on Sepolia: setup once, then status / fill [σ] / tighten &lt;bps&gt; / loosen &lt;bps&gt; / cancel / revoke / grant
+DEMO_KEY=0x… ADDRESSES=../deployments/sepolia-11155111-v3.env node demo/leash.mjs setup
 # on Unichain Sepolia (funded key), real Uniswap V3:
 DEMO_RPC=https://unichain-sepolia-rpc.publicnode.com DEMO_CHAIN_ID=1301 DEMO_KEY=0x… \
   DEMO_ADDRESSES=../deployments/unichain-sepolia-1301.env UNISWAP_ROUTER=0xd1AAE39293221B77B0C71fBD6dCb7Ea29Bb5B166 npm run demo
@@ -1982,7 +2091,7 @@ DEMO_RPC=https://unichain-sepolia-rpc.publicnode.com DEMO_CHAIN_ID=1301 DEMO_KEY
 DEMO_RPC=https://testnet.hashio.io/api DEMO_CHAIN_ID=296 DEMO_KEY=0x… \
   DEMO_ADDRESSES=../deployments/hedera-testnet-296.env HCS_TOPIC=0.0.11746620 npm run demo
 </code></pre>
-<p>Deploy a chain: <code>MOCKS=true forge script script/Deploy.s.sol:Deploy --broadcast --slow</code>, then <code>CHAIN_ID=… node agents/scripts/calibrate.mjs</code> and <code>STRESS=true forge script script/DeployBook.s.sol:DeployBook</code>.</p>
+<p>Deploy a chain: <code>MOCKS=true forge script script/Deploy.s.sol:Deploy --broadcast --slow</code> (on Sepolia add <code>--gas-estimate-multiplier 1000</code>), then <code>CHAIN_ID=… node agents/scripts/calibrate.mjs</code> and <code>STRESS=true forge script script/DeployBook.s.sol:DeployBook</code>.</p>
 </article>
     </section>
     <section id="page-guide" class="page" data-mermaid="false">

@@ -93,7 +93,7 @@ async function switchToNetwork(chainId: number) {
 const NETWORKS = [
   { id: 1301,     name: "Unichain Sepolia" },
   { id: 296,      name: "Hedera Testnet" },
-  { id: 11155111, name: "Sepolia (v2)" },
+  { id: 11155111, name: "Sepolia" },
   { id: 5042002,  name: "Arc Testnet" },
   ...(arcMainnet ? [{ id: arcMainnet.id, name: "Arc" }] : []),
   { id: 31337,    name: "Anvil" },

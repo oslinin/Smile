@@ -45,7 +45,7 @@ const KEYS = { // Anvil's public dev keys (fork only)
 const step = (n, s) => console.log(`\n── ${n}. ${s} ${"─".repeat(Math.max(0, 70 - s.length))}`);
 const usd = (x) => `$${Number(x).toFixed(2)}`;
 
-function revertName(err) {
+export function revertName(err) {
   if (err instanceof BaseError) {
     const r = err.walk((e) => e instanceof ContractFunctionRevertedError);
     if (r?.data?.errorName) return `${r.data.errorName}(${(r.data.args ?? []).map(String).join(", ")})`;
@@ -168,4 +168,4 @@ async function main() {
   console.log("\nBloxchain fork demo done.");
 }
 
-main().then(() => process.exit(process.exitCode ?? 0), (e) => { console.error(e); process.exit(1); });
+if (import.meta.url === `file://${process.argv[1]}`) main().then(() => process.exit(process.exitCode ?? 0), (e) => { console.error(e); process.exit(1); });

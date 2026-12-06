@@ -89,7 +89,9 @@ See [How the agents decide](../agents/README.md#how-the-agents-decide).
 
 Bloxchain's guard checks only the target and the selector, never prices. So the limits that matter live in RfqVault and are enforced at fill time: a floor against the protocol's own formula price, a maximum quote lifetime and a daily fill cap. After setup the account keeps only the time-locked path for loosening them (`setSignerPolicy`): request, wait a day, approve, or cancel. Tightening (`tightenSignerPolicy`) stays instant.
 
-**Status.** Runs against the **official Bloxchain deployment** (`BasicFactory` `0xd0B7…8Da8`) on a mainnet fork, through `@bloxchain/sdk`: `npm run demo:blox` shows a fill from the account's WETH, the floor rejection, instant tightening, a refused instant loosening, a time-locked loosening approved after a day, the signer revoked, and the range closed. The forge tests (`test/RfqVaultDelegatedSigner.t.sol`, 13) use a test double.
+**Live on Sepolia (the Leash).** An LP's RfqVault range belongs to a BasicAccount from the official Sepolia factory ([0x6Cc4…5078](https://sepolia.etherscan.io/address/0x6Cc41440566861E8B43142cf673f156348f55078)); agent A holds its signer role. The app's Agents tab on Sepolia shows the account, the role, the limits and any pending time-locked change, with buttons to quote, tighten, loosen, cancel, revoke and re-grant: tested on Sepolia, a market quote fills, a stale one fails `QuoteBelowFloor` after a tighten, loosening is refused on the instant path and filed through the time lock, and a revoked agent's quote fails `BadSigner` ([v3-updates.md](v3-updates.md#the-leash-agent-a-trades-for-a-bloxchain-account)).
+
+**Status.** Also runs against the **official Bloxchain deployment** (`BasicFactory` `0xd0B7…8Da8`) on a mainnet fork, through `@bloxchain/sdk`: `npm run demo:blox` shows a fill from the account's WETH, the floor rejection, instant tightening, a refused instant loosening, a time-locked loosening approved after a day, the signer revoked, and the range closed. The forge tests (`test/RfqVaultDelegatedSigner.t.sol`, 13) use a test double.
 
 **Code.** `src/periphery/RfqVault.sol` (`_isDelegate`, `setSignerPolicy`, `tightenSignerPolicy`, `cancelQuoteFor`, `fillBid`) · `agents/lib/blox.mjs` · `agents/demo/blox-fork.mjs`.
 
@@ -105,8 +107,8 @@ Bloxchain's guard checks only the target and the selector, never prices. So the 
 
 | Piece | In the demos |
 |---|---|
-| Bloxchain | Real: the official mainnet deployment on a fork. The forge tests use a test double |
-| Uniswap | **Real on Unichain Sepolia**: our WETH/USDC pool on the official V3 factory; A, B and C hedge through the official SwapRouter02. Stand-in (`DemoSwapRouter`) on Anvil and Hedera |
+| Bloxchain | Real: the official Sepolia deployment (the Leash, live) and the official mainnet deployment on a fork. The forge tests use a test double |
+| Uniswap | **Real on Sepolia and Unichain Sepolia**: our WETH/USDC pools on the official V3 factories; the agents hedge through the official SwapRouter02. Stand-in (`DemoSwapRouter`) on Anvil and Hedera |
 | SaucerSwap (Hedera) | Real testnet contracts, quoted before every hedge on chain 296 (`agents/lib/venues.mjs`). Its testnet has no ETH pool and takes only HTS tokens, so the agent logs "no pool" (to HCS too) and hedges on the stand-in. USDC/HBAR quotes live (10 USDC → 6.93 HBAR) |
 | Aave | Stand-in (`DemoAavePool`). The real Aave V3 short leg fails: USDC's LTV is 0 on mainnet |
 | Oracle | A settable mock feed, so the demo can move spot |
@@ -120,9 +122,9 @@ Bloxchain's guard checks only the target and the selector, never prices. So the 
 
 Numbered AM1 onwards, in the style of [limitations.md](limitations.md) (L1 to L15, which cover versions 1 and 2).
 
-### AM1. Version 3 runs on Unichain Sepolia and Hedera, on mock tokens
+### AM1. Version 3 runs on Sepolia, Unichain Sepolia and Hedera, on mock tokens
 
-Version 3 is deployed on Unichain Sepolia and Hedera testnet ([v3-updates.md](v3-updates.md)) with mock WETH/USDC and a settable oracle, so the demo can move spot; neither has a subgraph (the app reads event logs from the deployment block). Sepolia and Arc still run version 2: Sepolia now charges about 1,600 gas per byte of deployed code and caps a transaction at 16.7M gas, which the v3 vaults (RfqVault 27.6M, main vault ~39M) exceed.
+Version 3 is deployed on Sepolia, Unichain Sepolia and Hedera testnet ([v3-updates.md](v3-updates.md)) with mock WETH/USDC and a settable oracle, so the demo can move spot; none has a v3 subgraph (the app reads event logs from the deployment block; the Sepolia subgraph indexes the v2 contracts). Arc still runs version 2.
 
 ### AM2. Stand-ins for Uniswap, Aave, the oracle and the tokens
 
@@ -156,9 +158,9 @@ A main-vault option is a token of one LP's range; an RfqVault option is one toke
 
 StressBookVault counts held WETH as a hedge, not an Aave short inside the book. A book agent that is long calls and needs to short ETH logs a skip. Isolated per-book Aave accounts, with margin calls and deleveraging, are about a day of contract work.
 
-### AM10. Bloxchain is real only on a fork
+### AM10. Bloxchain on Sepolia needs a raised gas envelope, and the leash only ratchets within a day
 
-The A5a flow runs against the official contracts on a mainnet fork; Sepolia (where Bloxchain is also deployed) has not been run. The forge tests use a test double of the account behaviour A5a relies on.
+The A5a flow runs against the official contracts on a mainnet fork and, as the Leash, live on Sepolia. Sepolia's repricing makes an account mint need over 60M gas (the SDK's 16.7M default leaves a half-made account) and the config batches several times the mainnet figures, so `lib/blox.mjs` scales them (`BLOX_GAS_SCALE`). A tightened floor cannot come back down for a day (by design), so a demo can tighten only so far before even a market quote is refused. The Leash buttons sign with the demo's keys from a local server route; a deployed app shows the panel read-only. The forge tests use a test double of the account behaviour A5a relies on.
 
 ### AM11. Smaller gaps in the app and the indexer
 

@@ -104,20 +104,21 @@ const ENV_CONTRACTS: ContractMap = {
 // docs/arc-testnet-deployment.md, deployments/). One build serves every
 // chain: the connected chain picks its own addresses; Anvil comes from env.
 const DEPLOYED_ADDRESSES: Record<number, ContractMap> = {
+  // Sepolia v3 (2026-12-06): this tree's contracts, MOCKS=true. The v2 stack (September) is in docs/sepolia-deployment.md.
   11155111: {
-    pricingEngine:    "0x681Bd7583B6612FFf1539781e8d5d7Db565994B3",
-    aquaVault:        "0x82AcBBFE5E03510d5407d8C50435B08e6d2d0a4D",
-    settlement:       "0x17aAAf612cB5b7b3749Cf22b0b2e0CB1AdA77ca1",
-    aqua:             "0x915Bc53936Ecb14A18dB8270A4a648E8dE248749",
-    swapvmRouter:     "0x44E2213838913aeC52410ec815b07D15Fcf0a72c",
-    spreadVault:      "0x94eE3E1747e96fd643f464ae42db5899Ce878391",
-    marginVault:      "0x23F9a08F44fBBCABe9Fdf0d458f226ABb3A84742",
-    marginBackstop:   "0x6eEE1ec5F1AFA7Fb8353016a50fBA9C50791FdA2",
-    marginSettlement: "0x04D174775d651ecB467C70A31166C491aB69FDE9",
-    rfqVault:         "",   // not deployed to Sepolia
-    bookVault:        "",   // not deployed to Sepolia
-    usdc:             "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",
-    weth:             "0x7b79995e5f793A07Bc00c21412e50Ecae098E7f9",
+    pricingEngine:    "0x43200C7F8d8dE462E6DA34dD7CE91E3F2f9f79f7",
+    aquaVault:        "0xd8dCB1641ACB6238f3f53D4371C1403F34e5AD06",
+    settlement:       "0x8dD97e7b05c0e22a5DDC3994881638b58dE7FcB0",
+    aqua:             "0xa66c4201222843fB5BAC1ca4e15F8a087c97d408",
+    swapvmRouter:     "0x4f843F2D674523ed9A8f6A60f68704ddE6949523",
+    spreadVault:      "0x65e3aeDD095b5735C5eeF046AFe107B3552f19a6",
+    marginVault:      "0x5a9bA09D24cE39B97B036e5526340a2A66209Ba9",
+    marginBackstop:   "0x383f0340e9A25b9A63AFAE63B5A33d952Bc09Ba6",
+    marginSettlement: "0x3f80073029F2d1d694036C2b7C9754C69B0D426D",
+    rfqVault:         "0xB58977871DF0c71170016e1442449C1c2bF35EAd",
+    bookVault:        "0xA340C0aB4613eE692d8fFea9eCBfda1B9bC1e15a",
+    usdc:             "0x43C1F326f8D32856CdbddD904C31eC4088e7AF0d",
+    weth:             "0xe03f1c8B4606cD79F7F43A8CaAcFae7F55885A74",
   },
   // Agentic Markets (2026-12-06): this tree's contracts, MOCKS=true (mock WETH/USDC, settable oracle).
   1301: {
@@ -177,7 +178,6 @@ const DEPLOYED_ADDRESSES: Record<number, ContractMap> = {
 // above and drops its chain from this map. Any chain not listed (Anvil via
 // ./local.sh) runs this tree's contracts: Black-Scholes.
 const DEPLOYED_PRICING: Record<number, PricingModel> = {
-  11155111: "legacy",
   5042002: "legacy",
 };
 

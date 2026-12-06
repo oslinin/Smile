@@ -215,7 +215,7 @@ async function main() {
     const expiry = Math.floor(Date.now() / 1000) + 30 * 86400;
     const common = {
       rpcUrl: RPC, chainId: CHAIN_ID, addresses: { rfq, aqua: a.NEXT_PUBLIC_AQUA, usdc, weth, oracle, router, aavePool },
-      expiry, range: { strikeMin: 2500, strikeMax: 3500, capacityWeth: 3 }, halfSpread: 0.006, ttlSec: 45,
+      expiry, range: { strikeMin: 2500, strikeMax: 3500, capacityWeth: 3 }, halfSpread: 0.006, ttlSec: REMOTE ? 300 : 45, // slow testnet blocks outlast a 45 s quote
       fixturePath: join(HERE, "..", "fixtures", "deribit-eth-synthetic.json"), liveData: false,
       limits: { band: 0.1, maxHedgeEth: 2, slippageBps: 50, minHealthFactor: 1.5, dailyCostBudgetUsd: 100 },
       logSink: hcs?.sink, saucerswap,
@@ -268,7 +268,9 @@ async function main() {
 
     await step(5, "Flow 2: the taker sells the call into B's Bid (A6a, fee-free); B shorts ETH on Aave");
     [bA, bB] = await boards();
-    const bb = bestBid([bA, bB], 3000, 1);
+    let bb = bestBid([bA, bB], 3000, 1);
+    // Remote relays can trail the last fill, so B may skip a cycle's bids: re-tick until it bids again.
+    for (let i = 0; !bb && i < 10; i++) { await new Promise((r) => setTimeout(r, 3000)); await B.tick(); [bA, bB] = await boards(); bb = bestBid([bA, bB], 3000, 1); }
     const f2 = await sellIntoBid({ clients: taker, rfq, bid: bb.bid, signature: bb.signature, units: 1, expiry });
     console.log(`  taker sold to ${bb.agent} at ${usd(f2.proceeds)}, no fee (bought from A for ${usd(f1.total)}: ${usd(f2.proceeds - f1.total)})`);
     const tB = await B.tick(); // B sees BidFilled: it is long 1 call

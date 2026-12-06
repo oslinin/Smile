@@ -13,6 +13,7 @@ import { VersionBadge } from "@/lib/versions";
 import { HEDGE_VENUE } from "@/lib/venues";
 import { CONTRACTS } from "@/config/wagmi";
 import { explorerAddressUrl } from "@/lib/explorer";
+import { LeashPanel } from "./LeashPanel";
 
 type Rec = { ts: string; agent: string; type: string; reason?: string; [k: string]: unknown };
 type Source = "local" | "hedera";
@@ -232,6 +233,7 @@ export function AgentDesk() {
             {source === "local" ? "No agent logs on this machine yet. Run `cd agents && npm run demo` (or `npm run mm`); records appear here as the agents act." : "No records on this topic yet."}
           </p>)}
       </div>
+      <LeashPanel />
       <div className="grid gap-4 lg:grid-cols-2">
         {[...byAgent.entries()].map(([name, rs]) => <AgentCard key={name} name={name} recs={rs} />)}
       </div>

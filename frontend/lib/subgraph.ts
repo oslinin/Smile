@@ -20,6 +20,7 @@ export const isLocalChain = (chainId?: number): boolean => chainId === 31337 || 
 // starting at the deployment block (Hedera's relay refuses ranges over 7 days).
 export const LOG_FROM_BLOCK: Record<number, bigint> = {
   296: BigInt(43985067),  // Hedera testnet, deployments/hedera-testnet-296.env
+  11155111: BigInt(12279536), // Sepolia v3, deployments/sepolia-11155111-v3.env (the v2 subgraph indexes the old contracts)
   1301: BigInt(69668198), // Unichain Sepolia, deployments/unichain-sepolia-1301.env
 };
 /** Chains whose state is read from event logs instead of a subgraph. */
