@@ -81,10 +81,13 @@ function bsPut(s: number, k: number, t: number, sigma: number): number {
 // at seven spots (spot × 0.7 … 1.3) and two vols (σ ∓ 10 pts) and needs the worst equity to
 // stay above a 2%-of-notional buffer. The defaults mirror the contract (stressSigma 80%,
 // volShift 10 pts, bufferBps 200); a book snapshots them when it opts in.
-function stressLockForPut(spot: number, k: number, tYears: number, sigma = 0.8, shift = 0.1, bufferBps = 200): number {
+// longK: an optional long put held in the same book (a put spread); the buffer counts short units only.
+function stressLockForPut(spot: number, k: number, tYears: number, longK?: number, sigma = 0.8, shift = 0.1, bufferBps = 200): number {
   let worst = 0;
-  for (let i = 0; i < 7; i++) for (const sg of [Math.max(sigma - shift, 0.05), sigma + shift])
-    worst = Math.max(worst, bsPut(spot * (0.7 + 0.1 * i), k, tYears, sg));
+  for (let i = 0; i < 7; i++) for (const sg of [Math.max(sigma - shift, 0.05), sigma + shift]) {
+    const s = spot * (0.7 + 0.1 * i);
+    worst = Math.max(worst, bsPut(s, k, tYears, sg) - (longK ? bsPut(s, longK, tYears, sg) : 0));
+  }
   return worst + (spot * bufferBps) / 1e4;
 }
 
@@ -128,15 +131,18 @@ export function Story({ spot, onGo }: { spot: number; onGo: (tab: TabId) => void
   // One rung per way Smile lets a writer back the same put, top (most collateral) to bottom.
   // v1 = the formula vault, v2 = EthOnline's sibling vaults, v3 = Agentic Markets. Book rungs
   // are what the vault's rule asks for that position; the stress figure assumes 30 days.
+  // Fix 4 vs Fix 5 for the same two positions: Fix 4 wins when the book is fully bounded (a
+  // spread: exactly its width), Fix 5 when it is not (a naked put: full strike vs a stress loss).
   const stressLock = stressLockForPut(spot, k, 30 / 365);
+  const stressSpread = stressLockForPut(spot, k, 30 / 365, k - (k2 - k));
   const ladder = [
     { title: "Naked put", sub: "main vault · cash-secured, pulled just in time from your wallet", value: k, note: `${usd0(k)} USDC per unit`, color: "bg-sky-700", cta: "Trade", tab: "chain" as TabId, v: 1 as Version },
     { title: "Credit spread", sub: `SpreadVault · ${usd0(k)}/${usd0(k2)}${chainId === 5042002 ? " · calls cash-settled in USDC too" : ""}`, value: k2 - k, note: `${usd0(k2 - k)} USDC — the true max loss, ${(k / (k2 - k)).toFixed(0)}× less`, color: "bg-amber-600", cta: "Spreads", tab: "spreads" as TabId, v: 2 as Version },
     { title: "Margined put", sub: "MarginVault · opt-in, IM off the worst-of-hour mark", value: imUsd, note: `${usd0(imUsd)} USDC initial margin — ${(k / Math.max(imUsd, 1)).toFixed(1)}× less, liquidation-backed`, color: "bg-amber-600", cta: "Margin", tab: "margin" as TabId, v: 2 as Version },
     { title: "Signed quote", sub: "RfqVault · the LP signs its own price off-chain; same collateral rule", value: k, note: `${usd0(k)} USDC — any price the LP signs; the custody model never changes`, color: "bg-amber-700", cta: "RFQ", tab: "rfq" as TabId, v: 2 as Version },
     { title: "Agent-quoted put", sub: "RfqVault + Bloxchain · an agent signs for your range, on a leash (floor, quote life, daily cap, revocable)", value: k, note: `${usd0(k)} USDC — the agent sets the price, never the collateral; it can't move funds`, color: "bg-fuchsia-800", cta: "RFQ", tab: "rfq" as TabId, v: 3 as Version },
-    { title: "Put in a book", sub: `BookVault (Fix 4) · locks the whole book's worst case: here with a long ${usd0(k - (k2 - k))} put beside it`, value: k2 - k, note: `${usd0(k2 - k)} USDC — any mix of legs and ETH, one worst case; a written option always pays`, color: "bg-fuchsia-700", cta: "Book", tab: "book" as TabId, v: 3 as Version },
-    { title: "Stress-margined put", sub: "StressBookVault (Fix 5) · opt-in; marked at spot ±30% and σ ±10 pts; hedges count", value: stressLock, note: `${usd0(stressLock)} USDC for the naked put — ${(k / Math.max(stressLock, 1)).toFixed(1)}× less; a takeover backs a failing book`, color: "bg-fuchsia-600", cta: "Book", tab: "book" as TabId, v: 3 as Version },
+    { title: "Put spread in a book", sub: `BookVault (Fix 4) · the book's exact worst case; with a long ${usd0(k - (k2 - k))} put beside it. Alone, a naked put still locks ${usd0(k)}`, value: k2 - k, note: `${usd0(k2 - k)} USDC — any mix of legs and ETH, one worst case; a written option always pays`, color: "bg-fuchsia-700", cta: "Book", tab: "book" as TabId, v: 3 as Version },
+    { title: "Naked put, stress-margined", sub: `StressBookVault (Fix 5) · opt-in; marked at spot ±30% and σ ±10 pts, plus a 2% buffer; partial hedges count. The spread above would need ${usd0(stressSpread)} here`, value: stressLock, note: `${usd0(stressLock)} USDC with no hedge at all — ${(k / Math.max(stressLock, 1)).toFixed(1)}× less than Fix 4's ${usd0(k)}; a takeover backs a failing book`, color: "bg-fuchsia-600", cta: "Book", tab: "book" as TabId, v: 3 as Version },
   ];
 
   return (
