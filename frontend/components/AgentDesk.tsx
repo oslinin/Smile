@@ -79,11 +79,13 @@ function DeltaBand({ delta, band = 0.1 }: { delta?: number; band?: number }) {
 
 // The hedge as a position: long WETH held, or short ETH (WETH borrowed on the Aave stand-in, then sold).
 function HedgePosition({ held, debt, recs }: { held?: number; debt?: number; recs: Rec[] }) {
-  const chainId = useChainId();
+  const pickerChain = useChainId();
   if (held === undefined && debt === undefined) return null;
   const h = held ?? 0, d = debt ?? 0, net = h - d;
-  const sellVenue = chainId === 1301 || chainId === 11155111 ? "Uniswap V3" : "the stand-in router";
   const lastSell = [...recs].reverse().find((r) => r.type === "hedge" && r.action === "sell" && Array.isArray(r.txs));
+  // The record says which chain the swap ran on; the picker may be elsewhere (local logs mix chains).
+  const chainId = typeof lastSell?.chainId === "number" ? lastSell.chainId : pickerChain;
+  const sellVenue = chainId === 1301 || chainId === 11155111 ? "Uniswap V3" : "the stand-in router";
   const sellTx = lastSell ? (lastSell.txs as string[]).at(-1) : undefined;
   const url = sellTx ? explorerTxUrl(chainId, sellTx) : null;
   const peak = Math.max(0, ...recs.filter((r) => r.type === "hedge" && typeof r.debt === "number").map((r) => (r.debt as number) - ((r.held as number) ?? 0)));
