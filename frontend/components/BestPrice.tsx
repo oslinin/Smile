@@ -98,7 +98,7 @@ export function BestPrice({ spot }: { spot: number }) {
             const bq = { writer: q.quote.writer as `0x${string}`, expiry: BigInt(q.quote.expiry as string), strike: BigInt(q.quote.strike as string), isCall: q.quote.isCall === true || q.quote.isCall === "true", maxAmount: BigInt(q.quote.maxAmount as string), premiumPerUnit: BigInt(q.quote.premiumPerUnit as string), ttl: BigInt(q.quote.ttl as string), nonce: BigInt(q.quote.nonce as string) };
             if (amount > bq.maxAmount) continue;
             const [lp, fee] = await client.readContract({ address: b.book as `0x${string}`, abi: BOOK_ABI, functionName: "fillCost", args: [bq, amount] });
-            found.push({ expiry: q.expiry, source: "Book", who: b.agent, why: "a writer's book, portfolio-margined (Fix 4/5); collateral already in the vault", total: lp + fee,
+            found.push({ expiry: q.expiry, source: "Book", who: b.agent, why: "a writer's book (locks only its worst case, or a stress test); collateral already in the vault", total: lp + fee,
               exec: async () => { await wait(await pay(CONTRACTS.usdc, b.book!, slip(lp + fee))); return wait(await writeContractAsync({ address: b.book as `0x${string}`, abi: BOOK_ABI, functionName: "fill", args: [bq, q.signature, amount, slip(lp + fee)] })); } });
           } else if (b.rfq) {
             const rq = { authId: BigInt(q.quote.authId as string), strike: BigInt(q.quote.strike as string), maxAmount: BigInt(q.quote.maxAmount as string), premiumPerUnit: BigInt(q.quote.premiumPerUnit as string), ttl: BigInt(q.quote.ttl as string), nonce: BigInt(q.quote.nonce as string) };

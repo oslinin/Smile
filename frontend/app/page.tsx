@@ -618,7 +618,7 @@ function WhichVault({ onGo }: { onGo: (t: "best" | "income" | "rfq" | "book") =>
   const rows: { who: string; vault: string; how: string; tab: "income" | "rfq" | "book" }[] = [
     { who: "Passive LP", vault: "Main vault", how: "Set a strike range; takers pay the formula price. Collateral stays in your wallet until a fill pulls it (Aqua).", tab: "income" },
     { who: "LP who lets an agent price", vault: "RFQ", how: "An agent signs quotes for your range under limits you set (Bloxchain leash: floor, quote life, daily cap). Collateral still stays in your wallet.", tab: "rfq" },
-    { who: "Writer or agent running a hedged book", vault: "Book", how: "Options and ETH held in the vault together; only the book's worst case is locked (Fix 4), or a stress test with hedges counted (Fix 5, portfolio margin).", tab: "book" },
+    { who: "Writer or agent running a hedged book", vault: "Book", how: "Options and ETH held in the vault together; only the book's worst case is locked, or (opt-in) a stress test where hedges count.", tab: "book" },
   ];
   return (
     <div className="rounded-xl border border-gray-800 bg-gray-900/40 p-4 space-y-3">
