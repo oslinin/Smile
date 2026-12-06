@@ -89,9 +89,9 @@ The buyer's tab: the price chart with the strategy drawn on it, the option chain
 | `Nd left` (red when 3 or fewer) | Days until the range expires. | `(expiry − now) / 86400`, rounded. |
 | `firm depth N WETH` and `⚠ soft` | The size a fill can actually clear right now: the minimum of the authorised remainder, the LP wallet's token balance, and the LP's allowance to Aqua. "soft" appears when the wallet backs less than the authorised remainder — the rest of the displayed depth is phantom (limitations L11). | `hooks/useFirmDepth.ts`: ERC-20 `balanceOf(lp)` and `allowance(lp, Aqua)` every 10 seconds. |
 | Rows: strikes at −20%, −10%, −5%, 0, +5%, +10%, +20% of spot, rounded to $50 | The strike grid. | `STRIKES_OFFSETS` in `OptionMatrix.tsx`. |
-| **IV** e.g. `82.4%` | The implied volatility the smile assigns to that strike: σ = σ_tenor × max(0.1, 1 + α × ln(K/S)² + β × ln(K/S)), with σ_tenor and β read live from the on-chain hook for the selected expiry (α is the range default 2.0). A trailing `*` means the live read has not landed and the pre-event constants (0.80, 2.0, 0) are showing. | `useLiveSurface()` → `OptionPricingHook.sigmaFor(timeToExpiry)` and `beta()`; `smileSigma()` in `lib/options.ts`. This σ is the surface's parametric level, not a Black-Scholes implied vol: the vault's formula has no 1/√(2π) factor, so the same fill back-solves to a larger BS IV on the price chart (Overview §2 explains the gap). |
+| **IV** e.g. `82.4%` | The implied volatility the smile assigns to that strike: σ = σ_tenor × max(0.1, 1 + α × ln(K/S)² + β × ln(K/S)), with σ_tenor and β read live from the on-chain hook for the selected expiry (α is the range default 2.0). A trailing `*` means the live read has not landed and the pre-event constants (0.80, 2.0, 0) are showing. | `useLiveSurface()` → `OptionPricingHook.sigmaFor(timeToExpiry)` and `beta()`; `smileSigma()` in `lib/options.ts`. The vault prices with Black-Scholes at this σ, so it is an implied vol in the usual sense: a fill back-solves on the price chart to about this σ plus the vault's spread and size impact, and it compares directly with Deribit's. On Sepolia and Arc, whose recorded contracts predate Black-Scholes, the old formula charges about 2.5× more at the money, so fills there back-solve to a much larger IV (Overview §2). |
 | **Δ** e.g. `0.53` (calls) / `−0.47` (puts) | Black-Scholes delta at the live smile volatility: the option's price sensitivity to a $1 move in spot, and roughly the probability of expiring in the money. Put delta is call delta minus one. | `callDelta()` with the Abramowitz–Stegun normal CDF. |
-| **Bid↓sell** (green) and **Ask↑buy** (red) e.g. `$121.30` | Per-unit premium from the same formula the vault charges: intrinsic + spot × σ_strike × √T × min(S,K)/max(S,K) (Overview, Mathematical Specification §2), at the live sigma. Ask rounds up to the cent, Bid rounds down; the on-chain spread adds the staleness-scaled and size terms at fill time, and the 1% protocol fee is grossed up on top of the Ask. Ask cells are dimmed and unclickable unless the strike is inside the active range on the matching side. | `priceWAD()` → `protocolPremium()` in `lib/options.ts`. |
+| **Bid↓sell** (green) and **Ask↑buy** (red) e.g. `$121.30` | Per-unit premium from the same formula the vault charges (Overview, Mathematical Specification §2), at the live sigma: Black-Scholes with r = 0 at σ_strike, with the contract's normal-CDF approximation, so it equals the chain to under a cent. The Ask is never below 1 bp of spot per unit ($0.30 at $3,000), the contract's floor for near-worthless short-dated wings, whose Bid can be $0.00. On Sepolia and Arc, whose recorded contracts predate Black-Scholes, both cells use the old formula those contracts still charge, intrinsic + spot × σ_strike × √T × min(S,K)/max(S,K). Ask rounds up to the cent, Bid rounds down; the on-chain spread adds the staleness-scaled and size terms at fill time, and the 1% protocol fee is grossed up on top of the Ask. Ask cells are dimmed and unclickable unless the strike is inside the active range on the matching side. | `priceWAD()` → `protocolAsk()` / `protocolPremium()` in `lib/options.ts`, with the connected chain's formula from `pricingModelFor()` in `config/wagmi.ts`. |
 | **Strike** column, highlighted row | The at-the-money row is the strike within 1% of spot. | `isATM`. |
 
 Clicking an Ask opens the buy panel; clicking a Bid opens the sell (write) panel; a strike where you hold OptionTokens offers a close panel.
@@ -107,7 +107,7 @@ Clicking an Ask opens the buy panel; clicking a Bid opens the sell (write) panel
 | Element | What it shows | Where it comes from |
 |---|---|---|
 | Outlook tabs and strategy chips | Preset multi-leg strategies grouped by market view; hovering a chip shows its description. | `STRATEGIES` in `PayoffBuilder.tsx`. |
-| Leg row: side, `K`, `×`, `DTE`, `~$N` | Each leg's strike, quantity, days to expiry and the protocol's per-unit premium for it. | `protocolPremium(spot, K, isCall, DTE/365)`: intrinsic + spot × σ_smile × √T × min(S,K)/max(S,K), the same formula the on-chain instruction uses. |
+| Leg row: side, `K`, `×`, `DTE`, `~$N` | Each leg's strike, quantity, days to expiry and the protocol's per-unit premium for it: the Ask for a buy leg, the Bid for a sell leg. | `legPremium()` → `protocolAsk()` / `protocolPremium(spot, K, isCall, DTE/365)`: Black-Scholes at the smile σ with the Ask floor, the same formula the on-chain instruction uses (the old intrinsic + damped time-value formula on Sepolia and Arc, whose contracts predate it). |
 | Payoff chart: solid, purple dashed, pink dotted lines; `S` marker; `$N` breakeven labels | P&L versus underlying price at the nearest expiry (solid), today (T+0, purple dashed) and halfway to expiry (pink dotted); the vertical marker is spot; yellow labels are breakevens. | `pnlSeries()`: 200 points from 60% to 140% of spot; each leg valued by Black-Scholes at the smile σ with r = 0, collapsing to intrinsic at expiry; P&L = value − entry cost. |
 | **Net debit / Net credit** `$N` | Entry cost at the protocol's premiums: positive is paid, negative is received. | `entryCost()`. |
 | **Max profit**, **Max loss** (`∞` when unbounded) | Extremes of the expiry P&L over the plotted range; "∞" when the curve is still rising or falling at the edge. | `strategyStats()`. |
@@ -257,6 +257,45 @@ Per chain. On Anvil, `./script/margin-lifecycle.sh` fills this screen in real ti
 
 Per chain. `RfqVault` is deployed on Arc (recorded fill: 0.688860 USDC versus a 0.695819 formula Ask) and on Anvil; the Sepolia address map leaves it empty, so the tab reports the vault as unset there.
 
+**Net a short (Fix 3)** and **This range's pricing terms**, below the desk (v3):
+
+| Element | What it shows | Where it comes from |
+|---|---|---|
+| **Your range #**, **Strike** | The range and strike to inspect; defaults to the latest range. | Inputs. |
+| **Series token**, **You are short**, **You hold**, **Cover now releases** | The one token for these terms (every writer's), the units you wrote, the units you hold, and the escrow covering would return. | `termsSeriesId`, `tokenOfSeries`, `positions(token, lp)`, `balanceOf`. |
+| **Cover N units** | Burns tokens you hold against your short and returns that escrow now. | `RfqVault.coverShort(authId, strike, amount)`. |
+| **Fix 1 · smile** `α · β` | The range's curvature and skew, copied from the calibrated hook when it opened. | `pricingOf(authId)`. |
+| **Fix 2 · max oracle age**, **half-spread**, **lagging-oracle floor**, **Pyth confidence** | The range's oracle defences, next to the current price's age. | `pricingOf(authId)`; the oracle's `latestRoundData`. |
+
+<a id="tab-book"></a>
+## Book
+
+`StressBookVault` (Fix 4 and Fix 5): a writer keeps USDC, WETH and written options for one expiry in one book, and the vault locks only what the book can lose, not full collateral per option.
+
+| Element | What it shows | Where it comes from |
+|---|---|---|
+| **Book** legs, **USDC**, **WETH** | The book's options and balances. | `bookOf`, `legsOf`. |
+| **Full collateral** vs **Locked** | What a vault without books would lock for these options, and what this book locks: the worst case over every price (Fix 4), or the stress test over spot ×0.7–1.3 and a vol shift plus a buffer (Fix 5). | `worstCase`, `stressOf`. |
+| **Free** | USDC the writer can withdraw. | `freeUsdc`; for a stress book, minimum stressed equity minus the buffer. |
+| **Deposit**, **Opt this book into stress margin**, **Withdraw free** | Approve and deposit; switch the book to Fix 5; withdraw the free part. | `deposit`, `enableStress`, `withdraw`. |
+| **Sign quote as writer**, **Fill as taker** | Sell a call from the book by EIP-712 quote ("Smile Book"); another account fills it. | `useSignTypedData`; `fill`. |
+
+On Anvil one 3,400 call sold from a stress book locks $733.05 instead of $3,420. Deployed by `./local.sh` only.
+
+<a id="tab-agents"></a>
+## Agents
+
+The agent market makers, read from their decision logs: **Live** (this machine's `agents/logs`, via `/api/agents`, every 2 s) or the **Hedera topic** (mirror node, every 10 s). One card per agent; the layout follows what the agent looks at.
+
+| Element | What it shows | Where it comes from |
+|---|---|---|
+| **Delta gauge**, **net Δ / options Δ / hedge ETH / Γ / vega / held, borrowed** | A's (and C's) book Greeks against the ±0.1 ETH no-trade band, and the hedge account. | `risk`, `hedge_state` records. |
+| **Decision**, **Hedge**, **Venue** | Why it hedged or not; each hedge; the venue check (SaucerSwap on Hedera). | `risk`, `hedge`, `venue` records. |
+| **News, calendar and The Graph** (B) | Per strike: FOMC/CPI dates before expiry, headlines (`AGENT_NEWS`), market and own open interest and its source, the σ shift and whether rules or the LLM set it. | `view`, `model`, `oi` records. |
+| **Quotes** | Latest signed quote per strike: σ, fair, bid (B), ask, Δ. | `quote` records. |
+| **Trades and what they taught it** | Fills, bid fills, markouts and the spread change they caused. | `fill`, `bought`, `markout` records. |
+| **Decision feed** | The last 30 records, newest first. | The log. |
+
 <a id="tab-lp-position"></a>
 ## My Positions
 
@@ -271,6 +310,9 @@ The LP dashboard: the connected wallet's own most recent active range on the mai
 | **Active Positions** e.g. `2` — `Instruments you wrote with open interest` | A count of the (strike, expiry) instruments this wallet has written that still have open interest. Shows `—` while the tape is loading and falls back to `≥1` only if the tape is unavailable. | `readTape()` instruments filtered by `lp` and `openInterest > 0` (subgraph on Sepolia/Arc, event log on Anvil). |
 
 Per chain. On a public chain without a subgraph this tab shows no range; there is no RPC fallback there by design (limitations L12a).
+
+
+The tab is split by version, coloured like the tab bar: **Main vault range (formula)** (v1, the table above); **Spreads, margin and RFQ ranges** (v2: the wallet's `SpreadVault` structures and `MarginVault` and `RfqVault` ranges among each vault's last 50, read from `structures`/`ranges`); **Books and netting** (v3: each expiry the wallet deposited to a book in, from `BookVault.Deposited` logs, with `bookOf`'s USDC and WETH).
 
 <a id="tab-surface"></a>
 ## Vol Surface

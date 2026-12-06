@@ -9,8 +9,8 @@ import { useMemo } from "react";
 import {
   type BuilderLeg,
   DEFAULT_DTE,
+  legPremium,
   pnlSeries,
-  protocolPremium,
   strategyStats,
 } from "@/lib/options";
 import { ChatPayoffChart } from "./ChatPayoffChart";
@@ -63,7 +63,7 @@ export function StrategyCard({
               <td>{l.amount}</td>
               <td>{l.expiryDays ?? DEFAULT_DTE}d</td>
               <td className="text-right">
-                ${protocolPremium(spot, l.strike, l.isCall, (l.expiryDays ?? DEFAULT_DTE) / 365).toFixed(0)}
+                ${legPremium(l, spot).toFixed(0)}
               </td>
             </tr>
           ))}

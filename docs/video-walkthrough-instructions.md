@@ -282,10 +282,13 @@ code, limitations, plans).
   a mock (mirrored from Sepolia's Chainlink by a keeper), and that the
   main vault's covered calls use a WETH stand-in on Arc — spreads are
   cash-settled in USDC, puts/margin/RFQ-puts were USDC from the start.
-- **Wording to avoid**: don't call the surface's σ an "80% implied vol" —
-  say "the surface's σ parameter". It prices about 2.5× a Black-Scholes IV
-  at the money (Overview §2 says so); the chart's IV line is the
-  back-solved Black-Scholes number.
+- **Wording on σ**: the vault prices with Black-Scholes at the surface's
+  σ, so on Anvil (or any deployment from the current tree) "80% implied
+  vol" is accurate, and the chart's IV line reads about σ plus the
+  spread. The recorded Sepolia and Arc contracts predate that change and
+  still charge about 2.5× Black-Scholes at the money (Overview §2): if you
+  record on them, say "the surface's σ parameter", not "implied vol", and
+  expect the chart's IV line to sit well above σ.
 
 ## The Graph requirements → where they are on screen
 

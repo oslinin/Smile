@@ -1,0 +1,21 @@
+{
+  "chainId": 11155111,
+  "rfq": "0xB58977871DF0c71170016e1442449C1c2bF35EAd",
+  "usdc": "0x43C1F326f8D32856CdbddD904C31eC4088e7AF0d",
+  "weth": "0xe03f1c8B4606cD79F7F43A8CaAcFae7F55885A74",
+  "aqua": "0xa66c4201222843fB5BAC1ca4e15F8a087c97d408",
+  "oracle": "0x5A5273348Bc5ff7D4909332468CFd496eF21629f",
+  "account": "0x6Cc41440566861E8B43142cf673f156348f55078",
+  "factory": "0xd0B7fb73518a6F02A06213c909EcB9F410C48Da8",
+  "owner": "0x28166755D70ee84C78B6D4B716a180884f176bf1",
+  "broadcaster": "0xf93eF8386EA023f6BC617FAe259611Cf610C2e6a",
+  "agent": "0xC42bD09e7ecc3B5611835402Bd629eb4635735dB",
+  "pending": {
+    "txId": "11",
+    "floorBps": 9000,
+    "requested": 1796525125
+  },
+  "authId": 0,
+  "expiry": 1799116909,
+  "stage": "done"
+}

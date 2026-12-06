@@ -1,5 +1,7 @@
 # Known Limitations, Risks, and Recommendations
 
+> L1 to L15 cover versions 1 and 2. Version 3 (Agentic Markets 2026) has its own list, AM1 to AM13, in [submission-agentic-markets.md](submission-agentic-markets.md#limitations).
+
 This document is the honest record of Smile's design trade-offs. It captures a
 series of design discussions from development so the reasoning survives the
 sessions that produced it. It is written for three audiences:
@@ -155,8 +157,19 @@ of any kind**. No contract check can detect what the chain has never been
 told; this window is invisible *by definition*, not by implementation. The
 only defense is pricing: the LP's edge per trade must exceed the expected
 adverse move within the threshold — roughly **Δ × 0.5% × spot** of premium per
-option. The current spread (asymmetric Ask/Bid rounding plus the smile
-markup) is not explicitly calibrated to this floor.
+option. The spread as first built (asymmetric Ask/Bid rounding plus the smile
+markup) was not explicitly calibrated to this floor.
+
+> **Addressed by Fix 2 (December 2026)** — see R4 below. Every pricing path
+> now floors its half-spread at ceil(Δ × deviationBps × spot / price), with
+> `deviationBps = 50` on every vault that quotes from Chainlink, so the edge
+> covers the hidden move on the Ask and the Bid. SpreadVault sizes one such
+> edge per structure from its net delta and caps the debit at the maximum
+> payoff. **Caveat:** the floor stays inside the 20% half-spread cap, which
+> cuts it short on short-dated options slightly out of the money (at
+> S = 3,000, a 1-day K = 3,300 call or K = 2,700 put needs about a third);
+> there the edge is still below Δ × 0.5% × spot. Behind Pyth, the window
+> shrinks to the allowed price age instead (R5).
 
 ### L3. Repricing happens after the trade, not during it
 
@@ -410,21 +423,21 @@ reproduce with `forge test --match-contract GasProbeTest -vv`):
 | Operation | Gas |
 |---|---|
 | First `buy()` at a (strike, expiry) — lazily deploys the series' ERC-20 | ~1,040,000 |
-| Repeat `buy()` in an existing series — full pricing + swap + mint | ~198,000 |
+| Repeat `buy()` in an existing series — full pricing + swap + mint | ~199,000 |
 | `close()` sellback at Bid | ~140–240k |
 | `redeem()` / `reclaimCollateral()` after settlement | ~46–98k |
 
 The instinctive reading — "computing option premiums on-chain is too
-expensive" — is wrong here, and measurably so. The pricing arithmetic
-(`lnWad` Padé series, one integer `sqrtWad`, the staleness spread, two
-size-impact iterations) is a rounding error inside the 198k repeat-fill
-cost, which is in the range of an ordinary Uniswap v3 swap; the design
-already avoids `exp`/`N(d₁)` entirely (Overview §Mathematical Specification;
-the price of that shortcut is that σ is not a Black-Scholes IV — a measured
-real Black-Scholes costs ~5k gas more per evaluation, see Overview §2).
-What actually dominates is **series bootstrapping**: ~840k of the first
-fill is the one-time deployment of that series' plain-ERC-20 OptionToken —
-contract-creation bytes, not math. Moving the calculation off-chain would
+expensive" — is wrong here, and measurably so. The pricing is full
+Black-Scholes (Overview, Mathematical Specification §2): `ln`, `exp` and an
+Abramowitz-Stegun `N(d₁)`/`N(d₂)` in the linked `BlackScholes` library,
+about 14–16.5k gas per evaluation including the smile's exact ln(K/S), plus
+the staleness spread and two size-impact iterations. That is a small part
+of the ~199k repeat-fill cost, which is in the range of an ordinary Uniswap
+v3 swap, and it replaced a cruder formula that spent ~9.4k and was not a
+real Black-Scholes price. What actually dominates is **series
+bootstrapping**: ~840k of the first fill is the one-time deployment of
+that series' plain-ERC-20 OptionToken — contract-creation bytes, not math. Moving the calculation off-chain would
 therefore save almost nothing while paying L10's full price.
 
 The real consequence: small first trades in a fresh series are
@@ -475,6 +488,23 @@ the pre-bump price. Change to `SmileMath` + `OptionPremiumInstruction`.
 as an instruction arg). This is the L2 insurance premium made explicit — the
 minimum edge at which quoting inside the invisible window is
 positive-expected-value.
+
+> **Implemented (Fix 2, December 2026)** — F2c in
+> `docs/plans/2026-12-04-agentic-markets.md`. The rule lives in one place,
+> `BlackScholes.quote` (reached through `SmileMath.quote` by the SwapVM call
+> instruction, the main vault's puts and `SmilePremiumLib`):
+> half-spread = min(20%, max(base + staleness slope,
+> ceil(Δ × deviationBps × spot / price)) + k × confidence band). `deviationBps`
+> is an owner default (`setOracleSpreadDefaults`) snapshotted into each new
+> range, like the other spread knobs, and is carried in the shipped call
+> strategy as a SwapVM instruction arg. `Deploy.s.sol` sets 50 behind
+> Chainlink and `PYTH_DEVIATION_BPS` (default 0) behind Pyth. SpreadVault
+> does not floor each leg: it adds one edge of |net delta| × deviationBps ×
+> spot to the structure's net premium and caps the debit at the structure's
+> maximum payoff. **Caveat:** the 20% half-spread cap wins over the floor,
+> so short-dated, slightly out-of-the-money options (1 day, about 10% out of
+> the money) are quoted below it. `test/OracleSpread.t.sol` checks the floor
+> on a strike grid at 30, 7 and 1 days.
 
 ### Phase 2 — Shrink the staleness window itself
 

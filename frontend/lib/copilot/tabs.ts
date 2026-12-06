@@ -4,7 +4,7 @@
 // Shared by the client (starters) and the server (prompt).
 
 export type TabId =
-  | "story" | "chain" | "income" | "lp-auth" | "spreads" | "margin" | "risk" | "rfq" | "lp-position" | "surface" | "proof";
+  | "story" | "best" | "chain" | "income" | "lp-auth" | "spreads" | "margin" | "risk" | "rfq" | "book" | "agents" | "lp-position" | "surface" | "proof";
 
 export interface TabBriefing {
   label: string;
@@ -73,6 +73,27 @@ export const TABS: Record<TabId, TabBriefing> = {
     docs: ["guide/rfq-rfqvault", "limitations/phase-3-hybrid-rfq-only-if-flow-data-demands-it"],
     suggest: "Run the rfq-quoting skill: find_opportunities / reference_market for the instrument, propose a premium inside the formula ask, then a prepare_rfq_quote card — its button prefills the signer on this tab. For a taker: explain what fill does and the maxPremium guard.",
     starters: ["Quote the ATM call for me on RFQ", "How do I sign a quote, and what does the taker pay?", "Is the formula ask rich vs Deribit right now?"],
+  },
+  book: {
+    label: "Book",
+    shows: "BookVault / StressBookVault (Fix 4, Fix 5): a writer's USDC, WETH and options for one expiry in a vault-held book. It shows the book's legs, the full collateral a vault without books would lock, what the book actually locks (the Fix 4 worst case over all prices, or the Fix 5 stress test over spot x0.7-1.3 and a vol shift plus a buffer), what is free to withdraw, and the stress status. The writer can deposit, opt into stress margin, withdraw the free part, and sell a call by signing a quote that a taker fills.",
+    docs: ["guide/rfq-rfqvault"],
+    suggest: "Explain why a covered call locks nothing extra (the WETH covers every price) and why a partial hedge needs Fix 5's stress tier, using the panel's numbers.",
+    starters: ["Why does my book lock less than full collateral?", "What does the stress test check?", "When would a stress book get a margin call?"],
+  },
+  best: {
+    label: "Buy · best price",
+    shows: "One buy screen across every source: the main vault's formula price (SmileQuoteLens scans every LP range on-chain), agents' signed RFQ quotes and agents' Book quotes (read from their quote boards). Each expiry is ranked on its own; prices include fees; the cheapest is marked and one click fills it.",
+    docs: ["guide/rfq-rfqvault"],
+    suggest: "Explain why a taker need not pick a vault (every option token pays the same), why agent quotes can beat the formula (they hedge and know their inventory), and what each source's collateral model is.",
+    starters: ["Why is the agent cheaper than the formula?", "Which vault backs the option I'd buy?", "Is a Book option as safe as a main-vault option?"],
+  },
+  agents: {
+    label: "Agents",
+    shows: "The agent market makers' decision logs, live from this machine (agents/logs) or from the Hedera Consensus Service topic they mirror to. Agent A trades off delta: net delta against the ±0.1 ETH no-trade band, gamma, vega, and its hedges and their venue (Uniswap, or SaucerSwap on Hedera). Agent B reads the FOMC/CPI calendar, configured headlines and open interest from The Graph (or RfqVault events) to shift σ, up to ±5 vol points (an LLM when configured, else rules). Both show their signed quotes, fills, markouts and a decision feed.",
+    docs: ["guide/rfq-rfqvault"],
+    suggest: "Walk through one agent's loop with the panel's numbers: data → σ → quote → fill → delta → hedge → markout. Stress that the LLM may only move σ within ±5 vol points; Greeks, hedge size and limits are deterministic code.",
+    starters: ["Why did agent A hedge?", "What moved agent B's σ?", "Why do A and B quote different prices?"],
   },
   "lp-position": {
     label: "My Positions",

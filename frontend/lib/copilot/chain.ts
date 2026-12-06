@@ -13,7 +13,7 @@ import { ALPHA, SIGMA_GLOBAL } from "@/lib/options";
 import {
   fetchActiveAuthorizations,
   fetchAuthorizationsByLp,
-  isLocalChain,
+  isLogChain,
   subgraphUrlFor,
   type SubgraphAuthorization,
 } from "@/lib/subgraph";
@@ -101,7 +101,11 @@ export function getPublicClient(chainId?: number): PublicClient {
       ? process.env.COPILOT_RPC_SEPOLIA || "https://ethereum-sepolia-rpc.publicnode.com"
       : chainId === 5042002
         ? process.env.COPILOT_RPC_ARC || "https://rpc.testnet.arc.network" // Circle Arc testnet
-        : "http://127.0.0.1:8545"; // Anvil (31337) / Hardhat (1337) local devnet
+        : chainId === 296
+          ? "https://testnet.hashio.io/api" // Hedera testnet
+          : chainId === 1301
+            ? "https://sepolia.unichain.org" // Unichain Sepolia
+            : "http://127.0.0.1:8545"; // Anvil (31337) / Hardhat (1337) local devnet
   return createPublicClient({ transport: http(url) });
 }
 
@@ -157,7 +161,7 @@ export async function readAuths(
     const rows = opts?.lp ? await fetchAuthorizationsByLp(opts.lp, url) : await fetchActiveAuthorizations(url);
     return rows.filter((r) => r.active).map((r) => fromSubgraph(r, now));
   }
-  if (!isLocalChain(opts?.chainId)) throw new SubgraphRequiredError(opts?.chainId);
+  if (!isLogChain(opts?.chainId)) throw new SubgraphRequiredError(opts?.chainId);
 
   const nextAuthId = Number(
     await client.readContract({ address: vault, abi: VAULT_ABI, functionName: "nextAuthId" })

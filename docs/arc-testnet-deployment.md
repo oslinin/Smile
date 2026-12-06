@@ -6,6 +6,14 @@ Deployed 2026-09-10 from `script/Deploy.s.sol`'s Arc branch by a
 throwaway faucet-funded key (`0x28166755D70ee84C78B6D4B716a180884f176bf1`);
 the full stack cost ~0.46 USDC in gas.
 
+**Pricing formula.** These contracts predate the Black-Scholes pricing
+(README, Mathematical Specification §2) and still charge intrinsic +
+S·σ·√T·min(S,K)/max(S,K). The frontend quotes this chain with that formula
+(`DEPLOYED_PRICING` in `frontend/config/wagmi.ts`). A redeploy from the
+current tree must update the addresses there and remove this chain from
+`DEPLOYED_PRICING`, or the app will quote the old formula against
+Black-Scholes contracts.
+
 ## What's real and what's mock here
 
 - **USDC is Circle's real Arc USDC** — `0x3600000000000000000000000000000000000000`,

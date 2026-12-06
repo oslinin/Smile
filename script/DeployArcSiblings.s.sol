@@ -39,6 +39,9 @@ contract DeployArcSiblings is Script {
         MarginBackstop backstop = new MarginBackstop(usdc, address(mv));
         mv.setBackstop(address(backstop));
         mv.setPricingDefaults(50, 25, 0.001e18);
+        // F2c: ORACLE is Chainlink-shaped (settlement walks its rounds), so
+        // quotes get the 0.5% deviation floor; F2f: k = 1.0 (no band there).
+        mv.setOracleSpreadDefaults(50, 10_000);
         mv.setProtocolFee(0.01e9);
         mv.setFeeSplit(5000, 3000, dao);
         mv.setNotionalCeiling(250_000e6);
@@ -48,6 +51,7 @@ contract DeployArcSiblings is Script {
         rfqSettlement.setRegistrar(address(rfq));
         rfq.setSettlement(address(rfqSettlement));
         rfq.setPricingDefaults(50, 25, 0.001e18);
+        rfq.setOracleSpreadDefaults(50, 10_000);
         rfq.setProtocolFee(0.01e9, dao);
 
         vm.stopBroadcast();

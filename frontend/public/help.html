@@ -138,6 +138,7 @@
       <input class="search" type="search" placeholder="Search docs… ( / )" aria-label="Search docs" />
       <div class="results" hidden></div>
       <button class="nav-link" data-page="overview">Overview</button>
+        <button class="nav-link" data-page="v3">v3 Updates</button>
         <button class="nav-link" data-page="guide">User Guide</button>
         <button class="nav-link" data-page="screens">Screens</button>
         <button class="nav-link" data-page="limitations">Limitations</button>
@@ -260,18 +261,7 @@ how it&#39;s made.</p>
 <tbody><tr>
 <td align="left"><strong>Pricing</strong></td>
 <td align="left"><code>SmileSwapVMRouter</code> + <code>OptionPricingEngine</code></td>
-<td align="left">Custom instruction (opcode 33) on the <strong>official 1inch SwapVM</strong> pricing off a <strong>multiparameter vol surface</strong>: σ per tenor bucket + skew, <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>σ</mi><mrow><mi>s</mi><mi>t</mi><mi>r</mi><mi>i</mi><mi>k</mi><mi>e</mi></mrow></msub><mo>=</mo><msub><mi>σ</mi><mrow><mi>t</mi><mi>e</mi><mi>n</mi><mi>o</mi><mi>r</mi></mrow></msub><mo>⋅</mo><mo stretchy="false">(</mo><mn>1</mn><mo>+</mo><mi>α</mi><mo>⋅</mo><mi>ln</mi><mo>⁡</mo><mo stretchy="false">(</mo><mi>K</mi><mi mathvariant="normal">/</mi><mi>S</mi><msup><mo stretchy="false">)</mo><mn>2</mn></msup><mo>+</mo><mi>β</mi><mo>⋅</mo><mi>ln</mi><mo>⁡</mo><mo stretchy="false">(</mo><mi>K</mi><mi mathvariant="normal">/</mi><mi>S</mi><mo stretchy="false">)</mo><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">\sigma_{strike} = \sigma_{tenor} \cdot (1 + \alpha \cdot \ln(K/S)^2 + \beta \cdot \ln(K/S))</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.5806em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0359em;">σ</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3361em;"><span style="top:-2.55em;margin-left:-0.0359em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">s</span><span class="mord mathnormal mtight">t</span><span class="mord mathnormal mtight" style="margin-right:0.0278em;">r</span><span class="mord mathnormal mtight" style="margin-right:0.0315em;">ik</span><span class="mord mathnormal mtight">e</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.5945em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0359em;">σ</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.2806em;"><span style="top:-2.55em;margin-left:-0.0359em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">t</span><span class="mord mathnormal mtight">e</span><span class="mord mathnormal mtight">n</span><span class="mord mathnormal mtight" style="margin-right:0.0278em;">or</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">⋅</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mopen">(</span><span class="mord">1</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.4445em;"></span><span class="mord mathnormal" style="margin-right:0.0037em;">α</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">⋅</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1.0641em;vertical-align:-0.25em;"></span><span class="mop">ln</span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.0715em;">K</span><span class="mord">/</span><span class="mord mathnormal" style="margin-right:0.0576em;">S</span><span class="mclose"><span class="mclose">)</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.8141em;"><span style="top:-3.063em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">2</span></span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.8889em;vertical-align:-0.1944em;"></span><span class="mord mathnormal" style="margin-right:0.0528em;">β</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">⋅</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mop">ln</span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.0715em;">K</span><span class="mord">/</span><span class="mord mathnormal" style="margin-right:0.0576em;">S</span><span class="mclose">))</span></span></span></span>, time-value <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>=</mo><mi>S</mi><mo>⋅</mo><msub><mi>σ</mi><mrow><mi>s</mi><mi>t</mi><mi>r</mi><mi>i</mi><mi>k</mi><mi>e</mi></mrow></msub><mo>⋅</mo><msqrt><mi>T</mi></msqrt></mrow><annotation encoding="application/x-tex">= S \cdot \sigma_{strike} \cdot \sqrt{T}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.3669em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord mathnormal" style="margin-right:0.0576em;">S</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">⋅</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.5945em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0359em;">σ</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3361em;"><span style="top:-2.55em;margin-left:-0.0359em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">s</span><span class="mord mathnormal mtight">t</span><span class="mord mathnormal mtight" style="margin-right:0.0278em;">r</span><span class="mord mathnormal mtight" style="margin-right:0.0315em;">ik</span><span class="mord mathnormal mtight">e</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">⋅</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1.04em;vertical-align:-0.1133em;"></span><span class="mord sqrt"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.9267em;"><span class="svg-align" style="top:-3em;"><span class="pstrut" style="height:3em;"></span><span class="mord" style="padding-left:0.833em;"><span class="mord mathnormal" style="margin-right:0.1389em;">T</span></span></span><span style="top:-2.8867em;"><span class="pstrut" style="height:3em;"></span><span class="hide-tail" style="min-width:0.853em;height:1.08em;"><svg xmlns="http://www.w3.org/2000/svg" width="400em" height="1.08em" viewBox="0 0 400000 1080" preserveAspectRatio="xMinYMin slice"><path d="M95,702
-c-2.7,0,-7.17,-2.7,-13.5,-8c-5.8,-5.3,-9.5,-10,-9.5,-14
-c0,-2,0.3,-3.3,1,-4c1.3,-2.7,23.83,-20.7,67.5,-54
-c44.2,-33.3,65.8,-50.3,66.5,-51c1.3,-1.3,3,-2,5,-2c4.7,0,8.7,3.3,12,10
-s173,378,173,378c0.7,0,35.3,-71,104,-213c68.7,-142,137.5,-285,206.5,-429
-c69,-144,104.5,-217.7,106.5,-221
-l0 -0
-c5.3,-9.3,12,-14,20,-14
-H400000v40H845.2724
-s-225.272,467,-225.272,467s-235,486,-235,486c-2.7,4.7,-9,7,-19,7
-c-6,0,-10,-1,-12,-3s-194,-422,-194,-422s-65,47,-65,47z
-M834 80h400000v40h-400000z"/></svg></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.1133em;"><span></span></span></span></span></span></span></span></span>. The instruction is <strong>two-sided</strong>: forward direction prices the Ask, reverse the Bid. Oracle reads enforce Chainlink freshness.</td>
+<td align="left">Custom instruction (opcode 33) on the <strong>official 1inch SwapVM</strong> pricing off a <strong>multiparameter vol surface</strong>: σ per tenor bucket + skew, <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>σ</mi><mrow><mi>s</mi><mi>t</mi><mi>r</mi><mi>i</mi><mi>k</mi><mi>e</mi></mrow></msub><mo>=</mo><msub><mi>σ</mi><mrow><mi>t</mi><mi>e</mi><mi>n</mi><mi>o</mi><mi>r</mi></mrow></msub><mo>⋅</mo><mo stretchy="false">(</mo><mn>1</mn><mo>+</mo><mi>α</mi><mo>⋅</mo><mi>ln</mi><mo>⁡</mo><mo stretchy="false">(</mo><mi>K</mi><mi mathvariant="normal">/</mi><mi>S</mi><msup><mo stretchy="false">)</mo><mn>2</mn></msup><mo>+</mo><mi>β</mi><mo>⋅</mo><mi>ln</mi><mo>⁡</mo><mo stretchy="false">(</mo><mi>K</mi><mi mathvariant="normal">/</mi><mi>S</mi><mo stretchy="false">)</mo><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">\sigma_{strike} = \sigma_{tenor} \cdot (1 + \alpha \cdot \ln(K/S)^2 + \beta \cdot \ln(K/S))</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.5806em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0359em;">σ</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3361em;"><span style="top:-2.55em;margin-left:-0.0359em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">s</span><span class="mord mathnormal mtight">t</span><span class="mord mathnormal mtight" style="margin-right:0.0278em;">r</span><span class="mord mathnormal mtight" style="margin-right:0.0315em;">ik</span><span class="mord mathnormal mtight">e</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.5945em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0359em;">σ</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.2806em;"><span style="top:-2.55em;margin-left:-0.0359em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">t</span><span class="mord mathnormal mtight">e</span><span class="mord mathnormal mtight">n</span><span class="mord mathnormal mtight" style="margin-right:0.0278em;">or</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">⋅</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mopen">(</span><span class="mord">1</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.4445em;"></span><span class="mord mathnormal" style="margin-right:0.0037em;">α</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">⋅</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1.0641em;vertical-align:-0.25em;"></span><span class="mop">ln</span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.0715em;">K</span><span class="mord">/</span><span class="mord mathnormal" style="margin-right:0.0576em;">S</span><span class="mclose"><span class="mclose">)</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.8141em;"><span style="top:-3.063em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">2</span></span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.8889em;vertical-align:-0.1944em;"></span><span class="mord mathnormal" style="margin-right:0.0528em;">β</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">⋅</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mop">ln</span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.0715em;">K</span><span class="mord">/</span><span class="mord mathnormal" style="margin-right:0.0576em;">S</span><span class="mclose">))</span></span></span></span>, premium = Black-Scholes ($r = 0$) at <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>σ</mi><mrow><mi>s</mi><mi>t</mi><mi>r</mi><mi>i</mi><mi>k</mi><mi>e</mi></mrow></msub></mrow><annotation encoding="application/x-tex">\sigma_{strike}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.5806em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0359em;">σ</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3361em;"><span style="top:-2.55em;margin-left:-0.0359em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">s</span><span class="mord mathnormal mtight">t</span><span class="mord mathnormal mtight" style="margin-right:0.0278em;">r</span><span class="mord mathnormal mtight" style="margin-right:0.0315em;">ik</span><span class="mord mathnormal mtight">e</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span>, computed by the linked <code>BlackScholes</code> library (<a href="#2-premium-calculation">§2</a>). The instruction is <strong>two-sided</strong>: forward direction prices the Ask, reverse the Bid. Oracle reads enforce Chainlink freshness.</td>
 </tr>
 <tr>
 <td align="left"><strong>Liquidity</strong></td>
@@ -387,7 +377,7 @@ M834 80h400000v40h-400000z"/></svg></span></span></span><span class="vlist-s">�
 </tr>
 <tr>
 <td>Exact Black-Scholes prices</td>
-<td>The on-chain formula deliberately omits N(d₁)/N(d₂) — gas-cheap, roughest deep-ITM and near expiry</td>
+<td>Prices are Black-Scholes with r = 0 and an Abramowitz-Stegun N(·), so they sit within 7.5e-8·(S + K) of exact and carry no interest-rate term; σ comes from the protocol&#39;s parametric smile, not a market</td>
 </tr>
 </tbody></table>
 <p><strong>Versus the Uniswap mechanism (Panoptic)</strong> — really <em>oracle-quoted implied vol</em> vs <em>pool-realized fee flow</em>:</p>
@@ -569,25 +559,8 @@ M834 80h400000v40h-400000z"/></svg></span></span></span><span class="vlist-s">�
 <p>*where <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>k</mi><mn>25</mn></msub><mo>=</mo><mo stretchy="false">∣</mo><mi>ln</mi><mo>⁡</mo><mo stretchy="false">(</mo><msub><mi>K</mi><mrow><mn>25</mn><mi mathvariant="normal">Δ</mi></mrow></msub><mi mathvariant="normal">/</mi><mi>S</mi><mo stretchy="false">)</mo><mo stretchy="false">∣</mo></mrow><annotation encoding="application/x-tex">k_{25} = \lvert\ln(K_{25\Delta}/S)\rvert</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8444em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0315em;">k</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:-0.0315em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">25</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mopen">∣</span><span class="mop">ln</span><span class="mopen">(</span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0715em;">K</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3283em;"><span style="top:-2.55em;margin-left:-0.0715em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">25Δ</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mord">/</span><span class="mord mathnormal" style="margin-right:0.0576em;">S</span><span class="mclose">)∣</span></span></span></span>, the log-moneyness of the &quot;25-delta&quot; reference strikes — the OTM call and put with ~25% probability of finishing in the money, the near-universal convention for measuring the wings. The frontend computes RR/BF exactly (evaluating the smile at the true 25Δ strikes — <code>surfaceQuotes</code> in <code>frontend/lib/options.ts</code>) and shows them in the One-Click Income panel with plain-language captions.</p>
 <p>Two things this framing buys: <strong>(1) takers</strong> get a sanity check in familiar units — an expected-move band instead of an abstract α; <strong>(2) LPs</strong> see their <a href="#limitations">L6</a> surface-parameter risk in the same terms a Deribit market-maker manages daily — vega against the ATM level, RR-sensitivity against the skew, fly against the curvature — rather than as bespoke protocol exposures. (Client-facing greeks are untouched: takers always see plain Black-Scholes delta/gamma/theta/vega evaluated <em>at</em> the smile σ, whatever parameterization produces it.)</p>
 <h3 id="2-premium-calculation">2. Premium Calculation</h3>
-<p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>P</mi><mo>=</mo><munder><munder><mrow><mi>max</mi><mo>⁡</mo><mo stretchy="false">(</mo><mo>±</mo><mo stretchy="false">(</mo><mi>S</mi><mo>−</mo><mi>K</mi><mo stretchy="false">)</mo><mo separator="true">,</mo><mtext> </mtext><mn>0</mn><mo stretchy="false">)</mo></mrow><mo stretchy="true">⏟</mo></munder><mtext>intrinsic (call/put)</mtext></munder><mo>+</mo><munder><munder><mrow><mi>S</mi><mo>⋅</mo><msub><mi>σ</mi><mrow><mi>s</mi><mi>t</mi><mi>r</mi><mi>i</mi><mi>k</mi><mi>e</mi></mrow></msub><mo>⋅</mo><msqrt><mi>T</mi></msqrt><mo>⋅</mo><mstyle scriptlevel="0" displaystyle="false"><mfrac><mrow><mi>min</mi><mo>⁡</mo><mo stretchy="false">(</mo><mi>S</mi><mo separator="true">,</mo><mi>K</mi><mo stretchy="false">)</mo></mrow><mrow><mi>max</mi><mo>⁡</mo><mo stretchy="false">(</mo><mi>S</mi><mo separator="true">,</mo><mi>K</mi><mo stretchy="false">)</mo></mrow></mfrac></mstyle></mrow><mo stretchy="true">⏟</mo></munder><mtext>moneyness-damped time-value</mtext></munder></mrow><annotation encoding="application/x-tex">P = \underbrace{\max(\pm(S - K),\, 0)}_{\text{intrinsic (call/put)}} + \underbrace{S \cdot \sigma_{strike} \cdot \sqrt{T} \cdot \tfrac{\min(S,K)}{\max(S,K)}}_{\text{moneyness-damped time-value}}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord mathnormal" style="margin-right:0.1389em;">P</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:2.548em;vertical-align:-1.798em;"></span><span class="minner munder"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.75em;"><span style="top:-1.377em;"><span class="pstrut" style="height:3em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord text mtight"><span class="mord mtight">intrinsic (call/put)</span></span></span></span></span><span style="top:-3em;"><span class="pstrut" style="height:3em;"></span><span class="minner munder"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.75em;"><span class="svg-align" style="top:-2.102em;"><span class="pstrut" style="height:3em;"></span><span class="stretchy" style="height:0.548em;min-width:1.6em;"><span class="brace-left" style="height:0.548em;"><svg xmlns="http://www.w3.org/2000/svg" width="400em" height="0.548em" viewBox="0 0 400000 548" preserveAspectRatio="xMinYMin slice"><path d="M0 6l6-6h17c12.688 0 19.313.3 20 1 4 4 7.313 8.3 10 13
- 35.313 51.3 80.813 93.8 136.5 127.5 55.688 33.7 117.188 55.8 184.5 66.5.688
- 0 2 .3 4 1 18.688 2.7 76 4.3 172 5h399450v120H429l-6-1c-124.688-8-235-61.7
--331-161C60.687 138.7 32.312 99.3 7 54L0 41V6z"/></svg></span><span class="brace-center" style="height:0.548em;"><svg xmlns="http://www.w3.org/2000/svg" width="400em" height="0.548em" viewBox="0 0 400000 548" preserveAspectRatio="xMidYMin slice"><path d="M199572 214
-c100.7 8.3 195.3 44 280 108 55.3 42 101.7 93 139 153l9 14c2.7-4 5.7-8.7 9-14
- 53.3-86.7 123.7-153 211-199 66.7-36 137.3-56.3 212-62h199568v120H200432c-178.3
- 11.7-311.7 78.3-403 201-6 8-9.7 12-11 12-.7.7-6.7 1-18 1s-17.3-.3-18-1c-1.3 0
--5-4-11-12-44.7-59.3-101.3-106.3-170-141s-145.3-54.3-229-60H0V214z"/></svg></span><span class="brace-right" style="height:0.548em;"><svg xmlns="http://www.w3.org/2000/svg" width="400em" height="0.548em" viewBox="0 0 400000 548" preserveAspectRatio="xMaxYMin slice"><path d="M399994 0l6 6v35l-6 11c-56 104-135.3 181.3-238 232-57.3
- 28.7-117 45-179 50H-300V214h399897c43.3-7 81-15 113-26 100.7-33 179.7-91 237
--174 2.7-5 6-9 10-13 .7-1 7.3-1 20-1h17z"/></svg></span></span></span><span style="top:-3em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mop">max</span><span class="mopen">(</span><span class="mord">±</span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.0576em;">S</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">−</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord mathnormal" style="margin-right:0.0715em;">K</span><span class="mclose">)</span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">0</span><span class="mclose">)</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.898em;"><span></span></span></span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:1.798em;"><span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:3.0002em;vertical-align:-1.9902em;"></span><span class="minner munder"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.01em;"><span style="top:-1.1559em;"><span class="pstrut" style="height:3.01em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord text mtight"><span class="mord mtight">moneyness-damped time-value</span></span></span></span></span><span style="top:-3.01em;"><span class="pstrut" style="height:3.01em;"></span><span class="minner munder"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.01em;"><span class="svg-align" style="top:-1.842em;"><span class="pstrut" style="height:3.01em;"></span><span class="stretchy" style="height:0.548em;min-width:1.6em;"><span class="brace-left" style="height:0.548em;"><svg xmlns="http://www.w3.org/2000/svg" width="400em" height="0.548em" viewBox="0 0 400000 548" preserveAspectRatio="xMinYMin slice"><path d="M0 6l6-6h17c12.688 0 19.313.3 20 1 4 4 7.313 8.3 10 13
- 35.313 51.3 80.813 93.8 136.5 127.5 55.688 33.7 117.188 55.8 184.5 66.5.688
- 0 2 .3 4 1 18.688 2.7 76 4.3 172 5h399450v120H429l-6-1c-124.688-8-235-61.7
--331-161C60.687 138.7 32.312 99.3 7 54L0 41V6z"/></svg></span><span class="brace-center" style="height:0.548em;"><svg xmlns="http://www.w3.org/2000/svg" width="400em" height="0.548em" viewBox="0 0 400000 548" preserveAspectRatio="xMidYMin slice"><path d="M199572 214
-c100.7 8.3 195.3 44 280 108 55.3 42 101.7 93 139 153l9 14c2.7-4 5.7-8.7 9-14
- 53.3-86.7 123.7-153 211-199 66.7-36 137.3-56.3 212-62h199568v120H200432c-178.3
- 11.7-311.7 78.3-403 201-6 8-9.7 12-11 12-.7.7-6.7 1-18 1s-17.3-.3-18-1c-1.3 0
--5-4-11-12-44.7-59.3-101.3-106.3-170-141s-145.3-54.3-229-60H0V214z"/></svg></span><span class="brace-right" style="height:0.548em;"><svg xmlns="http://www.w3.org/2000/svg" width="400em" height="0.548em" viewBox="0 0 400000 548" preserveAspectRatio="xMaxYMin slice"><path d="M399994 0l6 6v35l-6 11c-56 104-135.3 181.3-238 232-57.3
- 28.7-117 45-179 50H-300V214h399897c43.3-7 81-15 113-26 100.7-33 179.7-91 237
--174 2.7-5 6-9 10-13 .7-1 7.3-1 20-1h17z"/></svg></span></span></span><span style="top:-3.01em;"><span class="pstrut" style="height:3.01em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0576em;">S</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">⋅</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0359em;">σ</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3361em;"><span style="top:-2.55em;margin-left:-0.0359em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">s</span><span class="mord mathnormal mtight">t</span><span class="mord mathnormal mtight" style="margin-right:0.0278em;">r</span><span class="mord mathnormal mtight" style="margin-right:0.0315em;">ik</span><span class="mord mathnormal mtight">e</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">⋅</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord sqrt"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.9755em;"><span class="svg-align" style="top:-3em;"><span class="pstrut" style="height:3em;"></span><span class="mord" style="padding-left:0.833em;"><span class="mord mathnormal" style="margin-right:0.1389em;">T</span></span></span><span style="top:-2.9355em;"><span class="pstrut" style="height:3em;"></span><span class="hide-tail" style="min-width:0.853em;height:1.08em;"><svg xmlns="http://www.w3.org/2000/svg" width="400em" height="1.08em" viewBox="0 0 400000 1080" preserveAspectRatio="xMinYMin slice"><path d="M95,702
+<p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>P</mi><mrow><mi>c</mi><mi>a</mi><mi>l</mi><mi>l</mi></mrow></msub><mo>=</mo><mi>max</mi><mo>⁡</mo><mo fence="false" stretchy="true" minsize="1.2em" maxsize="1.2em">(</mo><mi>S</mi><mtext> </mtext><mi>N</mi><mo stretchy="false">(</mo><msub><mi>d</mi><mn>1</mn></msub><mo stretchy="false">)</mo><mo>−</mo><mi>K</mi><mtext> </mtext><mi>N</mi><mo stretchy="false">(</mo><msub><mi>d</mi><mn>2</mn></msub><mo stretchy="false">)</mo><mo separator="true">,</mo><mtext>  </mtext><mi>max</mi><mo>⁡</mo><mo stretchy="false">(</mo><mi>S</mi><mo>−</mo><mi>K</mi><mo separator="true">,</mo><mtext> </mtext><mn>0</mn><mo stretchy="false">)</mo><mo fence="false" stretchy="true" minsize="1.2em" maxsize="1.2em">)</mo><mo separator="true">,</mo><mspace width="2em"/><msub><mi>P</mi><mrow><mi>p</mi><mi>u</mi><mi>t</mi></mrow></msub><mo>=</mo><msub><mi>P</mi><mrow><mi>c</mi><mi>a</mi><mi>l</mi><mi>l</mi></mrow></msub><mo>−</mo><mi>S</mi><mo>+</mo><mi>K</mi></mrow><annotation encoding="application/x-tex">P_{call} = \max\big(S\,N(d_1) - K\,N(d_2),\; \max(S - K,\, 0)\big), \qquad P_{put} = P_{call} - S + K</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8333em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.1389em;">P</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3361em;"><span style="top:-2.55em;margin-left:-0.1389em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">c</span><span class="mord mathnormal mtight">a</span><span class="mord mathnormal mtight" style="margin-right:0.0197em;">l</span><span class="mord mathnormal mtight" style="margin-right:0.0197em;">l</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1.2em;vertical-align:-0.35em;"></span><span class="mop">max</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord"><span class="delimsizing size1">(</span></span><span class="mord mathnormal" style="margin-right:0.0576em;">S</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal" style="margin-right:0.109em;">N</span><span class="mopen">(</span><span class="mord"><span class="mord mathnormal">d</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">−</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord mathnormal" style="margin-right:0.0715em;">K</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal" style="margin-right:0.109em;">N</span><span class="mopen">(</span><span class="mord"><span class="mord mathnormal">d</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">2</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mclose">)</span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mop">max</span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.0576em;">S</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">−</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1.2em;vertical-align:-0.35em;"></span><span class="mord mathnormal" style="margin-right:0.0715em;">K</span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">0</span><span class="mclose">)</span><span class="mord"><span class="delimsizing size1">)</span></span><span class="mpunct">,</span><span class="mspace" style="margin-right:2em;"></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.1389em;">P</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.2806em;"><span style="top:-2.55em;margin-left:-0.1389em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">p</span><span class="mord mathnormal mtight">u</span><span class="mord mathnormal mtight">t</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2861em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.8333em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.1389em;">P</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3361em;"><span style="top:-2.55em;margin-left:-0.1389em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">c</span><span class="mord mathnormal mtight">a</span><span class="mord mathnormal mtight" style="margin-right:0.0197em;">l</span><span class="mord mathnormal mtight" style="margin-right:0.0197em;">l</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">−</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.7667em;vertical-align:-0.0833em;"></span><span class="mord mathnormal" style="margin-right:0.0576em;">S</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord mathnormal" style="margin-right:0.0715em;">K</span></span></span></span></span></p>
+<p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>d</mi><mn>1</mn></msub><mo>=</mo><mfrac><mrow><mi>ln</mi><mo>⁡</mo><mo stretchy="false">(</mo><mi>S</mi><mi mathvariant="normal">/</mi><mi>K</mi><mo stretchy="false">)</mo><mo>+</mo><mstyle scriptlevel="0" displaystyle="false"><mfrac><mn>1</mn><mn>2</mn></mfrac></mstyle><msubsup><mi>σ</mi><mrow><mi>s</mi><mi>t</mi><mi>r</mi><mi>i</mi><mi>k</mi><mi>e</mi></mrow><mn>2</mn></msubsup><mi>T</mi></mrow><mrow><msub><mi>σ</mi><mrow><mi>s</mi><mi>t</mi><mi>r</mi><mi>i</mi><mi>k</mi><mi>e</mi></mrow></msub><msqrt><mi>T</mi></msqrt></mrow></mfrac><mo separator="true">,</mo><mspace width="2em"/><msub><mi>d</mi><mn>2</mn></msub><mo>=</mo><msub><mi>d</mi><mn>1</mn></msub><mo>−</mo><msub><mi>σ</mi><mrow><mi>s</mi><mi>t</mi><mi>r</mi><mi>i</mi><mi>k</mi><mi>e</mi></mrow></msub><msqrt><mi>T</mi></msqrt><mo separator="true">,</mo><mspace width="2em"/><mi>T</mi><mo>=</mo><mfrac><mtext>seconds to expiry</mtext><mrow><mn>365</mn><mtext> days</mtext></mrow></mfrac></mrow><annotation encoding="application/x-tex">d_1 = \frac{\ln(S/K) + \tfrac{1}{2}\sigma_{strike}^2 T}{\sigma_{strike}\sqrt{T}}, \qquad d_2 = d_1 - \sigma_{strike}\sqrt{T}, \qquad T = \frac{\text{seconds to expiry}}{365\ \text{days}}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8444em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal">d</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:2.5468em;vertical-align:-0.9667em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.5801em;"><span style="top:-2.1833em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord"><span class="mord mathnormal" style="margin-right:0.0359em;">σ</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3361em;"><span style="top:-2.55em;margin-left:-0.0359em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">s</span><span class="mord mathnormal mtight">t</span><span class="mord mathnormal mtight" style="margin-right:0.0278em;">r</span><span class="mord mathnormal mtight" style="margin-right:0.0315em;">ik</span><span class="mord mathnormal mtight">e</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mord sqrt"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.9267em;"><span class="svg-align" style="top:-3em;"><span class="pstrut" style="height:3em;"></span><span class="mord" style="padding-left:0.833em;"><span class="mord mathnormal" style="margin-right:0.1389em;">T</span></span></span><span style="top:-2.8867em;"><span class="pstrut" style="height:3em;"></span><span class="hide-tail" style="min-width:0.853em;height:1.08em;"><svg xmlns="http://www.w3.org/2000/svg" width="400em" height="1.08em" viewBox="0 0 400000 1080" preserveAspectRatio="xMinYMin slice"><path d="M95,702
 c-2.7,0,-7.17,-2.7,-13.5,-8c-5.8,-5.3,-9.5,-10,-9.5,-14
 c0,-2,0.3,-3.3,1,-4c1.3,-2.7,23.83,-20.7,67.5,-54
 c44.2,-33.3,65.8,-50.3,66.5,-51c1.3,-1.3,3,-2,5,-2c4.7,0,8.7,3.3,12,10
@@ -598,14 +571,28 @@ c5.3,-9.3,12,-14,20,-14
 H400000v40H845.2724
 s-225.272,467,-225.272,467s-235,486,-235,486c-2.7,4.7,-9,7,-19,7
 c-6,0,-10,-1,-12,-3s-194,-422,-194,-422s-65,47,-65,47z
-M834 80h400000v40h-400000z"/></svg></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.0645em;"><span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">⋅</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.01em;"><span style="top:-2.655em;"><span class="pstrut" style="height:3em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mop mtight"><span class="mtight">m</span><span class="mtight">a</span><span class="mtight">x</span></span><span class="mopen mtight">(</span><span class="mord mathnormal mtight" style="margin-right:0.0576em;">S</span><span class="mpunct mtight">,</span><span class="mord mathnormal mtight" style="margin-right:0.0715em;">K</span><span class="mclose mtight">)</span></span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.485em;"><span class="pstrut" style="height:3em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mop mtight"><span class="mtight">m</span><span class="mtight">i</span><span class="mtight">n</span></span><span class="mopen mtight">(</span><span class="mord mathnormal mtight" style="margin-right:0.0576em;">S</span><span class="mpunct mtight">,</span><span class="mord mathnormal mtight" style="margin-right:0.0715em;">K</span><span class="mclose mtight">)</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.52em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:1.168em;"><span></span></span></span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:1.9902em;"><span></span></span></span></span></span></span></span></span></span></p>
+M834 80h400000v40h-400000z"/></svg></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.1133em;"><span></span></span></span></span></span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.735em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mop">ln</span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.0576em;">S</span><span class="mord">/</span><span class="mord mathnormal" style="margin-right:0.0715em;">K</span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.8451em;"><span style="top:-2.655em;"><span class="pstrut" style="height:3em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">2</span></span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.394em;"><span class="pstrut" style="height:3em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">1</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.345em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0359em;">σ</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.8141em;"><span style="top:-2.4169em;margin-left:-0.0359em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">s</span><span class="mord mathnormal mtight">t</span><span class="mord mathnormal mtight" style="margin-right:0.0278em;">r</span><span class="mord mathnormal mtight" style="margin-right:0.0315em;">ik</span><span class="mord mathnormal mtight">e</span></span></span></span><span style="top:-3.063em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">2</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2831em;"><span></span></span></span></span></span></span><span class="mord mathnormal" style="margin-right:0.1389em;">T</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.9667em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mpunct">,</span><span class="mspace" style="margin-right:2em;"></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord"><span class="mord mathnormal">d</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">2</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.8444em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal">d</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">−</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1.17em;vertical-align:-0.1944em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0359em;">σ</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3361em;"><span style="top:-2.55em;margin-left:-0.0359em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">s</span><span class="mord mathnormal mtight">t</span><span class="mord mathnormal mtight" style="margin-right:0.0278em;">r</span><span class="mord mathnormal mtight" style="margin-right:0.0315em;">ik</span><span class="mord mathnormal mtight">e</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mord sqrt"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.9755em;"><span class="svg-align" style="top:-3em;"><span class="pstrut" style="height:3em;"></span><span class="mord" style="padding-left:0.833em;"><span class="mord mathnormal" style="margin-right:0.1389em;">T</span></span></span><span style="top:-2.9355em;"><span class="pstrut" style="height:3em;"></span><span class="hide-tail" style="min-width:0.853em;height:1.08em;"><svg xmlns="http://www.w3.org/2000/svg" width="400em" height="1.08em" viewBox="0 0 400000 1080" preserveAspectRatio="xMinYMin slice"><path d="M95,702
+c-2.7,0,-7.17,-2.7,-13.5,-8c-5.8,-5.3,-9.5,-10,-9.5,-14
+c0,-2,0.3,-3.3,1,-4c1.3,-2.7,23.83,-20.7,67.5,-54
+c44.2,-33.3,65.8,-50.3,66.5,-51c1.3,-1.3,3,-2,5,-2c4.7,0,8.7,3.3,12,10
+s173,378,173,378c0.7,0,35.3,-71,104,-213c68.7,-142,137.5,-285,206.5,-429
+c69,-144,104.5,-217.7,106.5,-221
+l0 -0
+c5.3,-9.3,12,-14,20,-14
+H400000v40H845.2724
+s-225.272,467,-225.272,467s-235,486,-235,486c-2.7,4.7,-9,7,-19,7
+c-6,0,-10,-1,-12,-3s-194,-422,-194,-422s-65,47,-65,47z
+M834 80h400000v40h-400000z"/></svg></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.0645em;"><span></span></span></span></span></span><span class="mpunct">,</span><span class="mspace" style="margin-right:2em;"></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal" style="margin-right:0.1389em;">T</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:2.2519em;vertical-align:-0.8804em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.3714em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">365</span><span class="mspace"> </span><span class="mord text"><span class="mord">days</span></span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord text"><span class="mord">seconds to expiry</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.8804em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span></span></span></span></span></p>
 <ul>
-<li><strong>σ is a parametric level, not a Black-Scholes implied vol.</strong> The time-value term has no 1/√(2π) factor and its wing damping is linear, so at σ = 80% this formula charges roughly 2.5× Black-Scholes at the money and more in the wings (S = 2,524, 30 days: $597 vs $242 at K = 2,500; $457 vs $50 at K = 3,200). The model is self-consistent — the hook&#39;s feedback and the α/β skew act on this σ — but a Black-Scholes IV back-solved from a fill (as the Trade tab&#39;s price chart does) is a different, larger number. Replacing the term with S·N(d₁) − K·N(d₂) costs about 5k more gas per evaluation (measured: 9.4k → 14.7k) and is the planned pricing change for the next router deployment.</li>
-<li><strong>Ask</strong> (forward swap direction, opening): rounds against the taker (up).</li>
-<li><strong>Bid</strong> (reverse direction, sellback): rounds down. One strategy quotes both sides; the rounding asymmetry is the spread engine.</li>
+<li><strong>Black-Scholes with r = 0, at the smile σ from §1.</strong> σ is an implied volatility in the usual sense: inverting Black-Scholes on a fill (as the Trade tab&#39;s price chart does) gives back the surface σ plus the vault&#39;s spread and size impact, and it can be compared directly with Deribit&#39;s. The put comes from put-call parity, so parity holds to the wei. The price never falls below intrinsic value, and at expiry (or when σ·√T is below 1e-12) it is exactly intrinsic.</li>
+<li><strong>Where it runs.</strong> <code>SmileMath.premium</code> calls <code>BlackScholes.price</code> (<code>src/swapvm/BlackScholes.sol</code>), an external library deployed once and linked into every pricing contract: the main vault, the SwapVM router, SpreadVault, RfqVault, MarginVault and <code>OptionPricingEngine</code>. None of them carries the math in its own bytecode. <code>ln</code> and <code>exp</code> are range-reduced series accurate to about 1e-18, and the smile&#39;s ln(K/S) in §1 uses the same <code>ln</code> (<code>BlackScholes.lnWad</code>), so the σ the chain prices at equals the frontend&#39;s <code>Math.log</code> smile and <code>protocolPremium</code> matches the chain to under 1e-12 USD at every strike (<code>test_smilePrice_matchesFrontendMirror</code>). Under Black-Scholes a wing price is steep in σ, so an approximate log would not be enough: the truncated series used before put σ 2.7% low at K/S = 0.7 and moved 7-day wing prices by 10–20%. <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>N</mi><mo stretchy="false">(</mo><mo>⋅</mo><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">N(\cdot)</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord mathnormal" style="margin-right:0.109em;">N</span><span class="mopen">(</span><span class="mord">⋅</span><span class="mclose">)</span></span></span></span> is Abramowitz &amp; Stegun 26.2.17 (max absolute error 7.5e-8), so a price is within 7.5e-8·(S + K) of exact Black-Scholes. <code>test/BlackScholes.t.sol</code> checks 2e-7·(S + K) over a 240-point reference grid (worst case measured: 7.3e-8).</li>
+<li><strong>Gas.</strong> One evaluation costs about 14–16.5k gas: 11.5–13k for the price and 2–3.5k for the smile&#39;s ln(K/S), each including its library call. The formula it replaced spent about 9.4k, mostly in a slow square root, so a repeat main-vault buy costs about 199k gas (<code>test/GasProbe.t.sol</code>; ~198k before). A real transaction also pays one cold-account access (2,600 gas) for the library.</li>
+<li><strong>Scale.</strong> S = 3,000, σ = 80% with the default smile (α = 2, β = 0), before the vault spread and fee: a 30-day at-the-money call is $274, a 7-day 3,600 call $10.3, a 1-day 3,300 call $0.59, and a 30-day 3,000/3,200 call spread $77.5. The intrinsic-plus-damped-time-value formula used before charged $688, $295, $116 and $37.6.</li>
+<li><strong>Ask</strong> (forward swap direction, opening): rounds against the taker (up), and is never below <strong>1 bp of spot per unit</strong> ($0.30 at S = 3,000; <code>SmileMath.MIN_ASK_SPOT_DIVISOR</code>, the same minimum Deribit lists ETH options at). Black-Scholes values a short-dated far out-of-the-money option at about zero, and without the floor its Ask would be 1 wei: locking 100 units of LP collateral would cost $0.000001. The spread and fee apply on top of the floor.</li>
+<li><strong>Bid</strong> (reverse direction, sellback): rounds down, with no floor: a worthless option bids 0, and a sellback that asks for a fixed premium out of it reverts (<code>OptionPremiumZeroBid</code>). One strategy quotes both sides; the rounding asymmetry is the spread engine.</li>
 <li>A protocol fee (default 1%) is grossed up <strong>on top of</strong> the Ask via the official SwapVM fee opcode — the LP always nets the full premium. Sellbacks are fee-free.</li>
+<li><strong>Recorded testnet deployments.</strong> The Sepolia and Arc contracts listed in this README were deployed before this pricing change and still charge the old formula, intrinsic + S·σ·√T·min(S,K)/max(S,K). Until they are redeployed, the frontend prices those two chains with that formula (<code>pricingModelFor</code> in <code>frontend/config/wagmi.ts</code>), so the option chain, the builder and the copilot show what those contracts charge; Anvil and any new deployment use Black-Scholes.</li>
 </ul>
-<p>Gas-efficient on-chain approximation — omits <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>N</mi><mo stretchy="false">(</mo><msub><mi>d</mi><mn>1</mn></msub><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">N(d_1)</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord mathnormal" style="margin-right:0.109em;">N</span><span class="mopen">(</span><span class="mord"><span class="mord mathnormal">d</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mclose">)</span></span></span></span> and <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>N</mi><mo stretchy="false">(</mo><msub><mi>d</mi><mn>2</mn></msub><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">N(d_2)</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord mathnormal" style="margin-right:0.109em;">N</span><span class="mopen">(</span><span class="mord"><span class="mord mathnormal">d</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">2</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mclose">)</span></span></span></span> to avoid square-root-heavy distributions.</p>
 <h3 id="3-σ-feedback-loop-tenor-aware">3. σ Feedback Loop (tenor-aware)</h3>
 <p><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>σ</mi><mrow><mi>t</mi><mi>e</mi><mi>n</mi><mi>o</mi><mi>r</mi><mo separator="true">,</mo><mtext> </mtext><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mi>σ</mi><mrow><mi>t</mi><mi>e</mi><mi>n</mi><mi>o</mi><mi>r</mi><mo separator="true">,</mo><mtext> </mtext><mi>t</mi></mrow></msub><mo>+</mo><mi>γ</mi><mo>⋅</mo><mtext>sign</mtext><mo stretchy="false">(</mo><mtext>trade</mtext><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">\sigma_{tenor,\,t+1} = \sigma_{tenor,\,t} + \gamma \cdot \text{sign}(\text{trade})</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.7167em;vertical-align:-0.2861em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0359em;">σ</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:-0.0359em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">t</span><span class="mord mathnormal mtight">e</span><span class="mord mathnormal mtight">n</span><span class="mord mathnormal mtight" style="margin-right:0.0278em;">or</span><span class="mpunct mtight">,</span><span class="mspace mtight" style="margin-right:0.1952em;"></span><span class="mord mathnormal mtight">t</span><span class="mbin mtight">+</span><span class="mord mtight">1</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2861em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.8694em;vertical-align:-0.2861em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0359em;">σ</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.2806em;"><span style="top:-2.55em;margin-left:-0.0359em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">t</span><span class="mord mathnormal mtight">e</span><span class="mord mathnormal mtight">n</span><span class="mord mathnormal mtight" style="margin-right:0.0278em;">or</span><span class="mpunct mtight">,</span><span class="mspace mtight" style="margin-right:0.1952em;"></span><span class="mord mathnormal mtight">t</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2861em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.6389em;vertical-align:-0.1944em;"></span><span class="mord mathnormal" style="margin-right:0.0556em;">γ</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">⋅</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord text"><span class="mord">sign</span></span><span class="mopen">(</span><span class="mord text"><span class="mord">trade</span></span><span class="mclose">)</span></span></span></span></span></p>
 <ul>
@@ -699,9 +686,73 @@ doesn&#39;t fix.</li>
 <p>To enable it at deploy time, set <code>PYTH</code> (the Pyth contract address on your
 target chain) and <code>PYTH_PRICE_ID</code> (the feed id, e.g. ETH/USD) in <code>.env</code> —
 <code>script/Deploy.s.sol</code> then deploys <code>PythSpotAdapter</code> and wires it in as the
-quoting oracle in place of the raw Chainlink feed. Leave both unset to use
-Chainlink Data Feeds for quoting (the default, and what the Sepolia
+quoting oracle of the main vault, SpreadVault and RfqVault in place of the
+raw Chainlink feed, and sets their allowed price age to <code>PYTH_MAX_PRICE_AGE</code>
+seconds, 10 by default (<code>setMaxSpotStaleness</code>): the taker chooses which
+signed update to post, so that bound is what stops them shopping for a stale
+price. MarginVault stays on Chainlink for both its mark and its quotes,
+because the worst-of-hour mark walks Chainlink rounds. Leave both unset to
+use Chainlink Data Feeds for quoting (the default, and what the Sepolia
 addresses above run).</p>
+<p><strong>Landing the update and the trade within 10 seconds.</strong> The bound counts
+from Pyth&#39;s publish time to the block that runs the trade, so the update
+and the trade must reach the chain close together:</p>
+<ul>
+<li>On fast-block chains (Base, about 2-second blocks; Anvil) a plain wallet
+can send two transactions, <code>PythSpotAdapter.refresh</code> (or
+<code>Pyth.updatePriceFeeds</code>) and then the trade, and both fit inside 10 seconds.</li>
+<li>On 12-second-block chains (Ethereum mainnet, Sepolia) two transactions
+always see at least 12 seconds, so the trade reverts with a stale price.
+The taker must batch the update and the trade in ONE transaction: an
+EIP-5792 <code>wallet_sendCalls</code> batch or a smart-account batch calling
+<code>Pyth.updatePriceFeeds</code> (or <code>PythSpotAdapter.refresh</code>) and then the trade.
+Nothing in this repo batches them for a plain EOA.</li>
+<li>Otherwise a keeper pushes Pyth updates on a schedule, and the operator
+deploys with a longer <code>PYTH_MAX_PRICE_AGE</code> and a nonzero
+<code>PYTH_DEVIATION_BPS</code> sized for the move that age can hide: at 80% annual
+volatility ETH moves about 0.1% in a typical minute, so a 60-second age
+wants at least 10 bps, with room for fast markets. The agents planned for
+the hackathon can act as that keeper.</li>
+</ul>
+<p><code>PYTH_MAX_PRICE_AGE</code> must be 1 to 65,535 seconds and <code>PYTH_DEVIATION_BPS</code>
+at most 2,000; <code>Deploy.s.sol</code> rejects anything else before deploying. Both
+apply only to the three vaults that quote from Pyth.</p>
+<p>Every pricing path also sizes its half-spread for the oracle it quotes from
+(F2c and F2f of Fix 2 in <code>docs/plans/2026-12-04-agentic-markets.md</code>). Both
+are owner defaults set with <code>setOracleSpreadDefaults(deviationBps, confMulBps)</code>
+and copied into each new range, like the other spread settings:</p>
+<ul>
+<li><strong>Behind Chainlink (F2c).</strong> The ETH/USD feed posts a new round only after
+a 0.5% move, so its answer can lag spot by that much with no on-chain
+signal. With <code>deviationBps = 50</code> every half-spread is at least
+delta × 0.5% × spot / price, about 3% on a 30-day at-the-money call
+instead of the flat 0.5%. A taker who sees spot move before the feed does
+then cannot buy below the true value. <code>Deploy.s.sol</code> sets 50 on every
+vault that quotes from Chainlink, MarginVault included.</li>
+<li><strong>SpreadVault structures</strong> get the same protection once per structure,
+not per leg: the legs are quoted with their base spreads only, and the
+net premium gets one edge of |net delta| × 0.5% × spot, where net delta
+sums the legs&#39; signed deltas (an iron condor&#39;s four legs included). A
+30-day 3,000/3,200 call spread pays about $1.66 for it, not the $14.71
+two separately floored legs would charge. The debit is then capped at the
+structure&#39;s maximum payoff (width × units), so a deep in-the-money spread
+never costs more than it can pay out.</li>
+<li><strong>Behind Pyth (F2f).</strong> <code>deviationBps</code> is <code>PYTH_DEVIATION_BPS</code>, 0 by
+default (the price age is the bound there). Instead, k × Pyth&#39;s
+confidence band (<code>PythSpotAdapter.confidenceBps()</code>, conf / price in bps)
+is added to the half-spread on the Ask and the Bid. k is <code>confMulBps</code>
+(10,000 = 1.0, the default). Feeds without a band add nothing. k should
+later be set from the F2e fill markouts (<code>keeper/markouts.mjs</code>, which
+groups fills by band; see <code>keeper/README.md</code>).</li>
+</ul>
+<p>Both stay inside the 20% half-spread cap. The cap leaves one gap: on
+short-dated options slightly out of the money the delta-sized floor needs
+more than 20%, so it is cut short and the edge is below the move the
+feed can hide. At S = 3,000 a 1-day K = 3,300 call needs about 34% and a
+1-day K = 2,700 put about 33%; from 7 days out the floor fits under the cap
+across strikes 2,400 to 3,600 (<code>test/OracleSpread.t.sol</code>). A wider base
+spread does not help, since the cap applies to the whole half-spread;
+quoting from Pyth&#39;s fresh prices (<code>deviationBps</code> 0) avoids the gap.</p>
 <hr>
 <h2 id="-flow-diagrams">🔄 Flow Diagrams</h2>
 <blockquote>
@@ -879,11 +930,17 @@ addresses above run).</p>
 </code></pre>
 <hr>
 <h2 id="-deployed-addresses-sepolia">📍 Deployed Addresses (Sepolia)</h2>
+<blockquote>
+<p><strong>v3 (Agentic Markets) runs on Sepolia, Unichain Sepolia and Hedera testnet</strong>: addresses in <a href="docs/v3-updates.md">docs/v3-updates.md</a>. The Sepolia stack below is v2 (September); the v3 stack on Sepolia is a separate deployment.</p>
+</blockquote>
 <p>Redeployed 2026-09-10 (EthOnline 2026) — the full current stack, on real
 Circle USDC, canonical WETH and the real Chainlink ETH/USD feed. Every
 address, deploy hash and demo transaction: the Sepolia deployment notes;
 <code>.env.sepolia.example</code> points the app at it. The Graph Studio subgraph
-<code>smile-sepolia</code> indexes this vault (see the subgraph notes).</p>
+<code>smile-sepolia</code> indexes this vault (see the subgraph notes). These
+contracts predate the Black-Scholes pricing in
+<a href="#2-premium-calculation">§2</a> and charge the old formula until redeployed;
+the frontend quotes Sepolia (and Arc) with it.</p>
 <table>
 <thead>
 <tr>
@@ -1183,6 +1240,48 @@ side panel. It must be served over HTTP (not opened as a local <code>file://</co
 so the browser can <code>fetch()</code> the JSON; the script handles that. Stop it with
 <code>Ctrl+C</code>.</p>
 <hr>
+<h2 id="-agent-market-makers-agentic-markets-2026" style="border-left:4px solid #e879f9;padding-left:0.5em">🤖 Agent Market Makers (Agentic Markets 2026) <span style="font-size:0.6em;vertical-align:middle;border:1px solid #e879f9;color:#e879f9;border-radius:4px;padding:1px 6px">v3</span></h2>
+<p><strong>Smile v3.</strong> What changed, every v3 address as a link and the on-chain demo receipts: <strong><a href="docs/v3-updates.md">docs/v3-updates.md</a></strong>. Outcome and limitations: <a href="docs/submission-agentic-markets.md">docs/submission-agentic-markets.md</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Chain</th>
+<th>What runs there</th>
+<th>Hedge venue</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Sepolia</strong> (11155111)</td>
+<td>This tree&#39;s full stack, calibrated; the two-agent demo; <strong>the Leash</strong>: an LP&#39;s range owned by a Bloxchain account (<a href="https://sepolia.etherscan.io/address/0x6Cc41440566861E8B43142cf673f156348f55078">0x6Cc41440…5078</a>, official factory), agent A signing through its role</td>
+<td><strong>Uniswap V3</strong>: our pool <a href="https://sepolia.etherscan.io/address/0x0989e2815afD8fc1edAd7B2FEE53f1f9df747b3a">0x0989e281…7b3a</a> on the official factory, SwapRouter02</td>
+</tr>
+<tr>
+<td><strong>Unichain Sepolia</strong> (1301)</td>
+<td>This tree&#39;s full stack, calibrated; the two-agent demo ran end to end</td>
+<td><strong>Uniswap V3</strong>: our WETH/USDC pool <a href="https://sepolia.uniscan.xyz/address/0x59Da6655a09c974395a326fefebB9a011633AD18">0x59Da…AD18</a> on the official factory, swaps through SwapRouter02 (<a href="https://sepolia.uniscan.xyz/tx/0xc65270e2ebdcb62d1b41ff5b6edb0fbd3b7969390055b867f3356ebda34c634e">A&#39;s hedge</a>)</td>
+</tr>
+<tr>
+<td><strong>Hedera testnet</strong> (296)</td>
+<td>This tree&#39;s full stack, calibrated; decision log on HCS topic <a href="https://hashscan.io/testnet/topic/0.0.11746620">0.0.11746620</a></td>
+<td><strong>SaucerSwap V2</strong>, quoted before every hedge; its testnet has no ETH pool and takes only HTS tokens, so the hedge falls back to the stand-in and the log says why</td>
+</tr>
+<tr>
+<td>Anvil (<code>./local.sh</code>)</td>
+<td>Everything, with 100 seeded trades</td>
+<td>Local stand-in</td>
+</tr>
+</tbody></table>
+<p>In the app, the network picker switches all of it (addresses, oracle, receipts, venue), with or without a wallet. The <strong>Agents</strong> tab shows agent A trading off its delta and agent B reading the calendar, headlines and The Graph&#39;s open interest, live from the agents&#39; logs or from the Hedera topic.</p>
+<p><a href="agents/README.md"><code>agents/</code></a> holds reference market-maker agents.</p>
+<ul>
+<li><strong>What an agent does:</strong> it prices calls from a fitted volatility surface and signs short-lived RfqVault quotes on a quote board. It watches its fills and hedges its delta within a band on Uniswap and Aave. Every decision goes in a JSONL log.</li>
+<li><strong>Model vs code:</strong> the model may only nudge σ, within a clamp. The Greeks, hedge sizing and every limit are deterministic code.</li>
+<li><strong>On-chain limits:</strong> the LP sets them in RfqVault (A5a): a floor against <code>formulaQuote</code>, a maximum quote lifetime, and a daily fill cap. They can be governed by a Bloxchain account whose agent wallet holds a signer role.</li>
+<li><strong>Audit trail on Hedera (H1):</strong> with <code>HCS_CREATE=1</code> every decision-log line is mirrored to a Hedera Consensus Service topic. Posting never blocks trading. See <a href="agents/README.md#remote-networks-and-the-hedera-decision-log-h1">Remote networks</a>.</li>
+<li><strong>Collateral:</strong> Fix 4&#39;s <a href="docs/book-account.md"><code>BookVault</code></a> locks only a book&#39;s worst case.</li>
+<li><strong>Local demo:</strong> <code>cd agents &amp;&amp; sh link-viem.sh &amp;&amp; npm run demo</code> runs the whole loop on Anvil. Agent A quotes, a taker fills, the agent hedges, and an off-market quote is rejected on-chain.</li>
+</ul>
+<p>See <a href="agents/README.md#how-the-agents-decide">How the agents decide</a>.</p>
 <h2 id="end-to-end-demo-walkthrough">End-to-End Demo Walkthrough</h2>
 <table>
 <thead>
@@ -1266,7 +1365,7 @@ so the browser can <code>fetch()</code> the JSON; the script handles that. Stop 
 <li><strong>ITM (In-The-Money):</strong> Intrinsic value at expiry; holder receives payout, LP gets remainder.</li>
 <li><strong>IV (Implied Volatility / σ):</strong> Market&#39;s forecast of price movement. Stored per tenor bucket (<code>sigmaFor</code>), demand-weighted, adjusting with every trade.</li>
 <li><strong>Volatility Smile:</strong> OTM/ITM options trade at higher IV than ATM; modeled by <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>α</mi><mo>⋅</mo><mi>ln</mi><mo>⁡</mo><mo stretchy="false">(</mo><mi>K</mi><mi mathvariant="normal">/</mi><mi>S</mi><msup><mo stretchy="false">)</mo><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">\alpha \cdot \ln(K/S)^2</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.4445em;"></span><span class="mord mathnormal" style="margin-right:0.0037em;">α</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">⋅</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1.0641em;vertical-align:-0.25em;"></span><span class="mop">ln</span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.0715em;">K</span><span class="mord">/</span><span class="mord mathnormal" style="margin-right:0.0576em;">S</span><span class="mclose"><span class="mclose">)</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.8141em;"><span style="top:-3.063em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">2</span></span></span></span></span></span></span></span></span></span></span> curvature.</li>
-<li><strong>Black-Scholes:</strong> Mathematical option pricing model. This protocol uses a parametric approximation (gas-efficient, no <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>N</mi><mo stretchy="false">(</mo><msub><mi>d</mi><mn>1</mn></msub><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">N(d_1)</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord mathnormal" style="margin-right:0.109em;">N</span><span class="mopen">(</span><span class="mord"><span class="mord mathnormal">d</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mclose">)</span></span></span></span> on-chain).</li>
+<li><strong>Black-Scholes:</strong> Mathematical option pricing model. This protocol prices every option on-chain with Black-Scholes (r = 0) at its smile σ (§2 of the Mathematical Specification).</li>
 </ul>
 <h3 id="protocol-specific-terms">Protocol-Specific Terms</h3>
 <ul>
@@ -1315,7 +1414,7 @@ so the browser can <code>fetch()</code> the JSON; the script handles that. Stop 
 └── foundry.toml              # solc 0.8.30, via_ir
 </code></pre>
 <hr>
-<h2 id="-ethonline-2026-continuation-track">🧭 EthOnline 2026 — Continuation Track</h2>
+<h2 id="-ethonline-2026-continuation-track" style="border-left:4px solid #f59e0b;padding-left:0.5em">🧭 EthOnline 2026 — Continuation Track <span style="font-size:0.6em;vertical-align:middle;border:1px solid #f59e0b;color:#f59e0b;border-radius:4px;padding:1px 6px">v2</span></h2>
 <p>Everything above this section is the pre-existing protocol. This section is
 what was built during EthOnline 2026 (September 5–13, 2026) on branch
 <code>EthOnline2026_continuation_track</code>, cut from <code>main</code> at <code>5b4cc63</code>. Plans and
@@ -1624,6 +1723,406 @@ PRIVATE_KEY=0x… ./script/arc-smoke.sh                       # real-USDC fills 
 </ul>
 </article>
     </section>
+    <section id="page-v3" class="page" data-mermaid="false">
+      <article class="doc"><h1>Smile v3: what changed, where it runs</h1>
+<p>Version 3 of Smile, built at ETHGlobal Agentic Markets (December 4–6, 2026). Version 1 was the on-chain formula and the main vault; version 2 (EthOnline 2026) added SpreadVault, MarginVault, RfqVault and the subgraph. The app colours every tab by version: v1 blue, v2 amber, v3 pink.</p>
+<p>Full outcome, numbers and limitations (AM1 onwards): <a href="submission-agentic-markets.md">submission-agentic-markets.md</a>. Video script: <a href="video-script-agentic-markets.md">video-script-agentic-markets.md</a>.</p>
+<h2 id="what-v3-changed">What v3 changed</h2>
+<p><strong>Protocol: fair prices and safe capital</strong></p>
+<table>
+<thead>
+<tr>
+<th>Change</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Fix 1: Black-Scholes</td>
+<td>Every pricing path uses one <code>BlackScholes</code> library (r = 0), mirrored in the frontend. The old formula charged about 2.5× at the money.</td>
+</tr>
+<tr>
+<td>Calibrated surface</td>
+<td><code>OptionPricingHook.calibrate(σ per expiry, β, α)</code>, fitted to Deribit; every vault copies β and α into each new range. All eleven fixture strikes within 0.27 vol points.</td>
+</tr>
+<tr>
+<td>Fix 2: oracle defences</td>
+<td>Max price age in every vault, a Pyth path, a spread floor sized to what a lagging feed can hide, widening by Pyth&#39;s confidence. A markout job and a spread keeper widen the formula&#39;s spread after pick-offs.</td>
+</tr>
+<tr>
+<td>Fix 3: netting</td>
+<td>Identical RfqVault options net against each other.</td>
+</tr>
+<tr>
+<td>Fix 4 and 5: books</td>
+<td><code>BookVault</code> locks a book&#39;s worst case over all prices; <code>StressBookVault</code> (opt-in) stress-tests it so a partial hedge counts. Two 3,400 calls lock $1,435.62 instead of $6,840.</td>
+</tr>
+<tr>
+<td>A5a: agent limits</td>
+<td>An LP&#39;s Bloxchain account delegates signing to an agent wallet; the vault enforces a floor against the fair price, a max quote life and a daily cap. Loosening waits a 1-day time lock.</td>
+</tr>
+<tr>
+<td>A6a: bids</td>
+<td>LPs sign bids too; a holder sells into them fee-free.</td>
+</tr>
+</tbody></table>
+<p><strong>Agents: market makers you can watch</strong></p>
+<ul>
+<li>Agent A prices from the fitted surface and trades off its <strong>delta</strong>: it hedges back inside a ±0.1 ETH band.</li>
+<li>Agent B reads the <strong>FOMC/CPI calendar, headlines and open interest from The Graph</strong> (or RfqVault events) and shifts σ, by rules or an LLM clamped to ±5 vol points. It also bids.</li>
+<li>Agent C sells from a stress book and hedges inside it.</li>
+<li>Every decision is a JSONL record, mirrored to the Hedera Consensus Service topic <a href="https://hashscan.io/testnet/topic/0.0.11746620">0.0.11746620</a>.</li>
+</ul>
+<p><strong>Frontend</strong></p>
+<ul>
+<li><strong>Agents tab:</strong> one card per agent, laid out by what it looks at (A: delta gauge, Greeks, hedges and venue; B: calendar, headlines, open interest, σ shift), plus quotes, trades, markouts and a decision feed. Live from local logs or from the Hedera topic.</li>
+<li><strong>Network picker drives the app</strong>, with or without a wallet: addresses, spot oracle, receipts and the hedge venue (Uniswap V3 on Unichain, SaucerSwap V2 on Hedera) follow the chain.</li>
+<li>Book tab, RFQ range terms and Net a short, the calibrated Vol Surface, My Positions split by version.</li>
+</ul>
+<h2 id="where-v3-runs">Where v3 runs</h2>
+<p>All three chains run this tree&#39;s contracts on mock WETH/USDC and a settable oracle (<code>MOCKS=true</code> in <code>script/Deploy.s.sol</code>), so the demo can move spot. Neither has a subgraph: the app reads positions from event logs from the deployment block.</p>
+<h3 id="sepolia-11155111-real-uniswap-v3-and-bloxchains-official-contracts">Sepolia (11155111): real Uniswap V3 and Bloxchain&#39;s official contracts</h3>
+<p>Explorer: <a href="https://sepolia.etherscan.io">sepolia.etherscan.io</a>. Env file: <a href="../deployments/sepolia-11155111-v3.env">deployments/sepolia-11155111-v3.env</a>. Deployed December 6 from block 12279536; the v2 stack from September (below the v3 rows in the app&#39;s Receipts tab, and in <a href="sepolia-deployment.md">sepolia-deployment.md</a>) is untouched.</p>
+<table>
+<thead>
+<tr>
+<th>Contract</th>
+<th>Address</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>AquaCollateralVault (main)</td>
+<td><a href="https://sepolia.etherscan.io/address/0xd8dCB1641ACB6238f3f53D4371C1403F34e5AD06">0xd8dCB1641ACB6238f3f53D4371C1403F34e5AD06</a></td>
+</tr>
+<tr>
+<td>RfqVault</td>
+<td><a href="https://sepolia.etherscan.io/address/0xB58977871DF0c71170016e1442449C1c2bF35EAd">0xB58977871DF0c71170016e1442449C1c2bF35EAd</a></td>
+</tr>
+<tr>
+<td>StressBookVault</td>
+<td><a href="https://sepolia.etherscan.io/address/0xA340C0aB4613eE692d8fFea9eCBfda1B9bC1e15a">0xA340C0aB4613eE692d8fFea9eCBfda1B9bC1e15a</a></td>
+</tr>
+<tr>
+<td>SpreadVault</td>
+<td><a href="https://sepolia.etherscan.io/address/0x65e3aeDD095b5735C5eeF046AFe107B3552f19a6">0x65e3aeDD095b5735C5eeF046AFe107B3552f19a6</a></td>
+</tr>
+<tr>
+<td>MarginVault</td>
+<td><a href="https://sepolia.etherscan.io/address/0x5a9bA09D24cE39B97B036e5526340a2A66209Ba9">0x5a9bA09D24cE39B97B036e5526340a2A66209Ba9</a></td>
+</tr>
+<tr>
+<td>OptionPricingHook (calibrated)</td>
+<td><a href="https://sepolia.etherscan.io/address/0xA716fd07c4035B8EE991A7cd441C8F28528dC6A8">0xA716fd07c4035B8EE991A7cd441C8F28528dC6A8</a></td>
+</tr>
+<tr>
+<td>Aqua</td>
+<td><a href="https://sepolia.etherscan.io/address/0xa66c4201222843fB5BAC1ca4e15F8a087c97d408">0xa66c4201222843fB5BAC1ca4e15F8a087c97d408</a></td>
+</tr>
+<tr>
+<td>Spot oracle (settable mock)</td>
+<td><a href="https://sepolia.etherscan.io/address/0x5A5273348Bc5ff7D4909332468CFd496eF21629f">0x5A5273348Bc5ff7D4909332468CFd496eF21629f</a></td>
+</tr>
+<tr>
+<td>WETH / USDC (mock)</td>
+<td><a href="https://sepolia.etherscan.io/address/0xe03f1c8B4606cD79F7F43A8CaAcFae7F55885A74">0xe03f1c8B…5A74</a> / <a href="https://sepolia.etherscan.io/address/0x43C1F326f8D32856CdbddD904C31eC4088e7AF0d">0x43C1F326…AF0d</a></td>
+</tr>
+<tr>
+<td><strong>Uniswap V3 pool</strong>, WETH/USDC 0.05%, 3M USDC + 1,000 WETH at $3,000 (ours, on the official factory)</td>
+<td><a href="https://sepolia.etherscan.io/address/0x0989e2815afD8fc1edAd7B2FEE53f1f9df747b3a">0x0989e2815afD8fc1edAd7B2FEE53f1f9df747b3a</a></td>
+</tr>
+<tr>
+<td>Uniswap V3 SwapRouter02 (official)</td>
+<td><a href="https://sepolia.etherscan.io/address/0x3bFA4769FB09eefC5a80d6E87c3B9C650f7Ae48E">0x3bFA4769FB09eefC5a80d6E87c3B9C650f7Ae48E</a></td>
+</tr>
+<tr>
+<td><strong>Bloxchain BasicAccount</strong> (the LP; owns RfqVault range #0)</td>
+<td><a href="https://sepolia.etherscan.io/address/0x6Cc41440566861E8B43142cf673f156348f55078">0x6Cc41440566861E8B43142cf673f156348f55078</a></td>
+</tr>
+<tr>
+<td>Bloxchain BasicFactory (official)</td>
+<td><a href="https://sepolia.etherscan.io/address/0xd0B7fb73518a6F02A06213c909EcB9F410C48Da8">0xd0B7fb73518a6F02A06213c909EcB9F410C48Da8</a></td>
+</tr>
+</tbody></table>
+<p>The two-agent demo on this deployment (<code>DEMO_ADDRESSES=../deployments/sepolia-11155111-v3.env UNISWAP_ROUTER=0x3bFA…e48E</code>), decision log on HCS:</p>
+<!-- SEP_RUN -->
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Transaction</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>taker fills A&#39;s signed quote · 1 × 3000 call: $271.27</td>
+<td><a href="https://sepolia.etherscan.io/tx/0x7229a8ea18e6990b5b5c3bd63bb6199d5f1dc6ca97995f979de33f1187da32c0">0x7229a8ea…32c0</a></td>
+</tr>
+<tr>
+<td>A hedges: buys 0.5445 ETH: Uniswap V3</td>
+<td><a href="https://sepolia.etherscan.io/tx/0xcb9b4bae6d0c3e224660e07f14e74d6fee01c32deec73b157d9f91cea26d4b6d">0xcb9b4bae…4b6d</a></td>
+</tr>
+<tr>
+<td>taker sells into B&#39;s signed bid (A6a): $278.91, fee-free</td>
+<td><a href="https://sepolia.etherscan.io/tx/0x57c563d7413c8b6d86e2b45f6b3cb0b9b8289166550f933be9f07fb7a4ab1307">0x57c563d7…1307</a></td>
+</tr>
+<tr>
+<td>B hedges: sells 0.5468 ETH: borrowed on the Aave stand-in, sold on Uniswap V3</td>
+<td><a href="https://sepolia.etherscan.io/tx/0x6f83b88d0459008f196465dff5f350b8d5ba2a4ea577cd29c659aaf66f467aac">0x6f83b88d…7aac</a></td>
+</tr>
+<tr>
+<td>A hedges again (the lag: it had not seen its first hedge): buys 0.5445 ETH: Uniswap V3</td>
+<td><a href="https://sepolia.etherscan.io/tx/0x2f87d1c11ad78872fa8a31f8ee2ec4de3982a28acb61b7c024c7d49989e9e23a">0x2f87d1c1…e23a</a></td>
+</tr>
+</tbody></table>
+<!-- /SEP_RUN --><p>Also in the run: the off-market quote reverted with <code>QuoteBelowFloor</code>. The run stopped at step 8 (the long-call capital-relief leg, <code>buyLong</code>), after six attempts that each hit the public RPC answering from a node behind the chain (reads, logs and gas estimates against state a tx had just created; <code>READ_RETRIES</code> / <code>SEND_RETRIES</code> cover most of it). The same lag made A hedge twice: its second read of its WETH balance still showed zero, so A bought another 0.5445 ETH and was over-hedged until the next tick (limitation AM13). The full run, markouts and agent C included, is on Unichain Sepolia and Hedera below.</p>
+<h4>The Leash: agent A trades for a Bloxchain account</h4>
+<p>The LP&#39;s RfqVault range #0 belongs to a BasicAccount minted from Bloxchain&#39;s official factory on Sepolia. Agent A&#39;s wallet <a href="https://sepolia.etherscan.io/address/0xC42bD09e7ecc3B5611835402Bd629eb4635735dB">0xC42bD09e…35dB</a> holds the account&#39;s <code>SMILE_QUOTE_SIGNER</code> role and never the LP&#39;s keys; RfqVault checks the role, a price floor against the formula, a maximum quote life and a daily cap on every fill. Tightening a limit is instant; loosening one is refused on the instant path and waits out the account&#39;s 1-day time lock, in public, where the owner can cancel it. The Agents tab on Sepolia shows the account, the role, the limits and any pending change, with buttons (local app only: they sign with the demo&#39;s keys) that run <code>agents/demo/leash.mjs</code>. Tested on Sepolia:</p>
+<table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>A quotes at market (σ 84%), taker fills</td>
+<td>filled at 100.0% of the formula, <a href="https://sepolia.etherscan.io/tx/0x20d68379c721d2f75a477d74db809b9498e4d0b1a99be80ea750e421ccb20750">0x20d68379…0750</a></td>
+</tr>
+<tr>
+<td>Tighten the floor 90% → 97%</td>
+<td>instant, <a href="https://sepolia.etherscan.io/tx/0x2ab9e19d12867b6825d05e60a92122e7eee1708b472bf56a7eacb95baffd71f8">0x2ab9e19d…71f8</a></td>
+</tr>
+<tr>
+<td>A quotes stale (σ 78%)</td>
+<td>rejected on-chain: <code>QuoteBelowFloor(268.67, 289.13)</code>, 92.9% of the formula</td>
+</tr>
+<tr>
+<td>Loosen back to 90%</td>
+<td>instant path refused (<code>NoPermission</code>); filed through the time lock as Bloxchain tx #11, releasable a day later</td>
+</tr>
+<tr>
+<td>Revoke agent A, then A quotes</td>
+<td>rejected on-chain: <code>BadSigner(agent, account)</code>; revoke <a href="https://sepolia.etherscan.io/tx/0x08d013fbf3665a8f0c54ab1a8d6ea04cb95ab6b3006e3e4eb05f983a8949320e">0x08d013fb…320e</a></td>
+</tr>
+<tr>
+<td>Re-grant agent A</td>
+<td>role restored, <a href="https://sepolia.etherscan.io/tx/0xa2bebcfa8181e75bab2e76b333af265baa0fd039ca86fcabe067c5f15a8efc62">0xa2bebcfa…fc62</a></td>
+</tr>
+</tbody></table>
+<p>Sepolia&#39;s late-2026 gas repricing (about 1,600 gas per byte of new code, and dearer storage) breaks the SDK&#39;s mainnet gas envelope: an account mint needs over 60M gas (the SDK sends 16.7M, which leaves <code>initialize</code> short and the account half-made), and the config batches need several times the mainnet figures. <code>lib/blox.mjs</code> takes <code>BLOX_GAS_SCALE</code> (8 on Sepolia) and mints with 100M; some of the public RPC&#39;s backends cap <code>eth_call</code> at 50M, so the mint&#39;s pre-flight simulation is advisory there.</p>
+<h3 id="unichain-sepolia-1301-agents-hedge-on-real-uniswap-v3">Unichain Sepolia (1301): agents hedge on real Uniswap V3</h3>
+<p>Explorer: <a href="https://sepolia.uniscan.xyz">sepolia.uniscan.xyz</a>. Env file: <a href="../deployments/unichain-sepolia-1301.env">deployments/unichain-sepolia-1301.env</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Contract</th>
+<th>Address</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>AquaCollateralVault (main)</td>
+<td><a href="https://sepolia.uniscan.xyz/address/0xAc00d1ed7243AF556a37BfC013e51Af6831fDF61">0xAc00d1ed7243AF556a37BfC013e51Af6831fDF61</a></td>
+</tr>
+<tr>
+<td>RfqVault</td>
+<td><a href="https://sepolia.uniscan.xyz/address/0x43C1F326f8D32856CdbddD904C31eC4088e7AF0d">0x43C1F326f8D32856CdbddD904C31eC4088e7AF0d</a></td>
+</tr>
+<tr>
+<td>StressBookVault</td>
+<td><a href="https://sepolia.uniscan.xyz/address/0x4f843F2D674523ed9A8f6A60f68704ddE6949523">0x4f843F2D674523ed9A8f6A60f68704ddE6949523</a></td>
+</tr>
+<tr>
+<td>SpreadVault</td>
+<td><a href="https://sepolia.uniscan.xyz/address/0x669789D27850FC7790E4336475feB7A49dB86471">0x669789D27850FC7790E4336475feB7A49dB86471</a></td>
+</tr>
+<tr>
+<td>MarginVault</td>
+<td><a href="https://sepolia.uniscan.xyz/address/0x834Ccb334B37E499234a418d4b5e778C66F11760">0x834Ccb334B37E499234a418d4b5e778C66F11760</a></td>
+</tr>
+<tr>
+<td>OptionPricingHook (calibrated, α 1.170)</td>
+<td><a href="https://sepolia.uniscan.xyz/address/0x932779dC674cf2A271eE4508755A7158c5250E06">0x932779dC674cf2A271eE4508755A7158c5250E06</a></td>
+</tr>
+<tr>
+<td>Aqua</td>
+<td><a href="https://sepolia.uniscan.xyz/address/0x17aAAf612cB5b7b3749Cf22b0b2e0CB1AdA77ca1">0x17aAAf612cB5b7b3749Cf22b0b2e0CB1AdA77ca1</a></td>
+</tr>
+<tr>
+<td>Spot oracle (settable mock)</td>
+<td><a href="https://sepolia.uniscan.xyz/address/0xad1cE2065f1588caFB6BA6176D1b87cf4Ec7B8D6">0xad1cE2065f1588caFB6BA6176D1b87cf4Ec7B8D6</a></td>
+</tr>
+<tr>
+<td>WETH / USDC (mock)</td>
+<td><a href="https://sepolia.uniscan.xyz/address/0x681Bd7583B6612FFf1539781e8d5d7Db565994B3">0x681Bd758…94B3</a> / <a href="https://sepolia.uniscan.xyz/address/0x44E2213838913aeC52410ec815b07D15Fcf0a72c">0x44E22138…a72c</a></td>
+</tr>
+<tr>
+<td><strong>Uniswap V3 pool</strong>, WETH/USDC 0.05%, 3M USDC + 1,000 WETH at $3,000 (ours, on the official factory)</td>
+<td><a href="https://sepolia.uniscan.xyz/address/0x59Da6655a09c974395a326fefebB9a011633AD18">0x59Da6655a09c974395a326fefebB9a011633AD18</a></td>
+</tr>
+<tr>
+<td>Uniswap V3 SwapRouter02 (official)</td>
+<td><a href="https://sepolia.uniscan.xyz/address/0xd1AAE39293221B77B0C71fBD6dCb7Ea29Bb5B166">0xd1AAE39293221B77B0C71fBD6dCb7Ea29Bb5B166</a></td>
+</tr>
+</tbody></table>
+<p>The two-agent demo on this deployment (<code>DEMO_ADDRESSES=../deployments/unichain-sepolia-1301.env UNISWAP_ROUTER=0xd1AA…B166</code>), decision log on HCS:</p>
+<!-- UNI_RUN -->
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Transaction</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>taker fills A&#39;s signed quote · 1 × 3000 call: $271.28</td>
+<td><a href="https://sepolia.uniscan.xyz/tx/0x310a35bd415513809e8406795952c5cd0c324c26ad51306f4a466d5dffd17016">0x310a35bd…7016</a></td>
+</tr>
+<tr>
+<td>A hedges: buys 0.5445 ETH: Uniswap V3</td>
+<td><a href="https://sepolia.uniscan.xyz/tx/0xc65270e2ebdcb62d1b41ff5b6edb0fbd3b7969390055b867f3356ebda34c634e">0xc65270e2…634e</a></td>
+</tr>
+<tr>
+<td>taker sells into B&#39;s signed bid (A6a): $278.91, fee-free</td>
+<td><a href="https://sepolia.uniscan.xyz/tx/0x9213f125089c1ab7913faed39b92dc5e1bb4233cc3b5665876f77d760addd221">0x9213f125…d221</a></td>
+</tr>
+<tr>
+<td>B hedges: sells 0.5468 ETH: borrowed on the Aave stand-in, sold on Uniswap V3</td>
+<td><a href="https://sepolia.uniscan.xyz/tx/0x937c6077628a698d238830daba10c2789aecf8d71e6f367d44e0ff779850117d">0x937c6077…117d</a></td>
+</tr>
+<tr>
+<td>agent C sells from a stress-margin book · 1 × 3000 call: $268.56</td>
+<td><a href="https://sepolia.uniscan.xyz/tx/0x2f7261dd57e55370c810db49c8b7c270e368d15cd1993a126aecd698567cc75e">0x2f7261dd…c75e</a></td>
+</tr>
+<tr>
+<td>C hedges inside the book: buys 0.5445 ETH: Uniswap V3</td>
+<td><a href="https://sepolia.uniscan.xyz/tx/0xe47b06d3158b383316b650bb82f0398db7188486759ad80702783d3f9274b1f6">0xe47b06d3…b1f6</a></td>
+</tr>
+<tr>
+<td>taker fills B&#39;s signed quote · 1 × 3200 call: $203.11</td>
+<td><a href="https://sepolia.uniscan.xyz/tx/0x934a9f9d54b4f503bbd40c7ddbec3835ff4b8d79be0c822a4a0fdd1778c7bd1a">0x934a9f9d…bd1a</a></td>
+</tr>
+<tr>
+<td>B hedges: buys 0.4380 ETH: Uniswap V3</td>
+<td><a href="https://sepolia.uniscan.xyz/tx/0x89027403d4613c17937309da7254e3b1dc64a5004f5f0f5f92eeb701cfdf7b95">0x89027403…7b95</a></td>
+</tr>
+</tbody></table>
+<!-- /UNI_RUN --><p>Also in the run: an off-market quote at 68% σ reverted on-chain with <code>QuoteBelowFloor</code>; five minutes on, with spot up 2%, A marked its sale −$32.90 and widened its spread 0.60% → 0.70%, B marked its bid fill +$37.98. The agents&#39; logs: <a href="../deployments/runs/">deployments/runs/</a>.</p>
+<p>Unichain Sepolia came first because a first Sepolia attempt ran out of gas. The cause was Foundry estimating code deposits at the old 200 gas per byte, not a transaction cap (Sepolia accepts 45M-gas transactions); with <code>--gas-estimate-multiplier 1000</code> the full stack deployed on Sepolia too, above.</p>
+<h3 id="hedera-testnet-296-saucerswap-is-the-venue-hcs-the-record">Hedera testnet (296): SaucerSwap is the venue, HCS the record</h3>
+<p>Explorer: <a href="https://hashscan.io/testnet">hashscan.io/testnet</a>. Env file: <a href="../deployments/hedera-testnet-296.env">deployments/hedera-testnet-296.env</a>. Full deploy: 56 HBAR.</p>
+<table>
+<thead>
+<tr>
+<th>Contract</th>
+<th>Address</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>AquaCollateralVault (main)</td>
+<td><a href="https://hashscan.io/testnet/contract/0x894AFF409D67D0215b70781FA4EA598c393d6ED0">0x894AFF409D67D0215b70781FA4EA598c393d6ED0</a></td>
+</tr>
+<tr>
+<td>RfqVault</td>
+<td><a href="https://hashscan.io/testnet/contract/0xc24894C5ACBBfeF87DC43F85fdCB2E9ca2ED98e2">0xc24894C5ACBBfeF87DC43F85fdCB2E9ca2ED98e2</a></td>
+</tr>
+<tr>
+<td>StressBookVault</td>
+<td><a href="https://hashscan.io/testnet/contract/0x27aA4C3553c328cc7fe9e41B86b899860228a038">0x27aA4C3553c328cc7fe9e41B86b899860228a038</a></td>
+</tr>
+<tr>
+<td>SpreadVault</td>
+<td><a href="https://hashscan.io/testnet/contract/0x8885D70f704e1CC98E6A43D6b6c4D1bbEE300D0D">0x8885D70f704e1CC98E6A43D6b6c4D1bbEE300D0D</a></td>
+</tr>
+<tr>
+<td>MarginVault</td>
+<td><a href="https://hashscan.io/testnet/contract/0x3f8bbbb0a3Ad2dEDeaa33AC52beE8D23797C1dFB">0x3f8bbbb0a3Ad2dEDeaa33AC52beE8D23797C1dFB</a></td>
+</tr>
+<tr>
+<td>OptionPricingHook (calibrated, α 1.170)</td>
+<td><a href="https://hashscan.io/testnet/contract/0x9E941B440A61C9410b1d065806B0CA57625403FA">0x9E941B440A61C9410b1d065806B0CA57625403FA</a></td>
+</tr>
+<tr>
+<td>Aqua</td>
+<td><a href="https://hashscan.io/testnet/contract/0xe3F4f4A330b33ccde01427E9bB4Fa63fb67899E3">0xe3F4f4A330b33ccde01427E9bB4Fa63fb67899E3</a></td>
+</tr>
+<tr>
+<td>Spot oracle (settable mock)</td>
+<td><a href="https://hashscan.io/testnet/contract/0x2Fc22C62CA6c2d3f1C7380697C3b9C7f43Ab158B">0x2Fc22C62CA6c2d3f1C7380697C3b9C7f43Ab158B</a></td>
+</tr>
+<tr>
+<td>WETH / USDC (mock)</td>
+<td><a href="https://hashscan.io/testnet/contract/0x75be68C815ef06543DbA37014E7303707Bd197C0">0x75be68C8…97C0</a> / <a href="https://hashscan.io/testnet/contract/0xDb8F5c0938b7047C5c6D1735130C748505C90D6e">0xDb8F5c09…0D6e</a></td>
+</tr>
+<tr>
+<td>SaucerSwap V2 SwapRouter / QuoterV2 (official)</td>
+<td><a href="https://hashscan.io/testnet/contract/0.0.1414040">0.0.1414040</a> / <a href="https://hashscan.io/testnet/contract/0.0.1390002">0.0.1390002</a></td>
+</tr>
+<tr>
+<td>Decision log (HCS topic)</td>
+<td><a href="https://hashscan.io/testnet/topic/0.0.11746620">0.0.11746620</a></td>
+</tr>
+</tbody></table>
+<p><strong>SaucerSwap, honestly.</strong> The agents quote SaucerSwap V2 before every hedge (<code>agents/lib/venues.mjs</code>) and route there when the quote clears the oracle-based minimum. On testnet that never happens: SaucerSwap has no ETH pool, and its factory accepts only native Hedera (HTS) tokens, so a pool of our mock WETH/USDC is refused (<code>INVALID_TOKEN_ID</code>). Each check is logged, to HCS too (&quot;SaucerSwap has no pool for this pair&quot;), and the hedge runs on the stand-in router. The live quote path works: 10 USDC → 6.94 HBAR on SaucerSwap&#39;s USDC/HBAR pool.</p>
+<p>The two-agent demo on this deployment (<code>DEMO_ADDRESSES=../deployments/hedera-testnet-296.env</code>), every record on HCS:</p>
+<!-- HEDERA_RUN -->
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Transaction</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>taker fills A&#39;s signed quote · 1 × 3000 call: $271.27</td>
+<td><a href="https://hashscan.io/testnet/transaction/0xf0e6edbfb9ac5f7a1dc5bbde2a513e6d50e24572b7e2cc7ad7cba3ff1f9fe24a">0xf0e6edbf…e24a</a></td>
+</tr>
+<tr>
+<td>A hedges: buys 0.5445 ETH: stand-in router, after SaucerSwap quoted no ETH pool</td>
+<td><a href="https://hashscan.io/testnet/transaction/0x267c4f58ecc714e85298dcbe44b46f907ed1d08ea51e9159769dcde56066c52f">0x267c4f58…c52f</a></td>
+</tr>
+<tr>
+<td>taker sells into B&#39;s signed bid (A6a): $278.91, fee-free</td>
+<td><a href="https://hashscan.io/testnet/transaction/0x01f9dce9695a204955bf357fddde47d5b9ff27ae65577bf5da8907e287041067">0x01f9dce9…1067</a></td>
+</tr>
+<tr>
+<td>B hedges: sells 0.5468 ETH: borrowed on the Aave stand-in, sold on stand-in router, after SaucerSwap quoted no ETH pool</td>
+<td><a href="https://hashscan.io/testnet/transaction/0x0b430c0d547acc7cd57612e04f9bf87ec343befd50abc9cf246c29dbd80528bd">0x0b430c0d…28bd</a></td>
+</tr>
+<tr>
+<td>agent C sells from a stress-margin book · 1 × 3000 call: $268.55</td>
+<td><a href="https://hashscan.io/testnet/transaction/0x3579d65e9383023c529f795ae0b0d2debeb07c8733afb05fb3cf23c596ae7c7f">0x3579d65e…7c7f</a></td>
+</tr>
+<tr>
+<td>C hedges inside the book: buys 0.5445 ETH: BookVault.swap on the stand-in router</td>
+<td><a href="https://hashscan.io/testnet/transaction/0x4670331a9e360c9a51e1e430274ae1f569bd56c7da7439ca79edfbd3d8b94461">0x4670331a…4461</a></td>
+</tr>
+<tr>
+<td>taker fills B&#39;s signed quote · 1 × 3200 call: $203.10</td>
+<td><a href="https://hashscan.io/testnet/transaction/0x5de40f771b1e6c2d1a269d4de943605d621f21933f2795b0625db613229d867e">0x5de40f77…867e</a></td>
+</tr>
+<tr>
+<td>B hedges: buys 0.4380 ETH: stand-in router, after SaucerSwap quoted no ETH pool</td>
+<td><a href="https://hashscan.io/testnet/transaction/0x0506c81d716957d6d5edd2d262ad9a555afae7c032e31220142666e8bd5c63c5">0x0506c81d…63c5</a></td>
+</tr>
+</tbody></table>
+<!-- /HEDERA_RUN --><p>Also in the run: SaucerSwap was quoted before each hedge and logged &quot;no pool for this pair&quot; each time; the off-market quote reverted with <code>QuoteBelowFloor</code>; markouts A −$32.89, B +$37.98; agent C sold from a stress book and hedged inside it, cutting its stress loss from $696.93 to $241.67. (In an earlier run C missed its fill because Hashio&#39;s reads trail consensus: limitation AM13.)</p>
+<h2 id="run-it-yourself">Run it yourself</h2>
+<pre><code class="language-sh">./local.sh                                   # Anvil, every vault, calibrated, 100 seeded trades, app on :3000
+cd agents &amp;&amp; sh link-viem.sh
+DEMO_PAUSE=5 npm run demo                    # two agents; watch them on the Agents tab
+# on Sepolia (funded key), real Uniswap V3:
+DEMO_RPC=https://ethereum-sepolia-rpc.publicnode.com DEMO_CHAIN_ID=11155111 DEMO_KEY=0x… \
+  DEMO_ADDRESSES=../deployments/sepolia-11155111-v3.env UNISWAP_ROUTER=0x3bFA4769FB09eefC5a80d6E87c3B9C650f7Ae48E npm run demo
+# the Leash (Bloxchain account) on Sepolia: setup once, then status / fill [σ] / tighten &lt;bps&gt; / loosen &lt;bps&gt; / cancel / revoke / grant
+DEMO_KEY=0x… ADDRESSES=../deployments/sepolia-11155111-v3.env node demo/leash.mjs setup
+# on Unichain Sepolia (funded key), real Uniswap V3:
+DEMO_RPC=https://unichain-sepolia-rpc.publicnode.com DEMO_CHAIN_ID=1301 DEMO_KEY=0x… \
+  DEMO_ADDRESSES=../deployments/unichain-sepolia-1301.env UNISWAP_ROUTER=0xd1AAE39293221B77B0C71fBD6dCb7Ea29Bb5B166 npm run demo
+# on Hedera testnet (SaucerSwap probed automatically), mirrored to HCS:
+DEMO_RPC=https://testnet.hashio.io/api DEMO_CHAIN_ID=296 DEMO_KEY=0x… \
+  DEMO_ADDRESSES=../deployments/hedera-testnet-296.env HCS_TOPIC=0.0.11746620 npm run demo
+</code></pre>
+<p>Deploy a chain: <code>MOCKS=true forge script script/Deploy.s.sol:Deploy --broadcast --slow</code> (on Sepolia add <code>--gas-estimate-multiplier 1000</code>), then <code>CHAIN_ID=… node agents/scripts/calibrate.mjs</code> and <code>STRESS=true forge script script/DeployBook.s.sol:DeployBook</code>.</p>
+</article>
+    </section>
     <section id="page-guide" class="page" data-mermaid="false">
       <article class="doc"><h1>User Guide — trading and providing liquidity on Smile</h1>
 <p>This is the hands-on guide: what each tab does, how to build a trade, how
@@ -1673,7 +2172,7 @@ how much of it is needed.</p>
 <p>The <strong>Overview</strong> tab shows which chain you are on and what is real there.
 The <strong>Receipts</strong> tab lists every deployed contract and recorded demo
 transaction with explorer links.</p>
-<h2 id="buying-an-option-trade-tab">Buying an option (Trade tab)</h2>
+<h2 id="buying-an-option-trade-tab" style="border-left:4px solid #38bdf8;padding-left:0.5em">Buying an option (Trade tab) <span style="font-size:0.6em;vertical-align:middle;border:1px solid #38bdf8;color:#38bdf8;border-radius:4px;padding:1px 6px">v1</span></h2>
 <p>The tab opens on an ETH/USD candlestick chart (TradingView&#39;s open-source
 Lightweight Charts engine, fed by Coinbase&#39;s public hourly candles with
 Kraken as a fallback). The protocol&#39;s own spot is the dotted blue line;
@@ -1700,7 +2199,7 @@ strategies (20 presets by outlook, or custom legs) and shows the P&amp;L
 curve today / halfway / at expiry, a price × date P&amp;L heat map,
 breakevens, probability of profit, net greeks, and — Smile-specific —
 what a writer would have to lock for each sell leg on each vault.</p>
-<h2 id="earning-as-a-liquidity-provider">Earning as a liquidity provider</h2>
+<h2 id="earning-as-a-liquidity-provider" style="border-left:4px solid #38bdf8;padding-left:0.5em">Earning as a liquidity provider <span style="font-size:0.6em;vertical-align:middle;border:1px solid #38bdf8;color:#38bdf8;border-radius:4px;padding:1px 6px">v1</span></h2>
 <h3 id="one-click-earn-one-click">One-Click (Earn · One-Click)</h3>
 <p>The simplest way in: choose <em>covered calls</em> (hold WETH) or <em>cash-secured
 puts</em> (hold USDC), a delta band and a tenor; the app authorizes a range at
@@ -1885,7 +2384,7 @@ ETH candles.</p>
 </tbody></table>
 <p>Notes. The spot shown here is a display and quoting convenience for the browser. Contracts price against their own oracle: the Chainlink feed on Sepolia, a settable mock aggregator on Anvil and Arc (fixed at $3,000 on Arc unless someone posts a new round). Rounded to whole dollars.</p>
 <p><a id="tab-story"></a></p>
-<h2 id="overview">Overview</h2>
+<h2 id="overview" style="border-left:4px solid #f59e0b;padding-left:0.5em">Overview <span style="font-size:0.6em;vertical-align:middle;border:1px solid #f59e0b;color:#f59e0b;border-radius:4px;padding:1px 6px">v2</span></h2>
 <p>The landing tab. It states the thesis, names the chain you are on, shows the capital-efficiency ladder as live numbers from the connected chain, the protocol&#39;s live counters across every vault, and the recorded testnet receipts.</p>
 <table>
 <thead>
@@ -1983,7 +2482,7 @@ ETH candles.</p>
 </tbody></table>
 <p>Units and rounding. Ladder amounts are whole dollars; counters are whole USDC. Bar widths are <code>value ÷ k</code> as a percentage with a 2% floor so a rung is never invisible.</p>
 <p><a id="tab-chain"></a></p>
-<h2 id="trade">Trade</h2>
+<h2 id="trade" style="border-left:4px solid #38bdf8;padding-left:0.5em">Trade <span style="font-size:0.6em;vertical-align:middle;border:1px solid #38bdf8;color:#38bdf8;border-radius:4px;padding:1px 6px">v1</span></h2>
 <p>The buyer&#39;s tab: the price chart with the strategy drawn on it, the option chain (the matrix of quotes by strike), and the strategy payoff builder.</p>
 <h3 id="price-chart">Price chart</h3>
 <table>
@@ -2092,7 +2591,7 @@ ETH candles.</p>
 <tr>
 <td><strong>IV</strong> e.g. <code>82.4%</code></td>
 <td>The implied volatility the smile assigns to that strike: σ = σ_tenor × max(0.1, 1 + α × ln(K/S)² + β × ln(K/S)), with σ_tenor and β read live from the on-chain hook for the selected expiry (α is the range default 2.0). A trailing <code>*</code> means the live read has not landed and the pre-event constants (0.80, 2.0, 0) are showing.</td>
-<td><code>useLiveSurface()</code> → <code>OptionPricingHook.sigmaFor(timeToExpiry)</code> and <code>beta()</code>; <code>smileSigma()</code> in <code>lib/options.ts</code>. This σ is the surface&#39;s parametric level, not a Black-Scholes implied vol: the vault&#39;s formula has no 1/√(2π) factor, so the same fill back-solves to a larger BS IV on the price chart (Overview §2 explains the gap).</td>
+<td><code>useLiveSurface()</code> → <code>OptionPricingHook.sigmaFor(timeToExpiry)</code> and <code>beta()</code>; <code>smileSigma()</code> in <code>lib/options.ts</code>. The vault prices with Black-Scholes at this σ, so it is an implied vol in the usual sense: a fill back-solves on the price chart to about this σ plus the vault&#39;s spread and size impact, and it compares directly with Deribit&#39;s. On Sepolia and Arc, whose recorded contracts predate Black-Scholes, the old formula charges about 2.5× more at the money, so fills there back-solve to a much larger IV (Overview §2).</td>
 </tr>
 <tr>
 <td><strong>Δ</strong> e.g. <code>0.53</code> (calls) / <code>−0.47</code> (puts)</td>
@@ -2100,9 +2599,9 @@ ETH candles.</p>
 <td><code>callDelta()</code> with the Abramowitz–Stegun normal CDF.</td>
 </tr>
 <tr>
-<td><strong>Bid↓sell</strong> (green) and <strong>Ask↑buy</strong> (red) e.g. <code>$121.30</code></td>
-<td>Per-unit premium from the same formula the vault charges: intrinsic + spot × σ_strike × √T × min(S,K)/max(S,K) (Overview, Mathematical Specification §2), at the live sigma. Ask rounds up to the cent, Bid rounds down; the on-chain spread adds the staleness-scaled and size terms at fill time, and the 1% protocol fee is grossed up on top of the Ask. Ask cells are dimmed and unclickable unless the strike is inside the active range on the matching side.</td>
-<td><code>priceWAD()</code> → <code>protocolPremium()</code> in <code>lib/options.ts</code>.</td>
+<td><strong>Bid↓sell</strong> (green) and <strong>Ask↑buy</strong> (red) e.g. `<span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>121.30</mn><mi mathvariant="normal">‘</mi><mi mathvariant="normal">∣</mi><mi>P</mi><mi>e</mi><mi>r</mi><mo>−</mo><mi>u</mi><mi>n</mi><mi>i</mi><mi>t</mi><mi>p</mi><mi>r</mi><mi>e</mi><mi>m</mi><mi>i</mi><mi>u</mi><mi>m</mi><mi>f</mi><mi>r</mi><mi>o</mi><mi>m</mi><mi>t</mi><mi>h</mi><mi>e</mi><mi>s</mi><mi>a</mi><mi>m</mi><mi>e</mi><mi>f</mi><mi>o</mi><mi>r</mi><mi>m</mi><mi>u</mi><mi>l</mi><mi>a</mi><mi>t</mi><mi>h</mi><mi>e</mi><mi>v</mi><mi>a</mi><mi>u</mi><mi>l</mi><mi>t</mi><mi>c</mi><mi>h</mi><mi>a</mi><mi>r</mi><mi>g</mi><mi>e</mi><mi>s</mi><mo stretchy="false">(</mo><mi>O</mi><mi>v</mi><mi>e</mi><mi>r</mi><mi>v</mi><mi>i</mi><mi>e</mi><mi>w</mi><mo separator="true">,</mo><mi>M</mi><mi>a</mi><mi>t</mi><mi>h</mi><mi>e</mi><mi>m</mi><mi>a</mi><mi>t</mi><mi>i</mi><mi>c</mi><mi>a</mi><mi>l</mi><mi>S</mi><mi>p</mi><mi>e</mi><mi>c</mi><mi>i</mi><mi>f</mi><mi>i</mi><mi>c</mi><mi>a</mi><mi>t</mi><mi>i</mi><mi>o</mi><mi>n</mi><mi mathvariant="normal">§</mi><mn>2</mn><mo stretchy="false">)</mo><mo separator="true">,</mo><mi>a</mi><mi>t</mi><mi>t</mi><mi>h</mi><mi>e</mi><mi>l</mi><mi>i</mi><mi>v</mi><mi>e</mi><mi>s</mi><mi>i</mi><mi>g</mi><mi>m</mi><mi>a</mi><mo>:</mo><mi>B</mi><mi>l</mi><mi>a</mi><mi>c</mi><mi>k</mi><mo>−</mo><mi>S</mi><mi>c</mi><mi>h</mi><mi>o</mi><mi>l</mi><mi>e</mi><mi>s</mi><mi>w</mi><mi>i</mi><mi>t</mi><mi>h</mi><mi>r</mi><mo>=</mo><mn>0</mn><mi>a</mi><mi>t</mi><msub><mi>σ</mi><mi>s</mi></msub><mi>t</mi><mi>r</mi><mi>i</mi><mi>k</mi><mi>e</mi><mo separator="true">,</mo><mi>w</mi><mi>i</mi><mi>t</mi><mi>h</mi><mi>t</mi><mi>h</mi><mi>e</mi><mi>c</mi><mi>o</mi><mi>n</mi><mi>t</mi><mi>r</mi><mi>a</mi><mi>c</mi><msup><mi>t</mi><mo mathvariant="normal" lspace="0em" rspace="0em">′</mo></msup><mi>s</mi><mi>n</mi><mi>o</mi><mi>r</mi><mi>m</mi><mi>a</mi><mi>l</mi><mo>−</mo><mi>C</mi><mi>D</mi><mi>F</mi><mi>a</mi><mi>p</mi><mi>p</mi><mi>r</mi><mi>o</mi><mi>x</mi><mi>i</mi><mi>m</mi><mi>a</mi><mi>t</mi><mi>i</mi><mi>o</mi><mi>n</mi><mo separator="true">,</mo><mi>s</mi><mi>o</mi><mi>i</mi><mi>t</mi><mi>e</mi><mi>q</mi><mi>u</mi><mi>a</mi><mi>l</mi><mi>s</mi><mi>t</mi><mi>h</mi><mi>e</mi><mi>c</mi><mi>h</mi><mi>a</mi><mi>i</mi><mi>n</mi><mi>t</mi><mi>o</mi><mi>u</mi><mi>n</mi><mi>d</mi><mi>e</mi><mi>r</mi><mi>a</mi><mi>c</mi><mi>e</mi><mi>n</mi><mi>t</mi><mi mathvariant="normal">.</mi><mi>T</mi><mi>h</mi><mi>e</mi><mi>A</mi><mi>s</mi><mi>k</mi><mi>i</mi><mi>s</mi><mi>n</mi><mi>e</mi><mi>v</mi><mi>e</mi><mi>r</mi><mi>b</mi><mi>e</mi><mi>l</mi><mi>o</mi><mi>w</mi><mn>1</mn><mi>b</mi><mi>p</mi><mi>o</mi><mi>f</mi><mi>s</mi><mi>p</mi><mi>o</mi><mi>t</mi><mi>p</mi><mi>e</mi><mi>r</mi><mi>u</mi><mi>n</mi><mi>i</mi><mi>t</mi><mo stretchy="false">(</mo></mrow><annotation encoding="application/x-tex">121.30` | Per-unit premium from the same formula the vault charges (Overview, Mathematical Specification §2), at the live sigma: Black-Scholes with r = 0 at σ_strike, with the contract&#x27;s normal-CDF approximation, so it equals the chain to under a cent. The Ask is never below 1 bp of spot per unit (</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">121.30‘∣</span><span class="mord mathnormal" style="margin-right:0.1389em;">P</span><span class="mord mathnormal" style="margin-right:0.0278em;">er</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">−</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord mathnormal">u</span><span class="mord mathnormal">ni</span><span class="mord mathnormal">tp</span><span class="mord mathnormal" style="margin-right:0.0278em;">r</span><span class="mord mathnormal">e</span><span class="mord mathnormal">mi</span><span class="mord mathnormal">u</span><span class="mord mathnormal">m</span><span class="mord mathnormal" style="margin-right:0.1076em;">f</span><span class="mord mathnormal" style="margin-right:0.0278em;">r</span><span class="mord mathnormal">o</span><span class="mord mathnormal">m</span><span class="mord mathnormal">t</span><span class="mord mathnormal">h</span><span class="mord mathnormal">es</span><span class="mord mathnormal">am</span><span class="mord mathnormal">e</span><span class="mord mathnormal" style="margin-right:0.1076em;">f</span><span class="mord mathnormal" style="margin-right:0.0278em;">or</span><span class="mord mathnormal">m</span><span class="mord mathnormal">u</span><span class="mord mathnormal" style="margin-right:0.0197em;">l</span><span class="mord mathnormal">a</span><span class="mord mathnormal">t</span><span class="mord mathnormal">h</span><span class="mord mathnormal">e</span><span class="mord mathnormal" style="margin-right:0.0359em;">v</span><span class="mord mathnormal">a</span><span class="mord mathnormal">u</span><span class="mord mathnormal" style="margin-right:0.0197em;">l</span><span class="mord mathnormal">t</span><span class="mord mathnormal">c</span><span class="mord mathnormal">ha</span><span class="mord mathnormal" style="margin-right:0.0278em;">r</span><span class="mord mathnormal" style="margin-right:0.0359em;">g</span><span class="mord mathnormal">es</span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.0278em;">O</span><span class="mord mathnormal" style="margin-right:0.0359em;">v</span><span class="mord mathnormal" style="margin-right:0.0278em;">er</span><span class="mord mathnormal" style="margin-right:0.0359em;">v</span><span class="mord mathnormal">i</span><span class="mord mathnormal">e</span><span class="mord mathnormal" style="margin-right:0.0269em;">w</span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal" style="margin-right:0.109em;">M</span><span class="mord mathnormal">a</span><span class="mord mathnormal">t</span><span class="mord mathnormal">h</span><span class="mord mathnormal">e</span><span class="mord mathnormal">ma</span><span class="mord mathnormal">t</span><span class="mord mathnormal">i</span><span class="mord mathnormal">c</span><span class="mord mathnormal">a</span><span class="mord mathnormal" style="margin-right:0.0197em;">l</span><span class="mord mathnormal" style="margin-right:0.0576em;">S</span><span class="mord mathnormal">p</span><span class="mord mathnormal">ec</span><span class="mord mathnormal">i</span><span class="mord mathnormal" style="margin-right:0.1076em;">f</span><span class="mord mathnormal">i</span><span class="mord mathnormal">c</span><span class="mord mathnormal">a</span><span class="mord mathnormal">t</span><span class="mord mathnormal">i</span><span class="mord mathnormal">o</span><span class="mord mathnormal">n</span><span class="mord">§2</span><span class="mclose">)</span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal">a</span><span class="mord mathnormal">tt</span><span class="mord mathnormal">h</span><span class="mord mathnormal">e</span><span class="mord mathnormal" style="margin-right:0.0197em;">l</span><span class="mord mathnormal">i</span><span class="mord mathnormal" style="margin-right:0.0359em;">v</span><span class="mord mathnormal">es</span><span class="mord mathnormal">i</span><span class="mord mathnormal" style="margin-right:0.0359em;">g</span><span class="mord mathnormal">ma</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">:</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.7778em;vertical-align:-0.0833em;"></span><span class="mord mathnormal" style="margin-right:0.0502em;">B</span><span class="mord mathnormal" style="margin-right:0.0197em;">l</span><span class="mord mathnormal">a</span><span class="mord mathnormal">c</span><span class="mord mathnormal" style="margin-right:0.0315em;">k</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">−</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.6944em;"></span><span class="mord mathnormal" style="margin-right:0.0576em;">S</span><span class="mord mathnormal">c</span><span class="mord mathnormal">h</span><span class="mord mathnormal">o</span><span class="mord mathnormal" style="margin-right:0.0197em;">l</span><span class="mord mathnormal">es</span><span class="mord mathnormal" style="margin-right:0.0269em;">w</span><span class="mord mathnormal">i</span><span class="mord mathnormal">t</span><span class="mord mathnormal">h</span><span class="mord mathnormal" style="margin-right:0.0278em;">r</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.9463em;vertical-align:-0.1944em;"></span><span class="mord">0</span><span class="mord mathnormal">a</span><span class="mord mathnormal">t</span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0359em;">σ</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.1514em;"><span style="top:-2.55em;margin-left:-0.0359em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">s</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mord mathnormal">t</span><span class="mord mathnormal" style="margin-right:0.0278em;">r</span><span class="mord mathnormal" style="margin-right:0.0315em;">ik</span><span class="mord mathnormal">e</span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal" style="margin-right:0.0269em;">w</span><span class="mord mathnormal">i</span><span class="mord mathnormal">t</span><span class="mord mathnormal">h</span><span class="mord mathnormal">t</span><span class="mord mathnormal">h</span><span class="mord mathnormal">eco</span><span class="mord mathnormal">n</span><span class="mord mathnormal">t</span><span class="mord mathnormal" style="margin-right:0.0278em;">r</span><span class="mord mathnormal">a</span><span class="mord mathnormal">c</span><span class="mord"><span class="mord mathnormal">t</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.7519em;"><span style="top:-3.063em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">′</span></span></span></span></span></span></span></span></span><span class="mord mathnormal">s</span><span class="mord mathnormal">n</span><span class="mord mathnormal" style="margin-right:0.0278em;">or</span><span class="mord mathnormal">ma</span><span class="mord mathnormal" style="margin-right:0.0197em;">l</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">−</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord mathnormal" style="margin-right:0.0715em;">C</span><span class="mord mathnormal" style="margin-right:0.0278em;">D</span><span class="mord mathnormal" style="margin-right:0.1389em;">F</span><span class="mord mathnormal">a</span><span class="mord mathnormal">pp</span><span class="mord mathnormal" style="margin-right:0.0278em;">r</span><span class="mord mathnormal">o</span><span class="mord mathnormal">x</span><span class="mord mathnormal">ima</span><span class="mord mathnormal">t</span><span class="mord mathnormal">i</span><span class="mord mathnormal">o</span><span class="mord mathnormal">n</span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal">so</span><span class="mord mathnormal">i</span><span class="mord mathnormal">t</span><span class="mord mathnormal">e</span><span class="mord mathnormal" style="margin-right:0.0359em;">q</span><span class="mord mathnormal">u</span><span class="mord mathnormal">a</span><span class="mord mathnormal" style="margin-right:0.0197em;">l</span><span class="mord mathnormal">s</span><span class="mord mathnormal">t</span><span class="mord mathnormal">h</span><span class="mord mathnormal">ec</span><span class="mord mathnormal">hain</span><span class="mord mathnormal">t</span><span class="mord mathnormal">o</span><span class="mord mathnormal">u</span><span class="mord mathnormal">n</span><span class="mord mathnormal">d</span><span class="mord mathnormal" style="margin-right:0.0278em;">er</span><span class="mord mathnormal">a</span><span class="mord mathnormal">ce</span><span class="mord mathnormal">n</span><span class="mord mathnormal">t</span><span class="mord">.</span><span class="mord mathnormal" style="margin-right:0.1389em;">T</span><span class="mord mathnormal">h</span><span class="mord mathnormal">e</span><span class="mord mathnormal">A</span><span class="mord mathnormal">s</span><span class="mord mathnormal" style="margin-right:0.0315em;">k</span><span class="mord mathnormal">i</span><span class="mord mathnormal">s</span><span class="mord mathnormal">n</span><span class="mord mathnormal">e</span><span class="mord mathnormal" style="margin-right:0.0359em;">v</span><span class="mord mathnormal" style="margin-right:0.0278em;">er</span><span class="mord mathnormal">b</span><span class="mord mathnormal">e</span><span class="mord mathnormal" style="margin-right:0.0197em;">l</span><span class="mord mathnormal">o</span><span class="mord mathnormal" style="margin-right:0.0269em;">w</span><span class="mord">1</span><span class="mord mathnormal">b</span><span class="mord mathnormal">p</span><span class="mord mathnormal">o</span><span class="mord mathnormal" style="margin-right:0.1076em;">f</span><span class="mord mathnormal">s</span><span class="mord mathnormal">p</span><span class="mord mathnormal">o</span><span class="mord mathnormal">tp</span><span class="mord mathnormal" style="margin-right:0.0278em;">er</span><span class="mord mathnormal">u</span><span class="mord mathnormal">ni</span><span class="mord mathnormal">t</span><span class="mopen">(</span></span></span></span>0.30 at $3,000), the contract&#39;s floor for near-worthless short-dated wings, whose Bid can be $0.00. On Sepolia and Arc, whose recorded contracts predate Black-Scholes, both cells use the old formula those contracts still charge, intrinsic + spot × σ_strike × √T × min(S,K)/max(S,K). Ask rounds up to the cent, Bid rounds down; the on-chain spread adds the staleness-scaled and size terms at fill time, and the 1% protocol fee is grossed up on top of the Ask. Ask cells are dimmed and unclickable unless the strike is inside the active range on the matching side.</td>
+<td><code>priceWAD()</code> → <code>protocolAsk()</code> / <code>protocolPremium()</code> in <code>lib/options.ts</code>, with the connected chain&#39;s formula from <code>pricingModelFor()</code> in <code>config/wagmi.ts</code>.</td>
+<td></td>
 </tr>
 <tr>
 <td><strong>Strike</strong> column, highlighted row</td>
@@ -2130,8 +2629,8 @@ ETH candles.</p>
 </tr>
 <tr>
 <td>Leg row: side, <code>K</code>, <code>×</code>, <code>DTE</code>, <code>~$N</code></td>
-<td>Each leg&#39;s strike, quantity, days to expiry and the protocol&#39;s per-unit premium for it.</td>
-<td><code>protocolPremium(spot, K, isCall, DTE/365)</code>: intrinsic + spot × σ_smile × √T × min(S,K)/max(S,K), the same formula the on-chain instruction uses.</td>
+<td>Each leg&#39;s strike, quantity, days to expiry and the protocol&#39;s per-unit premium for it: the Ask for a buy leg, the Bid for a sell leg.</td>
+<td><code>legPremium()</code> → <code>protocolAsk()</code> / <code>protocolPremium(spot, K, isCall, DTE/365)</code>: Black-Scholes at the smile σ with the Ask floor, the same formula the on-chain instruction uses (the old intrinsic + damped time-value formula on Sepolia and Arc, whose contracts predate it).</td>
 </tr>
 <tr>
 <td>Payoff chart: solid, purple dashed, pink dotted lines; <code>S</code> marker; <code>$N</code> breakeven labels</td>
@@ -2176,7 +2675,7 @@ ETH candles.</p>
 </tbody></table>
 <p>Per chain. The chart&#39;s candles are public exchange data on every chain. The tape is the subgraph on Sepolia and Arc and the event log on Anvil; on a public chain without a subgraph the tape stays empty rather than falling back to an RPC scan. Quotes in the matrix depend only on the header spot and the smile constants, so they look the same on every chain; the on-chain price at fill time depends on that chain&#39;s oracle.</p>
 <p><a id="tab-income"></a></p>
-<h2 id="earn-one-click">Earn · One-Click</h2>
+<h2 id="earn-one-click" style="border-left:4px solid #38bdf8;padding-left:0.5em">Earn · One-Click <span style="font-size:0.6em;vertical-align:middle;border:1px solid #38bdf8;color:#38bdf8;border-radius:4px;padding:1px 6px">v1</span></h2>
 <p>The income writer&#39;s front door: pick a side and a risk band, and the app turns a delta target into a strike range, estimates the yield, and runs approve → authorise → ship as one flow.</p>
 <table>
 <thead>
@@ -2259,7 +2758,7 @@ ETH candles.</p>
 </tbody></table>
 <p>Notes. Every estimate here uses the browser&#39;s smile constants and the header spot; the premium a buyer actually pays is set on-chain at fill time. The range only earns when someone buys against it; nothing leaves the wallet until then.</p>
 <p><a id="tab-lp-auth"></a></p>
-<h2 id="earn-write-a-range">Earn · Write a Range</h2>
+<h2 id="earn-write-a-range" style="border-left:4px solid #38bdf8;padding-left:0.5em">Earn · Write a Range <span style="font-size:0.6em;vertical-align:middle;border:1px solid #38bdf8;color:#38bdf8;border-radius:4px;padding:1px 6px">v1</span></h2>
 <p>The manual version of the previous tab: choose strikes, collateral and expiry directly. The copilot&#39;s range prepare card (&quot;Open in Write a Range → review &amp; sign&quot;) prefills this form.</p>
 <table>
 <thead>
@@ -2307,7 +2806,7 @@ ETH candles.</p>
 </tbody></table>
 <p>Per chain. Identical on every chain; on Arc the USDC is Circle&#39;s native USDC (18-decimal native asset, 6-decimal ERC-20 view), which the app already accounts for.</p>
 <p><a id="tab-spreads"></a></p>
-<h2 id="spreads">Spreads</h2>
+<h2 id="spreads" style="border-left:4px solid #f59e0b;padding-left:0.5em">Spreads <span style="font-size:0.6em;vertical-align:middle;border:1px solid #f59e0b;color:#f59e0b;border-radius:4px;padding:1px 6px">v2</span></h2>
 <p><code>SpreadVault</code>: write a credit spread that escrows only its true maximum loss, and buy one.</p>
 <table>
 <thead>
@@ -2395,7 +2894,7 @@ ETH candles.</p>
 </tbody></table>
 <p>Per chain. Sepolia&#39;s <code>SpreadVault</code> collateralizes call credits in WETH. Arc&#39;s is cash-settled (no WETH on the chain): the Arc receipt shows exactly 2.00 USDC pulled for 0.01 units of a 2600/2800 call credit spread, K₂−K₁ per unit, where a naked call would need 0.01 ETH.</p>
 <p><a id="tab-margin"></a></p>
-<h2 id="margin">Margin</h2>
+<h2 id="margin" style="border-left:4px solid #f59e0b;padding-left:0.5em">Margin <span style="font-size:0.6em;vertical-align:middle;border:1px solid #f59e0b;color:#f59e0b;border-radius:4px;padding:1px 6px">v2</span></h2>
 <p><code>MarginVault</code>: write puts against initial margin instead of the full strike, buy one, and watch the health of the resulting position and of the vault as a whole. Two definitions first. <strong>Initial margin (IM)</strong> is what a writer must lock at the fill: <code>min(K, intrinsic + IM buffer × mark)</code> with the buffer at 50%. <strong>Maintenance margin (MM)</strong> is the floor below which the position can be flagged: the same formula with the 30% buffer. The <strong>mark</strong> is the lowest Chainlink answer in the last hour, never the vol surface.</p>
 <table>
 <thead>
@@ -2513,7 +3012,7 @@ ETH candles.</p>
 </tbody></table>
 <p>Per chain. On Arc the recorded fill locked 1.50 USDC for a 0.001-unit $3,000 put against the $3,000 mock mark (intrinsic 0 + 50% × 3,000 × 0.001). On Sepolia the mark comes from the real Chainlink feed. <code>MarginVault.buy</code> reverts when the mark is more than 90 minutes stale, which on Arc happens when nobody has posted a new mock round for a while.</p>
 <p><a id="tab-risk"></a></p>
-<h2 id="risk-monitor">Risk Monitor</h2>
+<h2 id="risk-monitor" style="border-left:4px solid #f59e0b;padding-left:0.5em">Risk Monitor <span style="font-size:0.6em;vertical-align:middle;border:1px solid #f59e0b;color:#f59e0b;border-radius:4px;padding:1px 6px">v2</span></h2>
 <p>Every margined position on this chain with its health against the live mark, the vault&#39;s risk dials, and the liquidation timeline rebuilt from <code>MarginVault</code> events.</p>
 <table>
 <thead>
@@ -2566,7 +3065,7 @@ ETH candles.</p>
 </tbody></table>
 <p>Per chain. On Anvil, <code>./script/margin-lifecycle.sh</code> fills this screen in real time (fill → crash → flag → auction → absorb → settle → finalize → redeem). On Sepolia and Arc only the recorded fill exists, because public chains cannot be time-warped through the grace and auction windows. Arc&#39;s RPC caps log ranges; a failure is shown in the caption rather than hidden.</p>
 <p><a id="tab-rfq"></a></p>
-<h2 id="rfq">RFQ</h2>
+<h2 id="rfq" style="border-left:4px solid #f59e0b;padding-left:0.5em">RFQ <span style="font-size:0.6em;vertical-align:middle;border:1px solid #f59e0b;color:#f59e0b;border-radius:4px;padding:1px 6px">v2</span></h2>
 <p><code>RfqVault</code>: an LP ships a range, then signs price quotes off-chain in the wallet; a taker fills one. The formula tier stays the public floor; a signed quote can only improve on it.</p>
 <table>
 <thead>
@@ -2643,8 +3142,123 @@ ETH candles.</p>
 </tr>
 </tbody></table>
 <p>Per chain. <code>RfqVault</code> is deployed on Arc (recorded fill: 0.688860 USDC versus a 0.695819 formula Ask) and on Anvil; the Sepolia address map leaves it empty, so the tab reports the vault as unset there.</p>
+<p><strong>Net a short (Fix 3)</strong> and <strong>This range&#39;s pricing terms</strong>, below the desk (v3):</p>
+<table>
+<thead>
+<tr>
+<th>Element</th>
+<th>What it shows</th>
+<th>Where it comes from</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Your range #</strong>, <strong>Strike</strong></td>
+<td>The range and strike to inspect; defaults to the latest range.</td>
+<td>Inputs.</td>
+</tr>
+<tr>
+<td><strong>Series token</strong>, <strong>You are short</strong>, <strong>You hold</strong>, <strong>Cover now releases</strong></td>
+<td>The one token for these terms (every writer&#39;s), the units you wrote, the units you hold, and the escrow covering would return.</td>
+<td><code>termsSeriesId</code>, <code>tokenOfSeries</code>, <code>positions(token, lp)</code>, <code>balanceOf</code>.</td>
+</tr>
+<tr>
+<td><strong>Cover N units</strong></td>
+<td>Burns tokens you hold against your short and returns that escrow now.</td>
+<td><code>RfqVault.coverShort(authId, strike, amount)</code>.</td>
+</tr>
+<tr>
+<td><strong>Fix 1 · smile</strong> <code>α · β</code></td>
+<td>The range&#39;s curvature and skew, copied from the calibrated hook when it opened.</td>
+<td><code>pricingOf(authId)</code>.</td>
+</tr>
+<tr>
+<td><strong>Fix 2 · max oracle age</strong>, <strong>half-spread</strong>, <strong>lagging-oracle floor</strong>, <strong>Pyth confidence</strong></td>
+<td>The range&#39;s oracle defences, next to the current price&#39;s age.</td>
+<td><code>pricingOf(authId)</code>; the oracle&#39;s <code>latestRoundData</code>.</td>
+</tr>
+</tbody></table>
+<p><a id="tab-book"></a></p>
+<h2 id="book" style="border-left:4px solid #e879f9;padding-left:0.5em">Book <span style="font-size:0.6em;vertical-align:middle;border:1px solid #e879f9;color:#e879f9;border-radius:4px;padding:1px 6px">v3</span></h2>
+<p><code>StressBookVault</code> (Fix 4 and Fix 5): a writer keeps USDC, WETH and written options for one expiry in one book, and the vault locks only what the book can lose, not full collateral per option.</p>
+<table>
+<thead>
+<tr>
+<th>Element</th>
+<th>What it shows</th>
+<th>Where it comes from</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Book</strong> legs, <strong>USDC</strong>, <strong>WETH</strong></td>
+<td>The book&#39;s options and balances.</td>
+<td><code>bookOf</code>, <code>legsOf</code>.</td>
+</tr>
+<tr>
+<td><strong>Full collateral</strong> vs <strong>Locked</strong></td>
+<td>What a vault without books would lock for these options, and what this book locks: the worst case over every price (Fix 4), or the stress test over spot ×0.7–1.3 and a vol shift plus a buffer (Fix 5).</td>
+<td><code>worstCase</code>, <code>stressOf</code>.</td>
+</tr>
+<tr>
+<td><strong>Free</strong></td>
+<td>USDC the writer can withdraw.</td>
+<td><code>freeUsdc</code>; for a stress book, minimum stressed equity minus the buffer.</td>
+</tr>
+<tr>
+<td><strong>Deposit</strong>, <strong>Opt this book into stress margin</strong>, <strong>Withdraw free</strong></td>
+<td>Approve and deposit; switch the book to Fix 5; withdraw the free part.</td>
+<td><code>deposit</code>, <code>enableStress</code>, <code>withdraw</code>.</td>
+</tr>
+<tr>
+<td><strong>Sign quote as writer</strong>, <strong>Fill as taker</strong></td>
+<td>Sell a call from the book by EIP-712 quote (&quot;Smile Book&quot;); another account fills it.</td>
+<td><code>useSignTypedData</code>; <code>fill</code>.</td>
+</tr>
+</tbody></table>
+<p>On Anvil one 3,400 call sold from a stress book locks $733.05 instead of $3,420. Deployed by <code>./local.sh</code> only.</p>
+<p><a id="tab-agents"></a></p>
+<h2 id="agents" style="border-left:4px solid #e879f9;padding-left:0.5em">Agents <span style="font-size:0.6em;vertical-align:middle;border:1px solid #e879f9;color:#e879f9;border-radius:4px;padding:1px 6px">v3</span></h2>
+<p>The agent market makers, read from their decision logs: <strong>Live</strong> (this machine&#39;s <code>agents/logs</code>, via <code>/api/agents</code>, every 2 s) or the <strong>Hedera topic</strong> (mirror node, every 10 s). One card per agent; the layout follows what the agent looks at.</p>
+<table>
+<thead>
+<tr>
+<th>Element</th>
+<th>What it shows</th>
+<th>Where it comes from</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Delta gauge</strong>, <strong>net Δ / options Δ / hedge ETH / Γ / vega / held, borrowed</strong></td>
+<td>A&#39;s (and C&#39;s) book Greeks against the ±0.1 ETH no-trade band, and the hedge account.</td>
+<td><code>risk</code>, <code>hedge_state</code> records.</td>
+</tr>
+<tr>
+<td><strong>Decision</strong>, <strong>Hedge</strong>, <strong>Venue</strong></td>
+<td>Why it hedged or not; each hedge; the venue check (SaucerSwap on Hedera).</td>
+<td><code>risk</code>, <code>hedge</code>, <code>venue</code> records.</td>
+</tr>
+<tr>
+<td><strong>News, calendar and The Graph</strong> (B)</td>
+<td>Per strike: FOMC/CPI dates before expiry, headlines (<code>AGENT_NEWS</code>), market and own open interest and its source, the σ shift and whether rules or the LLM set it.</td>
+<td><code>view</code>, <code>model</code>, <code>oi</code> records.</td>
+</tr>
+<tr>
+<td><strong>Quotes</strong></td>
+<td>Latest signed quote per strike: σ, fair, bid (B), ask, Δ.</td>
+<td><code>quote</code> records.</td>
+</tr>
+<tr>
+<td><strong>Trades and what they taught it</strong></td>
+<td>Fills, bid fills, markouts and the spread change they caused.</td>
+<td><code>fill</code>, <code>bought</code>, <code>markout</code> records.</td>
+</tr>
+<tr>
+<td><strong>Decision feed</strong></td>
+<td>The last 30 records, newest first.</td>
+<td>The log.</td>
+</tr>
+</tbody></table>
 <p><a id="tab-lp-position"></a></p>
-<h2 id="my-positions">My Positions</h2>
+<h2 id="my-positions" style="border-left:4px solid #38bdf8;padding-left:0.5em">My Positions <span style="font-size:0.6em;vertical-align:middle;border:1px solid #38bdf8;color:#38bdf8;border-radius:4px;padding:1px 6px">v1</span></h2>
 <p>The LP dashboard: the connected wallet&#39;s own most recent active range on the main vault and the collateral state behind it.</p>
 <table>
 <thead>
@@ -2681,8 +3295,9 @@ ETH candles.</p>
 </tr>
 </tbody></table>
 <p>Per chain. On a public chain without a subgraph this tab shows no range; there is no RPC fallback there by design (limitations L12a).</p>
+<p>The tab is split by version, coloured like the tab bar: <strong>Main vault range (formula)</strong> (v1, the table above); <strong>Spreads, margin and RFQ ranges</strong> (v2: the wallet&#39;s <code>SpreadVault</code> structures and <code>MarginVault</code> and <code>RfqVault</code> ranges among each vault&#39;s last 50, read from <code>structures</code>/<code>ranges</code>); <strong>Books and netting</strong> (v3: each expiry the wallet deposited to a book in, from <code>BookVault.Deposited</code> logs, with <code>bookOf</code>&#39;s USDC and WETH).</p>
 <p><a id="tab-surface"></a></p>
-<h2 id="vol-surface">Vol Surface</h2>
+<h2 id="vol-surface" style="border-left:4px solid #38bdf8;padding-left:0.5em">Vol Surface <span style="font-size:0.6em;vertical-align:middle;border:1px solid #38bdf8;color:#38bdf8;border-radius:4px;padding:1px 6px">v1</span></h2>
 <p>A three-dimensional rendering of the implied-volatility surface, drawn in the browser with Plotly and updated as trades execute. No server: it works on the static, Vercel and local builds alike.</p>
 <table>
 <thead>
@@ -2725,7 +3340,7 @@ ETH candles.</p>
 </tbody></table>
 <p>Notes. The surface mirrors the feedback loop of the on-chain <code>OptionPricingHook</code> (each confirmed buy or sell on the Trade tab bumps the leg&#39;s tenor bucket by ±γ); it does not read the hook&#39;s state. The bucket math (<code>SmileMath.sol</code>&#39;s smile, the tenor edges, the ±γ step) is reproduced in TypeScript, so the surface renders identically everywhere with no Python service. (<code>volsurface/</code> — the former Flask/matplotlib renderer — is retained for reference but no longer used by the app.)</p>
 <p><a id="tab-proof"></a></p>
-<h2 id="receipts">Receipts</h2>
+<h2 id="receipts" style="border-left:4px solid #38bdf8;padding-left:0.5em">Receipts <span style="font-size:0.6em;vertical-align:middle;border:1px solid #38bdf8;color:#38bdf8;border-radius:4px;padding:1px 6px">v1</span></h2>
 <p>The recorded on-chain proof for the connected chain: demo transactions, contract addresses and the subgraph endpoint.</p>
 <table>
 <thead>
@@ -2829,6 +3444,9 @@ ETH candles.</p>
     </section>
     <section id="page-limitations" class="page" data-mermaid="false">
       <article class="doc"><h1>Known Limitations, Risks, and Recommendations</h1>
+<blockquote>
+<p>L1 to L15 cover versions 1 and 2. Version 3 (Agentic Markets 2026) has its own list, AM1 to AM13, in <a href="submission-agentic-markets.md#limitations">submission-agentic-markets.md</a>.</p>
+</blockquote>
 <p>This document is the honest record of Smile&#39;s design trade-offs. It captures a
 series of design discussions from development so the reasoning survives the
 sessions that produced it. It is written for three audiences:</p>
@@ -2993,8 +3611,20 @@ of any kind</strong>. No contract check can detect what the chain has never been
 told; this window is invisible <em>by definition</em>, not by implementation. The
 only defense is pricing: the LP&#39;s edge per trade must exceed the expected
 adverse move within the threshold — roughly <strong>Δ × 0.5% × spot</strong> of premium per
-option. The current spread (asymmetric Ask/Bid rounding plus the smile
-markup) is not explicitly calibrated to this floor.</p>
+option. The spread as first built (asymmetric Ask/Bid rounding plus the smile
+markup) was not explicitly calibrated to this floor.</p>
+<blockquote>
+<p><strong>Addressed by Fix 2 (December 2026)</strong> — see R4 below. Every pricing path
+now floors its half-spread at ceil(Δ × deviationBps × spot / price), with
+<code>deviationBps = 50</code> on every vault that quotes from Chainlink, so the edge
+covers the hidden move on the Ask and the Bid. SpreadVault sizes one such
+edge per structure from its net delta and caps the debit at the maximum
+payoff. <strong>Caveat:</strong> the floor stays inside the 20% half-spread cap, which
+cuts it short on short-dated options slightly out of the money (at
+S = 3,000, a 1-day K = 3,300 call or K = 2,700 put needs about a third);
+there the edge is still below Δ × 0.5% × spot. Behind Pyth, the window
+shrinks to the allowed price age instead (R5).</p>
+</blockquote>
 <h3 id="l3-repricing-happens-after-the-trade-not-during-it">L3. Repricing happens after the trade, not during it</h3>
 <p>Demand feedback exists — every buy bumps the tenor bucket&#39;s σ by
 <code>GAMMA = 0.005e18</code> (0.5 vol points) and every sellback bumps it down
@@ -3226,7 +3856,7 @@ reproduce with <code>forge test --match-contract GasProbeTest -vv</code>):</p>
 </tr>
 <tr>
 <td>Repeat <code>buy()</code> in an existing series — full pricing + swap + mint</td>
-<td>~198,000</td>
+<td>~199,000</td>
 </tr>
 <tr>
 <td><code>close()</code> sellback at Bid</td>
@@ -3238,16 +3868,16 @@ reproduce with <code>forge test --match-contract GasProbeTest -vv</code>):</p>
 </tr>
 </tbody></table>
 <p>The instinctive reading — &quot;computing option premiums on-chain is too
-expensive&quot; — is wrong here, and measurably so. The pricing arithmetic
-(<code>lnWad</code> Padé series, one integer <code>sqrtWad</code>, the staleness spread, two
-size-impact iterations) is a rounding error inside the 198k repeat-fill
-cost, which is in the range of an ordinary Uniswap v3 swap; the design
-already avoids <code>exp</code>/<code>N(d₁)</code> entirely (Overview §Mathematical Specification;
-the price of that shortcut is that σ is not a Black-Scholes IV — a measured
-real Black-Scholes costs ~5k gas more per evaluation, see Overview §2).
-What actually dominates is <strong>series bootstrapping</strong>: ~840k of the first
-fill is the one-time deployment of that series&#39; plain-ERC-20 OptionToken —
-contract-creation bytes, not math. Moving the calculation off-chain would
+expensive&quot; — is wrong here, and measurably so. The pricing is full
+Black-Scholes (Overview, Mathematical Specification §2): <code>ln</code>, <code>exp</code> and an
+Abramowitz-Stegun <code>N(d₁)</code>/<code>N(d₂)</code> in the linked <code>BlackScholes</code> library,
+about 14–16.5k gas per evaluation including the smile&#39;s exact ln(K/S), plus
+the staleness spread and two size-impact iterations. That is a small part
+of the ~199k repeat-fill cost, which is in the range of an ordinary Uniswap
+v3 swap, and it replaced a cruder formula that spent ~9.4k and was not a
+real Black-Scholes price. What actually dominates is <strong>series
+bootstrapping</strong>: ~840k of the first fill is the one-time deployment of
+that series&#39; plain-ERC-20 OptionToken — contract-creation bytes, not math. Moving the calculation off-chain would
 therefore save almost nothing while paying L10&#39;s full price.</p>
 <p>The real consequence: small first trades in a fresh series are
 uneconomical on expensive blockspace, and the first taker at each strike
@@ -3290,6 +3920,24 @@ the pre-bump price. Change to <code>SmileMath</code> + <code>OptionPremiumInstru
 as an instruction arg). This is the L2 insurance premium made explicit — the
 minimum edge at which quoting inside the invisible window is
 positive-expected-value.</p>
+<blockquote>
+<p><strong>Implemented (Fix 2, December 2026)</strong> — F2c in
+<code>docs/plans/2026-12-04-agentic-markets.md</code>. The rule lives in one place,
+<code>BlackScholes.quote</code> (reached through <code>SmileMath.quote</code> by the SwapVM call
+instruction, the main vault&#39;s puts and <code>SmilePremiumLib</code>):
+half-spread = min(20%, max(base + staleness slope,
+ceil(Δ × deviationBps × spot / price)) + k × confidence band). <code>deviationBps</code>
+is an owner default (<code>setOracleSpreadDefaults</code>) snapshotted into each new
+range, like the other spread knobs, and is carried in the shipped call
+strategy as a SwapVM instruction arg. <code>Deploy.s.sol</code> sets 50 behind
+Chainlink and <code>PYTH_DEVIATION_BPS</code> (default 0) behind Pyth. SpreadVault
+does not floor each leg: it adds one edge of |net delta| × deviationBps ×
+spot to the structure&#39;s net premium and caps the debit at the structure&#39;s
+maximum payoff. <strong>Caveat:</strong> the 20% half-spread cap wins over the floor,
+so short-dated, slightly out-of-the-money options (1 day, about 10% out of
+the money) are quoted below it. <code>test/OracleSpread.t.sol</code> checks the floor
+on a strike grid at 30, 7 and 1 days.</p>
+</blockquote>
 <h3 id="phase-2-shrink-the-staleness-window-itself">Phase 2 — Shrink the staleness window itself</h3>
 <p><strong>R5. Pyth pull-oracle integration.</strong> Pyth delivers ~400ms-fresh prices <em>in
 the taker&#39;s own transaction</em> (the taker submits the signed price update
@@ -4602,12 +5250,38 @@ function readSpot(IPriceOracle oracle, uint256 maxStaleness)
     ageSec = updatedAt &gt;= block.timestamp ? 0 : block.timestamp - updatedAt;
 }
 </code></pre>
-<p>The main vault then uses <code>ageSec</code> to widen the half-spread, capped at 20%:</p>
+<p>Every pricing path passes <code>ageSec</code> to one shared quote rule, <code>SmileMath.quote</code>, which runs in the linked <code>BlackScholes</code> library. The main vault&#39;s put path:</p>
 <p><code>src/vaults/AquaCollateralVault.sol</code></p>
-<pre><code class="language-solidity">// R3/R4: half-spread floor + staleness slope, capped at 20%.
-uint256 halfSpreadBps = uint256(pricing.baseSpreadBps) + (uint256(pricing.stalenessSpreadBpsPerHour) * ageSec) / 3600;
-if (halfSpreadBps &gt; MAX_HALF_SPREAD_BPS) halfSpreadBps = MAX_HALF_SPREAD_BPS;
+<pre><code class="language-solidity">// R3/R4: half-spread floor + staleness slope; F2c: at least the
+// delta-sized floor; F2f: plus the confidence band; capped at 20%.
+premiumWad = SmileMath.quote(
+    spot, strike, timeToExpiry, sigmaStrike, false, isBuy,
+    uint256(pricing.baseSpreadBps) + (uint256(pricing.stalenessSpreadBpsPerHour) * ageSec) / 3600,
+    pricing.deviationBps,
+    SmileMath.readConfSpreadBps(address(oracle), pricing.confMulBps)
+);
 </code></pre>
+<p>The rule itself, applied the same way by the SwapVM call instruction and by <code>SmilePremiumLib</code> (RfqVault, MarginVault, SpreadVault&#39;s legs):</p>
+<p><code>src/swapvm/BlackScholes.sol</code></p>
+<pre><code class="language-solidity">uint256 half = spreadBps;
+if (deviationBps != 0 &amp;&amp; premiumWad != 0) {
+    uint256 floorBps = Math.mulDiv(deltaWad * deviationBps, spot, premiumWad * WAD, Math.Rounding.Ceil);
+    if (floorBps &gt; half) half = floorBps;
+}
+half += confSpreadBps;
+if (half &gt; MAX_HALF_SPREAD_BPS) half = MAX_HALF_SPREAD_BPS;
+if (half != 0) {
+    premiumWad = isBuy
+        ? Math.ceilDiv(premiumWad * (BPS + half), BPS)
+        : (premiumWad * (BPS - half)) / BPS;
+}
+</code></pre>
+<ul>
+<li><code>spreadBps</code> (R3/R4) is the base half-spread plus the oracle-age slope above.</li>
+<li>The F2c floor answers the deviation threshold (L2 in Limitations). The ETH/USD feed posts a new round only after a 0.5% move, so its answer can lag spot by that much with no on-chain signal, worth delta × 0.5% × spot to a taker who sees spot first. With <code>deviationBps = 50</code> (what <code>Deploy.s.sol</code> sets on every vault that quotes from Chainlink) the half-spread is at least that move divided by the price, so the edge covers it on the Ask and the Bid: about 3% on a 30-day at-the-money call instead of the flat 0.5%. SpreadVault applies it once per structure instead, sized from the structure&#39;s net delta, and caps the debit at the structure&#39;s maximum payoff.</li>
+<li>The F2f band is k × the quoting oracle&#39;s confidence band (<code>PythSpotAdapter.confidenceBps()</code>); a Chainlink feed has no band and adds nothing.</li>
+<li>The 20% cap wins over the floor: on short-dated options slightly out of the money (a 1-day K = 3,300 call or K = 2,700 put at S = 3,000) the floor needs more than 20% and is cut short.</li>
+</ul>
 <h3 id="settlement-path-a-permissionless-round-bracketing">Settlement, path A: permissionless round bracketing</h3>
 <p>The settlement registry stores one record per series and accepts a settlement price exactly once. The permissionless path takes a round identifier from the caller and verifies, on-chain, that it is the first round at or after expiry. The predecessor lookup is wrapped in <code>try</code>, because Chainlink proxies renumber rounds at a <em>phase boundary</em> (a change of the underlying aggregator), and the round before a boundary may not resolve.</p>
 <p><code>src/vaults/AquaOptionSettlement.sol</code></p>
@@ -4786,7 +5460,7 @@ function latestRoundData()
 <p>The numbered items refer to <a href="#limitations">Limitations</a>.</p>
 <ul>
 <li><strong>L1, stale-quote sniping.</strong> A quote is priced off the last published round. The staleness guard rejects an <em>old</em> round, but it cannot reject a <em>fresh round that is already wrong</em>. The staleness-scaled spread (R3) prices this continuously rather than removing it.</li>
-<li><strong>L2, the invisible window.</strong> The ETH/USD feed updates on a 0.5% deviation or a heartbeat. Inside that threshold the real price can drift with no on-chain signal at all. No contract check can see it; only the spread can charge for it.</li>
+<li><strong>L2, the invisible window.</strong> The ETH/USD feed updates on a 0.5% deviation or a heartbeat. Inside that threshold the real price can drift with no on-chain signal at all. No contract check can see it; only the spread can charge for it. Fix 2&#39;s F2c floor (above) now does: every half-spread covers delta × 0.5% × spot, except where the 20% cap cuts it short on short-dated options slightly out of the money.</li>
 <li><strong>L9, settlement depends on one oracle.</strong> Round bracketing prevents cherry-picking, but the <em>value</em> settled is whatever Chainlink published. A wrong feed settles wrong, trustlessly. This risk is shared with essentially every oracle-settled derivative.</li>
 <li><strong>The live CRE write path is not wired.</strong> The CRE forwarder delivers reports through a <code>KeystoneForwarder</code> that calls <code>onReport(bytes,bytes)</code> on the receiver, whereas the registry exposes a plain <code>settleSeries</code> guarded by <code>onlyCRE</code>. The CRE CLI simulation is the demonstrated path; the on-chain report entrypoint is a documented follow-up (README, section 5 notes). In local deployments the deployer stands in as the forwarder.</li>
 <li><strong>No Chainlink feed on Arc.</strong> Arc testnet has no documented Chainlink-compatible ETH/USD or EUR/USD feed, so the Arc deployment uses a <code>MockV3Aggregator</code> fixed at 3,000 for both quoting and settlement, and says so. Because the mock does not tick, <code>MarginVault.buy</code> and <code>RfqVault.formulaQuote</code> revert a few hours after the last posted round until anyone posts a new one.</li>
@@ -4797,8 +5471,8 @@ function latestRoundData()
 <h2 id="plans">Plans</h2>
 <p>The numbered items refer to <a href="#limitations">Limitations</a>, Part 3, and <a href="#solutions">Solutions</a>.</p>
 <ul>
-<li><strong>R5, pull-oracle quoting.</strong> <code>PythSpotAdapter</code> is built and deploy-opt-in. Enabling it on a public deployment closes most of the L1 latency gap and shrinks L2 from &quot;0.5% deviation&quot; to sub-second drift, at the cost of the taker posting an update. Chainlink Data Streams is named as the alternative pull source.</li>
-<li><strong>R3 and R4, spread calibration.</strong> The staleness slope exists; the deviation-threshold floor (spread at least delta times 0.5% of spot) is specified as the explicit L2 insurance premium and remains to be calibrated against markouts (R8).</li>
+<li><strong>R5, pull-oracle quoting.</strong> <code>PythSpotAdapter</code> is built and deploy-opt-in, with a 10-second allowed price age by default (<code>PYTH_MAX_PRICE_AGE</code>). Enabling it on a public deployment closes most of the L1 latency gap and shrinks L2 from &quot;0.5% deviation&quot; to seconds of drift, at the cost of the taker posting an update. On a 12-second-block chain the update and the trade must go in one transaction (an EIP-5792 or smart-account batch), or a keeper pushes updates under a longer age with a nonzero <code>PYTH_DEVIATION_BPS</code> (README, section 6). Chainlink Data Streams is named as the alternative pull source.</li>
+<li><strong>R3 and R4, spread calibration.</strong> Both are built: the staleness slope (R3) and, with Fix 2, the deviation-threshold floor (R4/F2c, spread at least delta times 0.5% of spot, <code>deviationBps = 50</code> behind Chainlink). The 20% cap still cuts the floor short on short-dated options slightly out of the money. What remains is tuning the knobs against fill markouts (R8, <code>keeper/markouts.mjs</code>).</li>
 <li><strong>CRE live path.</strong> Add an <code>onReport(bytes,bytes)</code> entrypoint to the settlement registry and deploy with the registered forwarder address, so the workflow&#39;s signed report lands on-chain rather than in simulation.</li>
 <li><strong>An oracle on Arc.</strong> The only oracle found deployed on Arc testnet is Stork, a pull oracle that would need an adapter of the same shape as <code>PythSpotAdapter</code> plus an update-posting flow. It is recorded as the lead for the follow-on work (the Arc plan, task X1). A live feed would also unblock the USDC/EURC FX-options variant that was cut.</li>
 <li><strong>S7, an external volatility anchor.</strong> Not an oracle for price but for implied volatility; it is gated on evidence that the passive surface drifts, because it adds an oracle dependency.</li>
@@ -6776,7 +7450,7 @@ export async function readTape(opts: TapeOpts): Promise&lt;Tape&gt; {
     // mermaid import below never resolves (offline, blocked, jsDelivr down).
     // A failed top-level ES module import aborts the ENTIRE module, so
     // mermaid is loaded separately, dynamically, with its own try/catch.
-    var VALID_PAGES = ["overview","guide","screens","limitations","solutions","copilot","aqua","chainlink","uniswap","thegraph","arc","frontend","reference","continuation-track"];
+    var VALID_PAGES = ["overview","v3","guide","screens","limitations","solutions","copilot","aqua","chainlink","uniswap","thegraph","arc","frontend","reference","continuation-track"];
     var mermaidDone = new Set();
     var mermaidReady = null; // Promise<mermaid module> | null, set below
 

@@ -10,11 +10,48 @@
 // renderer (volsurface/server.py):
 //   σ(K,T) = σ_tenor(T) · max(0.1, 1 + α·ln(K/S)² + β·ln(K/S))
 
+import { VersionBadge } from "@/lib/versions";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useReadContract, useReadContracts } from "wagmi";
+import { CONTRACTS } from "@/config/wagmi";
 
-// α/β mirror the frontend smile (lib/options.ts) and SmileMath.sol.
+// Fallback α/β (the pre-calibration defaults) until the hook is read. Fix 1:
+// OptionPricingHook.calibrate fits σ per tenor, β and α to market implied vols
+// (agents/scripts/calibrate.mjs); RfqVault, SpreadVault and MarginVault snapshot
+// β and α into each new range, as does the main vault.
 const ALPHA = 2.0;
 const BETA = 0.0;
+const ZERO = "0x0000000000000000000000000000000000000000";
+const VAULT_HOOK_ABI = [
+  { name: "hook", type: "function", stateMutability: "view", inputs: [], outputs: [{ name: "", type: "address" }] },
+] as const;
+const HOOK_ABI = [
+  { name: "sigmaBuckets", type: "function", stateMutability: "view", inputs: [{ name: "", type: "uint256" }], outputs: [{ name: "", type: "uint256" }] },
+  { name: "beta", type: "function", stateMutability: "view", inputs: [], outputs: [{ name: "", type: "int256" }] },
+  { name: "alpha", type: "function", stateMutability: "view", inputs: [], outputs: [{ name: "", type: "uint256" }] },
+] as const;
+
+/** The hook's surface: σ per tenor bucket, β and α (α is absent on hooks deployed before calibration). */
+function useHookSurface() {
+  const vault = (CONTRACTS.aquaVault || ZERO) as `0x${string}`;
+  const { data: hook } = useReadContract({ address: vault, abi: VAULT_HOOK_ABI, functionName: "hook", query: { enabled: vault !== ZERO } });
+  const addr = (hook && hook !== ZERO ? hook : ZERO) as `0x${string}`;
+  const { data } = useReadContracts({
+    contracts: [
+      ...[0, 1, 2, 3].map(BigInt).map((i) => ({ address: addr, abi: HOOK_ABI, functionName: "sigmaBuckets" as const, args: [i] as const })),
+      { address: addr, abi: HOOK_ABI, functionName: "beta" as const },
+      { address: addr, abi: HOOK_ABI, functionName: "alpha" as const },
+    ],
+    query: { enabled: addr !== ZERO, refetchInterval: 30_000 },
+  });
+  if (!data || data.slice(0, 5).some((r) => r.status !== "success")) return null;
+  const n = (i: number) => Number(data[i].result as bigint) / 1e18;
+  return {
+    sigmas: [n(0), n(1), n(2), n(3)],
+    beta: n(4),
+    alpha: data[5].status === "success" ? n(5) : null,
+  };
+}
 const GAMMA = 0.005; // σ feedback per trade (0.5%)
 const SIGMA_FLOOR = 0.05;
 const SIGMA_CAP = 3.0;
@@ -40,9 +77,9 @@ function bucketForDte(dte: number): number {
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 // max(0.1, 1 + α·ln(m)² + β·ln(m)) — the smile in strike space (m = K/S).
-function smileMultiplier(moneyness: number): number {
+function smileMultiplier(moneyness: number, alpha: number, beta: number): number {
   const ln = Math.log(moneyness);
-  return Math.max(0.1, 1 + ALPHA * ln * ln + BETA * ln);
+  return Math.max(0.1, 1 + alpha * ln * ln + beta * ln);
 }
 
 function linspace(a: number, b: number, n: number): number[] {
@@ -50,13 +87,22 @@ function linspace(a: number, b: number, n: number): number[] {
 }
 
 export function VolSurface({ spot, trade }: { spot: number; trade?: SurfaceTrade | null }) {
-  const [sigmaTenor, setSigmaTenor] = useState<number[]>([...DEFAULT_SIGMA_TENOR]);
+  // Local ±γ bumps from trades seen in this page, on top of the hook's σ (or the defaults).
+  const [bumps, setBumps] = useState<number[]>([0, 0, 0, 0]);
   const [trades, setTrades] = useState(0);
   const [ready, setReady] = useState(false);
   const plotRef = useRef<HTMLDivElement>(null);
   const lastNonce = useRef<number | null>(null);
 
   const roundedSpot = Math.round(spot) || 3420;
+  const chain = useHookSurface();
+  const alpha = chain?.alpha ?? ALPHA;
+  const beta = chain?.beta ?? BETA;
+  const chainKey = chain ? chain.sigmas.join(",") : "";
+  const sigmaTenor = useMemo(() => {
+    const base = chainKey ? chainKey.split(",").map(Number) : DEFAULT_SIGMA_TENOR;
+    return base.map((s, i) => clamp(s + bumps[i], SIGMA_FLOOR, SIGMA_CAP));
+  }, [chainKey, bumps]);
 
   // A confirmed trade bumps the traded tenor bucket, mirroring OptionPricingHook.
   useEffect(() => {
@@ -64,16 +110,12 @@ export function VolSurface({ spot, trade }: { spot: number; trade?: SurfaceTrade
     lastNonce.current = trade.nonce;
     const idx = bucketForDte(trade.dte);
     const sign = trade.direction === "buy" ? 1 : -1; // buy steepens, sellback decays
-    setSigmaTenor((prev) => {
-      const next = [...prev];
-      next[idx] = clamp(next[idx] + sign * GAMMA, SIGMA_FLOOR, SIGMA_CAP);
-      return next;
-    });
+    setBumps((prev) => prev.map((b, i) => (i === idx ? b + sign * GAMMA : b)));
     setTrades((t) => t + 1);
   }, [trade]);
 
   const resetSurface = useCallback(() => {
-    setSigmaTenor([...DEFAULT_SIGMA_TENOR]);
+    setBumps([0, 0, 0, 0]);
     setTrades(0);
   }, []);
 
@@ -82,7 +124,7 @@ export function VolSurface({ spot, trade }: { spot: number; trade?: SurfaceTrade
     const moneyness = linspace(0.6, 1.4, 48);
     const dteGrid = linspace(1, 180, 48);
     const strikeGrid = moneyness.map((m) => m * roundedSpot);
-    const smile = moneyness.map(smileMultiplier);
+    const smile = moneyness.map((m) => smileMultiplier(m, alpha, beta));
     const tenor = dteGrid.map((d) => sigmaTenor[bucketForDte(d)]);
     // z[row=dte][col=strike] = σ_tenor(T) · smile(K/S) · 100
     const zGrid = tenor.map((tv) =>
@@ -90,7 +132,7 @@ export function VolSurface({ spot, trade }: { spot: number; trade?: SurfaceTrade
     );
     const atm = tenor.map((tv) => tv * 100); // ATM ridge at K = spot
     return { strikes: strikeGrid, dtes: dteGrid, z: zGrid, atmZ: atm };
-  }, [roundedSpot, sigmaTenor]);
+  }, [roundedSpot, sigmaTenor, alpha, beta]);
 
   useEffect(() => {
     let cancelled = false;
@@ -195,6 +237,28 @@ export function VolSurface({ spot, trade }: { spot: number; trade?: SurfaceTrade
         ))}
         <span className="text-gray-600">· γ={(GAMMA * 100).toFixed(1)}%/trade</span>
         <span className="text-gray-600">· {trades} trades</span>
+      </div>
+
+      <div className="rounded-lg border border-gray-800 bg-gray-900/40 p-3 text-[11px] text-gray-400 space-y-1">
+        <div className="font-mono">
+          <span className="text-gray-300">Smile</span> α (curvature) <span className="text-fuchsia-300">{alpha.toFixed(3)}</span>
+          {" · "}β (skew) <span className="text-fuchsia-300">{beta.toFixed(3)}</span>
+          {" · "}
+          {chain ? (
+            <span className="text-emerald-400">read from the on-chain hook</span>
+          ) : (
+            <span className="text-yellow-500">defaults (no hook on this chain)</span>
+          )}
+          <VersionBadge v={3} />
+          {chain && chain.alpha === null && <span className="text-yellow-500"> · this hook predates calibration, α = 2</span>}
+        </div>
+        <p>
+          <span className="text-gray-300">Fix 1, calibrated surface.</span> Prices are Black-Scholes at σ(K,T). The hook&apos;s admin fits
+          σ per tenor, β and α to market implied vols with <code>calibrate()</code> (<code>agents/scripts/calibrate.mjs</code>, from Deribit).
+          One LP range funds many strikes, so the shape across strikes matters, not just the at-the-money level: with α fixed at 2 the best fit
+          missed by up to 5.65 vol points; calibrated, every strike is within 0.27. Every vault&apos;s ranges, the main vault&apos;s included, snapshot β and α when
+          opened. Trades still move σ for a whole tenor bucket.
+        </p>
       </div>
     </div>
   );

@@ -84,7 +84,9 @@ contract SmileSwapVMRouterTest is Test {
             uint16(0),  // baseSpreadBps — zero keeps legacy pricing
             uint16(0),  // stalenessSpreadBpsPerHour
             uint64(0),  // impactPerUnit
-            uint16(0)   // sigmaMulBps (0 = protocol surface)
+            uint16(0),  // sigmaMulBps (0 = protocol surface)
+            uint16(0),  // deviationBps (0 = no delta-sized floor)
+            uint16(0)   // confMulBps (0 = no confidence band)
         );
         bytes memory program = abi.encodePacked(
             uint8(20), uint8(8), salt,                                   // Controls._salt
@@ -212,6 +214,37 @@ contract SmileSwapVMRouterTest is Test {
         (uint256 amountIn,,) =
             router.quote(order, address(usdc), address(weth), 1e18, _takerData(false, 3000e18));
         assertGt(amountIn, 0);
+    }
+
+    /// @dev 1 hour to expiry, strike 3,500 with spot 2,900 (20.7% out of the
+    /// money): Black-Scholes values the call at 0 in WAD. The Ask is the
+    /// SmileMath floor, 1 bp of spot ($0.29) + 1 wei per unit, not 1 wei.
+    /// The Bid is 0: a fixed-units sellback is refused by SwapVM's own
+    /// zero-output check, and a fixed-premium-out sellback reverts with a
+    /// named error instead of dividing by the zero Bid.
+    function test_quote_shortDatedFarOtm_askFloorZeroBid() public {
+        vm.warp(expiry - 1 hours);
+        oracle.setAnswer(2900e8);
+        uint256 strike = 3500e18;
+
+        (uint256 ask,,) = router.quote(order, address(usdc), address(weth), 1e18, _takerData(false, strike));
+        // ceil((0.29e18 + 1) * 1e18 / 1e18) = 0.29e18 + 1 WAD -> ceil to 6 dec.
+        assertEq(ask, 290_001, "Ask = 1 bp of spot per unit, + rounding");
+        (, uint256 units,) = router.quote(order, address(usdc), address(weth), 29e6, _takerData(true, strike));
+        assertApproxEqRel(units, 100e18, 1e12, "$29 buys ~100 units at the floor, not 1e14");
+
+        vm.expectRevert(abi.encodeWithSelector(TakerTraitsLib.TakerTraitsAmountOutMustBeGreaterThanZero.selector, 0));
+        router.quote(order, address(weth), address(usdc), 1e18, _takerData(true, strike));
+
+        vm.expectRevert(OptionPremiumInstruction.OptionPremiumZeroBid.selector);
+        router.quote(order, address(weth), address(usdc), 1e6, _takerData(false, strike));
+
+        // Two days before expiry the same strike still has a Bid, and the
+        // exact-out sellback prices normally.
+        vm.warp(expiry - 2 days);
+        oracle.setAnswer(2900e8);
+        (uint256 unitsIn,,) = router.quote(order, address(weth), address(usdc), 1e6, _takerData(false, strike));
+        assertGt(unitsIn, 0);
     }
 
     // ── swap ─────────────────────────────────────────────────────────────────

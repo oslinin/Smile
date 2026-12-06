@@ -15,7 +15,8 @@ import {
   fetchFills,
   fetchInstruments,
   fetchPositionsByHolder,
-  isLocalChain,
+  isLogChain,
+  logFromBlock,
   subgraphUrlFor,
 } from "@/lib/subgraph";
 
@@ -208,8 +209,8 @@ interface AnvilState {
   positions: Map<string, TapePosition>; // key optionToken-holder
 }
 
-async function stateFromLogs(client: PublicClient, vault: Address): Promise<AnvilState> {
-  const range = { address: vault, fromBlock: BigInt(0), toBlock: "latest" as const };
+async function stateFromLogs(client: PublicClient, vault: Address, chainId?: number): Promise<AnvilState> {
+  const range = { address: vault, fromBlock: logFromBlock(chainId), toBlock: "latest" as const };
   const [ranges, revoked, bought, closed, redeemed, pullFailed] = await Promise.all([
     client.getLogs({ ...range, event: EV_RANGE }),
     client.getLogs({ ...range, event: EV_REVOKED }),
@@ -339,7 +340,7 @@ export class SubgraphRequiredError extends Error {
 export async function readTape(opts: TapeOpts): Promise<Tape> {
   const url = subgraphUrlFor(opts.chainId);
   if (url) return tapeFromSubgraph(url, opts.since ?? 0);
-  if (isLocalChain(opts.chainId) && opts.client && opts.vault) return (await stateFromLogs(opts.client, opts.vault)).tape;
+  if (isLogChain(opts.chainId) && opts.client && opts.vault) return (await stateFromLogs(opts.client, opts.vault, opts.chainId)).tape;
   throw new SubgraphRequiredError(opts.chainId);
 }
 
@@ -347,8 +348,8 @@ export async function readTape(opts: TapeOpts): Promise<Tape> {
 export async function readPositions(holder: string, opts: TapeOpts): Promise<{ source: TapeSource; positions: TapePosition[] }> {
   const url = subgraphUrlFor(opts.chainId);
   if (url) return { source: "subgraph", positions: await positionsFromSubgraph(url, holder) };
-  if (isLocalChain(opts.chainId) && opts.client && opts.vault) {
-    const st = await stateFromLogs(opts.client, opts.vault);
+  if (isLogChain(opts.chainId) && opts.client && opts.vault) {
+    const st = await stateFromLogs(opts.client, opts.vault, opts.chainId);
     const h = holder.toLowerCase();
     return { source: "anvil-logs", positions: [...st.positions.values()].filter((p) => p.holder === h && p.balance > 0) };
   }

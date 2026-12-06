@@ -1,5 +1,7 @@
 "use client";
 
+import { VERSIONS, type Version } from "@/lib/versions";
+import { PortfolioByVersion, Section } from "@/components/PortfolioByVersion";
 import { useAccount, useConnect, useDisconnect, useChainId, useChains, useBalance, useReadContract, useSwitchChain } from "wagmi";
 import { OptionMatrix } from "@/components/OptionMatrix";
 import { CONTRACTS, setActiveChainId, arcMainnet } from "@/config/wagmi";
@@ -23,6 +25,10 @@ import { AuthorizeRange, type ActiveAuth } from "@/components/AuthorizeRange";
 import { SpreadDesk } from "@/components/SpreadDesk";
 import { MarginDesk } from "@/components/MarginDesk";
 import { RfqDesk } from "@/components/RfqDesk";
+import { RfqNetting } from "@/components/RfqNetting";
+import { BookDesk } from "@/components/BookDesk";
+import { AgentDesk } from "@/components/AgentDesk";
+import { HEDGE_VENUE } from "@/lib/venues";
 import { Story } from "@/components/Story";
 import { RiskMonitor } from "@/components/RiskMonitor";
 import { IncomeOneClick } from "@/components/IncomeOneClick";
@@ -32,6 +38,7 @@ import { PriceChart } from "@/components/PriceChart";
 import { CopilotPanel } from "@/components/copilot/CopilotPanel";
 import { VolSurface, type SurfaceTrade } from "@/components/VolSurface";
 import { useUniswapSpot } from "@/hooks/useUniswapSpot";
+import { BestPrice } from "@/components/BestPrice";
 import { useState, useEffect, useRef } from "react";
 
 type Eth = { request: (a: unknown) => Promise<unknown> };
@@ -46,6 +53,20 @@ const ADDABLE_CHAINS: Record<number, unknown> = {
     chainName: "Anvil",
     nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
     rpcUrls: ["http://127.0.0.1:8545"],
+  },
+  296: {
+    chainId: "0x128",
+    chainName: "Hedera Testnet",
+    nativeCurrency: { name: "HBAR", symbol: "HBAR", decimals: 18 },
+    rpcUrls: ["https://testnet.hashio.io/api"],
+    blockExplorerUrls: ["https://hashscan.io/testnet"],
+  },
+  1301: {
+    chainId: "0x515",
+    chainName: "Unichain Sepolia",
+    nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+    rpcUrls: ["https://sepolia.unichain.org"],
+    blockExplorerUrls: ["https://sepolia.uniscan.xyz"],
   },
   5042002: {
     chainId: "0x4cef52",
@@ -71,6 +92,8 @@ async function switchToNetwork(chainId: number) {
 }
 
 const NETWORKS = [
+  { id: 1301,     name: "Unichain Sepolia" },
+  { id: 296,      name: "Hedera Testnet" },
   { id: 11155111, name: "Sepolia" },
   { id: 5042002,  name: "Arc Testnet" },
   ...(arcMainnet ? [{ id: arcMainnet.id, name: "Arc" }] : []),
@@ -126,7 +149,7 @@ export default function Home() {
   const handleSwitch = (id: number) => {
     setNetworkOpen(false);
     setSwitchError(null);
-    if (!isConnected) { switchToNetwork(id); return; }
+    // With no wallet, wagmi switches the app's own chain (read-only browsing); with one, the wallet too.
     switchChain(
       { chainId: id as never }, // one of the configured chains (NETWORKS ⊂ config.chains)
       { onError: (e) => setSwitchError(e.message.split("\n")[0]) },
@@ -138,7 +161,8 @@ export default function Home() {
   const [proposal, setProposal] = useState<{ legs: Omit<Leg, "id">[]; key: number } | null>(null);
   const [builderLegs, setBuilderLegs] = useState<Leg[]>([]);
   const [surfaceTrade, setSurfaceTrade] = useState<SurfaceTrade | null>(null);
-  const [activeTab, setActiveTab] = useState<"story" | "income" | "lp-auth" | "spreads" | "margin" | "risk" | "rfq" | "chain" | "surface" | "lp-position" | "proof">("story");
+  const [showV2, setShowV2] = useState(false); // the v2 vaults tab group starts collapsed
+  const [activeTab, setActiveTab] = useState<"story" | "best" | "income" | "lp-auth" | "spreads" | "margin" | "risk" | "rfq" | "book" | "agents" | "chain" | "surface" | "lp-position" | "proof">("story");
   // The builder's "Sell spread" button prefills the Spreads form and jumps to it.
   const [spreadPrefill, setSpreadPrefill] = useState<{ isCall: boolean; k1: number; k2: number; units: number; key: number } | null>(null);
   // The copilot's prepare_* cards switch to the form they prefill.
@@ -232,18 +256,27 @@ export default function Home() {
     return () => window.removeEventListener("click", close);
   }, [walletOpen]);
 
+  // Tabs grouped by the job a visitor came to do. A taker buys (Buy · best price compares
+  // every vault; Option Chain is the main vault alone); an LP provides liquidity in one of
+  // three ways (formula range, an agent quoting for their range, or a margined book); and
+  // everyone can watch. Spreads and Margin are the v2 vaults: the Book vault's worst-case
+  // rule (Fix 4) and portfolio margin (Fix 5) cover what they do, so they sit in a
+  // collapsed group, still reachable for the v2 receipts.
   const TABS = [
-    { id: "story",        label: "Overview" },
-    { id: "chain",        label: "Trade" },
-    { id: "income",       label: "Earn · One-Click" },
-    { id: "lp-auth",      label: "Earn · Write a Range" },
-    { id: "spreads",      label: "Spreads" },
-    { id: "margin",       label: "Margin" },
-    { id: "risk",         label: "Risk Monitor" },
-    { id: "rfq",          label: "RFQ" },
-    { id: "lp-position",  label: "My Positions" },
-    { id: "surface",      label: "Vol Surface" },
-    { id: "proof",        label: "Receipts" },
+    { id: "story",        label: "Overview", v: 2, group: "" },
+    { id: "best",         label: "Buy · best price", v: 3, group: "Buy" },
+    { id: "chain",        label: "Option Chain (main vault)", v: 1, group: "Buy" },
+    { id: "income",       label: "Earn · One-Click", v: 1, group: "Provide liquidity" },
+    { id: "lp-auth",      label: "Earn · Write a Range", v: 1, group: "Provide liquidity" },
+    { id: "rfq",          label: "RFQ (agent quotes your range)", v: 2, group: "Provide liquidity" },
+    { id: "book",         label: "Book (portfolio margin)", v: 3, group: "Provide liquidity" },
+    { id: "agents",       label: "Agents", v: 3, group: "Watch" },
+    { id: "risk",         label: "Risk Monitor", v: 2, group: "Watch" },
+    { id: "lp-position",  label: "My Positions", v: 1, group: "Watch" },
+    { id: "surface",      label: "Vol Surface", v: 1, group: "Watch" },
+    { id: "proof",        label: "Receipts", v: 1, group: "Watch" },
+    { id: "spreads",      label: "Spreads", v: 2, group: "v2 vaults" },
+    { id: "margin",       label: "Margin (puts)", v: 2, group: "v2 vaults" },
   ] as const;
 
   return (
@@ -252,8 +285,15 @@ export default function Home() {
         <div className="flex flex-col items-start gap-0.5 min-w-0">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/smile-icon.svg`} alt="Smile" height={28} className="block" style={{ height: 28 }} />
-          <p className="text-gray-500 text-xs">
-            Non-custodial · 1inch Aqua JIT · Uniswap v4 Hooks · Chainlink CRE
+          {/* What each version is built on, in its version colour (v1 formula, v2 vaults, v3 agents). */}
+          <p className="text-xs">
+            {([
+              [1, "Non-custodial · 1inch Aqua JIT · Uniswap v4 hook · Chainlink CRE"],
+              [2, "The Graph · Circle Arc"],
+              [3, "Bloxchain leash · Hedera HCS · Uniswap V3 hedges on Unichain"],
+            ] as [Version, string][]).map(([v, t], i) => (
+              <span key={v} className={VERSIONS[v].text}>{i > 0 && <span className="text-gray-600"> · </span>}{t}</span>
+            ))}
           </p>
         </div>
 
@@ -275,9 +315,7 @@ export default function Home() {
                 onClick={() => setNetworkOpen((o) => !o)}
                 className="flex items-center gap-1.5 text-xs font-semibold px-2 py-1 rounded border transition-colors bg-gray-800 text-gray-300 border-gray-700 hover:bg-gray-700"
               >
-                {switching ? "Switching…" : isConnected
-                  ? (NETWORKS.find((n) => n.id === chainId)?.name ?? currentChain?.name ?? `Chain ${chainId}`)
-                  : "Network"}
+                {switching ? "Switching…" : (NETWORKS.find((n) => n.id === chainId)?.name ?? currentChain?.name ?? `Chain ${chainId}`)}
                 <svg className="w-3 h-3 opacity-60" viewBox="0 0 12 12" fill="currentColor">
                   <path d="M6 8L1 3h10z"/>
                 </svg>
@@ -289,13 +327,13 @@ export default function Home() {
                       key={n.id}
                       onClick={() => handleSwitch(n.id)}
                       className={`w-full text-left px-3 py-2.5 text-xs transition-colors flex items-center justify-between ${
-                        isConnected && chainId === n.id
+                        chainId === n.id
                           ? "text-white bg-blue-900/40"
                           : "text-gray-400 hover:text-white hover:bg-gray-800"
                       }`}
                     >
                       <span>{n.name}</span>
-                      {isConnected && chainId === n.id && <span className="text-blue-400 text-[10px]">✓ active</span>}
+                      {chainId === n.id && <span className="text-blue-400 text-[10px]">✓ active</span>}
                     </button>
                   ))}
                 </div>
@@ -420,13 +458,24 @@ export default function Home() {
                                                "static"}
             </span>
           )}
+          {HEDGE_VENUE[chainId] && (
+            <span className="text-xs text-gray-400" title={HEDGE_VENUE[chainId].status}>
+              · agents hedge on <span className="text-fuchsia-300 font-semibold">{HEDGE_VENUE[chainId].name}</span>
+              {HEDGE_VENUE[chainId].links.map((l) => (
+                <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" className="ml-1.5 text-blue-400 hover:underline">{l.label} ↗</a>
+              ))}
+            </span>
+          )}
         </div>
 
         {/* Tab bar — wraps on narrow screens instead of overflowing */}
-        <div className="flex flex-wrap gap-1 border-b border-gray-800">
-          {TABS.map((tab) => (
+        <div className="flex flex-wrap gap-1 border-b border-gray-800 items-end">
+          {TABS.filter((tab) => tab.group !== "v2 vaults" || showV2 || activeTab === tab.id).map((tab, i, shown) => (
+            <span key={tab.id} className="flex items-end">
+            {tab.group && tab.group !== shown[i - 1]?.group && (
+              <span className="ml-3 mr-1 mb-2.5 text-[10px] uppercase tracking-widest text-gray-600">{tab.group}</span>
+            )}
             <button
-              key={tab.id}
               onClick={() => setActiveTab(tab.id)}
               className={`px-4 py-2 text-xs font-semibold tracking-wide transition-colors whitespace-nowrap border-b-2 -mb-px ${
                 activeTab === tab.id
@@ -434,14 +483,27 @@ export default function Home() {
                   : "border-transparent text-gray-500 hover:text-gray-300 hover:border-gray-700"
               }`}
             >
+              <span className={`inline-block w-1.5 h-1.5 rounded-full mr-1.5 align-middle ${VERSIONS[tab.v as Version].dot}`} />
               {tab.label}
             </button>
+            </span>
           ))}
+          <button onClick={() => setShowV2((v) => !v)} className="ml-2 mb-2 text-[10px] text-gray-500 hover:text-gray-300 underline">
+            {showV2 ? "hide v2 vaults" : "v2 vaults (Spreads, Margin)"}
+          </button>
+          <div className="ml-auto self-center flex gap-3 text-[10px] text-gray-500 pr-1">
+            {([1, 2, 3] as Version[]).map((v) => (
+              <span key={v}><span className={`inline-block w-1.5 h-1.5 rounded-full mr-1 align-middle ${VERSIONS[v].dot}`} />{VERSIONS[v].label}</span>
+            ))}
+          </div>
         </div>
 
         {/* Tab panels */}
+        {activeTab === "best" && <BestPrice spot={spotPrice ?? 3420} />}
+
         {activeTab === "story" && (
-          <section>
+          <section className="space-y-4">
+            <WhichVault onGo={setActiveTab} />
             <Story spot={spotPrice ?? 3420} onGo={setActiveTab} />
           </section>
         )}
@@ -467,6 +529,15 @@ export default function Home() {
         {activeTab === "rfq" && (
           <div className="space-y-4">
             <RfqDesk spot={spotPrice ?? 3420} />
+            <RfqNetting spot={spotPrice ?? 3420} />
+          </div>
+        )}
+
+        {activeTab === "agents" && <AgentDesk />}
+
+        {activeTab === "book" && (
+          <div className="space-y-4">
+            <BookDesk spot={spotPrice ?? 3420} />
           </div>
         )}
 
@@ -519,7 +590,10 @@ export default function Home() {
 
         {activeTab === "lp-position" && (
           <section>
-            <LPDashboard />
+            <div className="space-y-4">
+              <Section v={1} title="Main vault range (formula)"><LPDashboard /></Section>
+              <PortfolioByVersion />
+            </div>
           </section>
         )}
 
@@ -541,5 +615,39 @@ export default function Home() {
         }}
       />
     </main>
+  );
+}
+
+// Overview's first card: which vault is for whom. The vaults are rungs of one ladder,
+// set by how much collateral backs a short and who sets the price; a taker never has to
+// choose (Buy · best price compares them all).
+function WhichVault({ onGo }: { onGo: (t: "best" | "income" | "rfq" | "book") => void }) {
+  const rows: { who: string; vault: string; how: string; tab: "income" | "rfq" | "book" }[] = [
+    { who: "Passive LP", vault: "Main vault", how: "Set a strike range; takers pay the formula price. Collateral stays in your wallet until a fill pulls it (Aqua).", tab: "income" },
+    { who: "LP who lets an agent price", vault: "RFQ", how: "An agent signs quotes for your range under limits you set (Bloxchain leash: floor, quote life, daily cap). Collateral still stays in your wallet.", tab: "rfq" },
+    { who: "Writer or agent running a hedged book", vault: "Book", how: "Options and ETH held in the vault together; only the book's worst case is locked, or (opt-in) a stress test where hedges count.", tab: "book" },
+  ];
+  return (
+    <div className="rounded-xl border border-gray-800 bg-gray-900/40 p-4 space-y-3">
+      <div>
+        <h2 className="text-white font-semibold">Which vault?</h2>
+        <p className="text-xs text-gray-400 mt-1">
+          <b>Buying?</b> You don&apos;t choose: every Smile option pays the same at expiry, and{" "}
+          <button className="text-blue-400 hover:underline" onClick={() => onGo("best")}>Buy · best price</button> compares every vault and fills the cheapest.
+          <b> Writing?</b> Pick by how much you want to manage and how much collateral you want locked:
+        </p>
+      </div>
+      <table className="w-full text-xs">
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.vault} className="border-t border-gray-800">
+              <td className="py-2 pr-3 text-gray-300 w-56">{r.who}</td>
+              <td className="py-2 pr-3"><button className="text-blue-400 hover:underline font-semibold" onClick={() => onGo(r.tab)}>{r.vault}</button></td>
+              <td className="py-2 text-gray-400">{r.how}</td>
+            </tr>))}
+        </tbody>
+      </table>
+      <p className="text-[10px] text-gray-500">Spreads and Margin (puts) are the v2 vaults; the Book vault&apos;s rules now cover both. They are under &quot;v2 vaults&quot; in the tab bar.</p>
+    </div>
   );
 }

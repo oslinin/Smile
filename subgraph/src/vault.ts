@@ -109,7 +109,7 @@ function refreshBySeries(optionToken: Address, vaultAddress: Address): void {
   auth.save();
 }
 
-function loadOrCreateInstrument(optionToken: Address, auth: Authorization, strike: BigInt): Instrument {
+export function loadOrCreateInstrument(optionToken: Address, auth: Authorization, strike: BigInt): Instrument {
   let id = optionToken.toHexString();
   let s = Instrument.load(id);
   if (s != null) return s as Instrument;
@@ -128,7 +128,7 @@ function loadOrCreateInstrument(optionToken: Address, auth: Authorization, strik
   return s as Instrument;
 }
 
-function loadOrCreatePosition(optionToken: Address, holder: Address, instrumentId: string): Position {
+export function loadOrCreatePosition(optionToken: Address, holder: Address, instrumentId: string): Position {
   let id = optionToken.toHexString() + "-" + holder.toHexString();
   let p = Position.load(id);
   if (p != null) return p as Position;
@@ -144,7 +144,7 @@ function loadOrCreatePosition(optionToken: Address, holder: Address, instrumentI
 // Sellback or redemption: the holder's balance and the series' open interest
 // both drop by `amount` (clamped at zero — a transfer the subgraph never saw
 // must not drive a balance negative).
-function debit(optionToken: Address, holder: Address, amount: BigInt, ts: BigInt): void {
+export function debit(optionToken: Address, holder: Address, amount: BigInt, ts: BigInt): void {
   let inst = Instrument.load(optionToken.toHexString());
   if (inst == null) return;
   inst.openInterest = inst.openInterest.gt(amount) ? inst.openInterest.minus(amount) : BigInt.zero();

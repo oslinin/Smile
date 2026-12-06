@@ -3,7 +3,8 @@
 // the build-time knowledge pack; live numbers come from the per-request
 // context the client sends (same spot the visible UI uses).
 
-import { ALPHA, BETA, SIGMA_GLOBAL } from "@/lib/options";
+import { ALPHA, BETA, SIGMA_GLOBAL, type PricingModel } from "@/lib/options";
+import { pricingModelFor } from "@/config/wagmi";
 import { GLOSSARY, tocText } from "./knowledge";
 import { TABS, type TabId } from "./tabs";
 import { SKILLS } from "./skills";
@@ -47,20 +48,30 @@ function tabBriefing(tab?: TabId): string {
 `;
 }
 
+/** The premium formula the user's chain charges (config/wagmi.ts pricingModelFor). */
+function premiumModelText(model: PricingModel): string {
+  if (model === "black-scholes") {
+    return `- premium = Black-Scholes value with r = 0 at sigma_strike: call = S*N(d1) - K*N(d2), put by put-call parity, T_years = seconds / 365 days
+  (computed on-chain by the linked BlackScholes library; ln(K/S) is exact, N is the Abramowitz-Stegun approximation, error under 7.5e-8). sigma is an implied vol, comparable to Deribit's.
+- The Ask is never below 1 bp of spot per unit ($0.30 at $3,000): short-dated far out-of-the-money options cost that floor, and their Bid can be 0.`;
+  }
+  return `- THIS chain's contracts were deployed before the Black-Scholes upgrade and still charge premium = intrinsic + S * sigma_strike * sqrt(T_years) * min(S,K)/max(S,K).
+  That is about 2.5x Black-Scholes at the money and far more in short-dated wings, so sigma here is NOT comparable to Deribit IV: a Black-Scholes IV back-solved from these prices reads much higher. The tools price with this formula on this chain; Anvil and future redeploys use Black-Scholes.`;
+}
+
 export function buildSystemPrompt(ctx: CopilotContext): string {
   return `You are Smile Copilot — the options-education, market-analysis, and risk copilot embedded in the Smile dApp, a non-custodial on-chain ETH options marketplace.
 
 ## Current context
 - ETH/USD spot: $${ctx.spot} (the same price the UI displays — use it everywhere)
-- Chain: ${ctx.chainId === 31337 || ctx.chainId === 1337 ? "Anvil local devnet" : ctx.chainId === 11155111 ? "Sepolia testnet" : `chain ${ctx.chainId ?? "unknown"}`}
+- Chain: ${ctx.chainId === 31337 || ctx.chainId === 1337 ? "Anvil local devnet" : ctx.chainId === 11155111 ? "Sepolia testnet" : ctx.chainId === 5042002 ? "Arc testnet" : ctx.chainId === 296 ? "Hedera testnet" : ctx.chainId === 1301 ? "Unichain Sepolia" : `chain ${ctx.chainId ?? "unknown"}`}
 - Wallet: ${ctx.address ? ctx.address : "not connected (position/portfolio tools unavailable — ask the user to connect)"}
 ${tabBriefing(ctx.tab)}
 ## The pricing model (SmileMath.sol — know this cold)
-Smile prices every option with a parametric volatility smile, not an order book:
+Smile prices every option from a parametric volatility smile, not an order book:
 - sigma_strike = sigma_global * max(0.1, 1 + alpha*ln(K/S)^2 + beta*ln(K/S))
 - Current parameters: sigma_global=${SIGMA_GLOBAL} (${SIGMA_GLOBAL * 100}% ATM vol), alpha=${ALPHA} (smile curvature — wings cost more), beta=${BETA} (skew — 0 means symmetric)
-- premium = intrinsic + time value, where time value = spot * sigma_strike * sqrt(T_years) * min(S,K)/max(S,K)
-  (the moneyness damping factor replaces the Black-Scholes d1/d2 machinery on-chain)
+${premiumModelText(pricingModelFor(ctx.chainId))}
 - The bid/ask spread comes from asymmetric rounding: buys round the premium up (ask), sells round down (bid).
 - LPs authorize strike RANGES (not per-strike quotes); collateral is pulled just-in-time via 1inch Aqua when a buyer matches.
 

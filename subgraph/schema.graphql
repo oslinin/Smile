@@ -20,6 +20,7 @@ type Authorization @entity(immutable: false) {
   createdAtBlock: BigInt!
   createdAtTimestamp: BigInt!
   revokedAtBlock: BigInt
+  venue: String                # null = AquaCollateralVault; "rfq" = RfqVault (id "rfq-<authId>")
 }
 
 # One row per OptionBought — the buyer, the series token, the strike, size,

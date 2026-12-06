@@ -2,13 +2,16 @@
 pragma solidity 0.8.30;
 
 import "forge-std/Test.sol";
+import { Ownable } from "@openzeppelin/contracts/access/Ownable.sol";
 import { ERC20 } from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import { IERC20 } from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import { Math } from "@openzeppelin/contracts/utils/math/Math.sol";
 
 import { Aqua } from "@1inch/aqua/src/Aqua.sol";
 
 import { MarginVault } from "../src/periphery/MarginVault.sol";
 import { MarginBackstop } from "../src/periphery/MarginBackstop.sol";
+import { SmilePremiumLib } from "../src/periphery/SmilePremiumLib.sol";
 import { AquaOptionSettlement } from "../src/vaults/AquaOptionSettlement.sol";
 import { OptionTokenFactory } from "../src/OptionTokenFactory.sol";
 import { MockV3Aggregator } from "../src/mocks/MockV3Aggregator.sol";
@@ -82,7 +85,7 @@ contract MarginVaultTest is Test {
     function test_openRange_shipHashMatchesAqua() public {
         uint256 authId = _openAndShip(CAPACITY, false);
 
-        (,,,,,,,,, bytes32 strategyHash,,,) = mv.ranges(authId);
+        (,,,,,,,,, bytes32 strategyHash,,,,) = mv.ranges(authId);
         (uint248 balance,) = aqua.rawBalances(lp, address(mv), strategyHash, address(usdc));
         assertEq(balance, CAPACITY, "Aqua virtual balance is the shipped margin capacity under this vault's hash");
         assertEq(usdc.balanceOf(address(mv)), 0, "nothing moves until a fill pulls margin");
@@ -177,6 +180,33 @@ contract MarginVaultTest is Test {
     }
 
     // ── B3 ───────────────────────────────────────────────────────────────────
+
+    /// @dev Put 20% out of the money near expiry: Black-Scholes is 0 in WAD,
+    /// so the writer is paid the SmileMath Ask floor (1 bp of spot + 1 wei
+    /// per unit) times the 50 bp half-spread, plus the fee on top, and the
+    /// buyer cannot lock initial margin for free. Quoted at 1 hour; bought
+    /// at 3 hours, MarginVault's MIN_TIME_TO_EXPIRY (it sells nothing
+    /// shorter), where the value is still 0.
+    function test_quote_shortDatedFarOtm_paysAskFloor() public {
+        uint256 authId = _openAndShip(CAPACITY, false);
+        uint256 unitAsk = Math.ceilDiv((3125e18 / 1e4 + 1) * (1e4 + 50), 1e4);
+        uint256 want = Math.ceilDiv(Math.ceilDiv(unitAsk * 10e18, 1e18), 1e12);
+
+        vm.warp(expiry - 1 hours);
+        oracle.setAnswer(3125e8);
+        (uint256 lpPremium, uint256 fee) = mv.quote(authId, 2500e18, 10e18);
+        assertEq(lpPremium, want, "10 puts at the floor");
+        assertGe(lpPremium, 3_125_000, "at least 1 bp of spot per unit");
+        assertGt(fee, 0);
+
+        vm.warp(expiry - mv.MIN_TIME_TO_EXPIRY());
+        oracle.setAnswer(3125e8);
+        (lpPremium, fee) = mv.quote(authId, 2500e18, 10e18);
+        assertEq(lpPremium, want, "still the floor at 3 hours");
+        vm.prank(buyer);
+        (, uint256 paid) = mv.buy(authId, 2500e18, 10e18, type(uint256).max);
+        assertEq(paid, lpPremium + fee);
+    }
 
     function test_buy_pullsOnlyInitialMargin() public {
         uint256 authId = _openAndShip(CAPACITY, false);
@@ -328,5 +358,46 @@ contract MarginVaultTest is Test {
         vm.prank(buyer);
         vm.expectRevert(MarginVault.NotLp.selector);
         mv.closeRange(0);
+    }
+
+    // ── F2a: settable max price age ──────────────────────────────────────────
+
+    function test_setMaxSpotStaleness_onlyOwner() public {
+        assertEq(mv.maxSpotStaleness(), 1 hours, "default");
+        vm.prank(lp);
+        vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, lp));
+        mv.setMaxSpotStaleness(10);
+        assertEq(mv.maxSpotStaleness(), 1 hours, "a stranger cannot move the bound");
+
+        mv.setMaxSpotStaleness(10);
+        assertEq(mv.maxSpotStaleness(), 10);
+    }
+
+    function test_setMaxSpotStaleness_rejectsAboveUint16() public {
+        // Every range snapshots the bound into a uint16; a larger value must
+        // fail here, not later inside openRange.
+        vm.expectRevert(MarginVault.StalenessTooLong.selector);
+        mv.setMaxSpotStaleness(uint256(type(uint16).max) + 1);
+        mv.setMaxSpotStaleness(type(uint16).max);
+        assertEq(mv.maxSpotStaleness(), type(uint16).max);
+    }
+
+    function test_newRange_snapshotsStaleness() public {
+        uint256 oldId = _openAndShip(CAPACITY, false);
+        mv.setMaxSpotStaleness(10);
+        uint256 newId = _openAndShip(CAPACITY, false);
+
+        (,,,,,,,,,,,, uint16 oldBound,) = mv.ranges(oldId);
+        (,,,,,,,,,,,, uint16 newBound,) = mv.ranges(newId);
+        assertEq(oldBound, 1 hours, "existing range keeps its snapshot");
+        assertEq(newBound, 10, "new range snapshots the new bound");
+
+        // The oracle answer is now 11 seconds old. Only the premium quote
+        // reads the snapshot; the margin mark has its own staleness rule.
+        vm.warp(block.timestamp + 11);
+        mv.quote(oldId, K, 1e18);
+        vm.expectRevert(SmilePremiumLib.StaleOraclePrice.selector);
+        mv.quote(newId, K, 1e18);
+        assertFalse(mv.isMarkStale(), "the mark is unaffected by the quote bound");
     }
 }

@@ -72,6 +72,7 @@ const readDoc = (relPath) => readFileSync(join(repoRoot, relPath), "utf8");
 
 const pages = [
   { id: "overview", label: "Overview", source: "README.md", mermaid: true },
+  { id: "v3", label: "v3 Updates", source: "docs/v3-updates.md", mermaid: false },
   { id: "guide", label: "User Guide", source: "docs/guide.md", mermaid: false },
   { id: "screens", label: "Screens", source: "docs/screens.md", mermaid: false },
   { id: "limitations", label: "Limitations", source: "docs/limitations.md", mermaid: false },
@@ -94,6 +95,17 @@ const pages = [
 const slugify = (html) =>
   html.replace(/<[^>]+>/g, "").replace(/&[a-z]+;|&#\d+;/g, "").toLowerCase().trim()
     .replace(/[^\p{L}\p{N}\s-]/gu, "").replace(/\s+/g, "-");
+// Which hackathon a section came from: the same colours as the app's tab bar
+// (lib/versions.tsx). Keyed by heading id, on every page.
+const VERSION_HEX = { 1: "#38bdf8", 2: "#f59e0b", 3: "#e879f9" };
+const SECTION_VERSION = {
+  "trade": 1, "earn-one-click": 1, "earn-write-a-range": 1, "my-positions": 1, "vol-surface": 1, "receipts": 1,
+  "buying-an-option-trade-tab": 1, "earning-as-a-liquidity-provider": 1,
+  "overview": 2, "spreads": 2, "margin": 2, "risk-monitor": 2, "rfq": 2,
+  "-ethonline-2026-continuation-track": 2, "book": 3, "agents": 3, "-agent-market-makers-agentic-markets-2026": 3,
+};
+const versionBadge = (v) =>
+  ` <span style="font-size:0.6em;vertical-align:middle;border:1px solid ${VERSION_HEX[v]};color:${VERSION_HEX[v]};border-radius:4px;padding:1px 6px">v${v}</span>`;
 const addHeadingIds = (html, pageId) => {
   const seen = new Set();
   return html.replace(/<h([23])>(.*?)<\/h\1>/g, (_, level, inner) => {
@@ -101,7 +113,8 @@ const addHeadingIds = (html, pageId) => {
     let n = 1;
     while (seen.has(id)) id = `${slugify(inner) || "section"}-${n++}`;
     seen.add(id);
-    return `<h${level} id="${id}">${inner}</h${level}>`;
+    const v = level === "2" ? SECTION_VERSION[id] : undefined;
+    return `<h${level} id="${id}"${v ? ` style="border-left:4px solid ${VERSION_HEX[v]};padding-left:0.5em"` : ""}>${inner}${v ? versionBadge(v) : ""}</h${level}>`;
   });
 };
 const renderDoc = (relPath, pageId) => {

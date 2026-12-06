@@ -17,7 +17,7 @@ interface ISigmaSource {
 /// @notice Builder for the packed maker args of `_optionPremiumXD`, mirroring
 /// the official SwapVM `*ArgsBuilder` style (e.g. ControlsArgsBuilder).
 library OptionPremiumArgsBuilder {
-    /// @dev Packed layout v3 (150 bytes total):
+    /// @dev Packed layout v4 (154 bytes total):
     ///   oracle          | 20 bytes — Chainlink-style aggregator for spot
     ///   sigmaSource     | 20 bytes — ISigmaSource (0 → DEFAULT_SIGMA)
     ///   premiumToken    | 20 bytes — the premium leg of the pair
@@ -36,6 +36,11 @@ library OptionPremiumArgsBuilder {
     ///                     traded (size-convex intra-trade impact)
     ///   sigmaMulBps     |  2 bytes — uint16, LP vol multiplier (1e4 = 1.0x;
     ///                     0 = protocol default surface)
+    ///   deviationBps    |  2 bytes — uint16, F2c: largest spot move the
+    ///                     oracle can hide; the half-spread is at least
+    ///                     delta x deviationBps x spot / price
+    ///   confMulBps      |  2 bytes — uint16, F2f: k on the oracle's
+    ///                     confidence band (1e4 = 1.0; 0 = off)
     function build(
         address oracle,
         address sigmaSource,
@@ -51,14 +56,16 @@ library OptionPremiumArgsBuilder {
         uint16 baseSpreadBps,
         uint16 stalenessSpreadBpsPerHour,
         uint64 impactPerUnit,
-        uint16 sigmaMulBps
+        uint16 sigmaMulBps,
+        uint16 deviationBps,
+        uint16 confMulBps
     ) internal pure returns (bytes memory) {
         return abi.encodePacked(
             abi.encodePacked(
                 oracle, sigmaSource, premiumToken, collateralToken,
                 premiumDecimals, strikeMin, strikeMax, expiry, alpha, beta, maxStaleness
             ),
-            baseSpreadBps, stalenessSpreadBpsPerHour, impactPerUnit, sigmaMulBps
+            baseSpreadBps, stalenessSpreadBpsPerHour, impactPerUnit, sigmaMulBps, deviationBps, confMulBps
         );
     }
 }
@@ -79,6 +86,10 @@ library OptionPremiumArgsBuilder {
 /// and docs/solutions.md):
 ///   - staleness-scaled spread: the Ask−Bid half-spread widens continuously
 ///     with the oracle answer's age on top of a base floor (R3+R4);
+///   - delta-sized floor: the half-spread covers the move a deviation-
+///     threshold oracle can hide, delta x deviationBps x spot (F2c);
+///   - confidence band: k x the oracle's confidence band is added, when the
+///     oracle publishes one (Pyth, through PythSpotAdapter) (F2f);
 ///   - size-convex impact: a trade executes at the σ it would itself cause,
 ///     averaged over the fill — large informed orders pay their own price
 ///     impact at execution time instead of the pre-bump price (R2);
@@ -96,15 +107,15 @@ contract OptionPremiumInstruction {
     error OptionPremiumStrikeOutOfRange(uint256 strike, uint256 strikeMin, uint256 strikeMax);
     error OptionPremiumBadOraclePrice(int256 answer);
     error OptionPremiumStaleOraclePrice(uint256 updatedAt, uint256 maxStaleness, uint256 nowTimestamp);
+    /// Reverse exact-out (fixed premium out) on an option whose Bid is 0.
+    error OptionPremiumZeroBid();
 
     /// @dev Fallback σ when no sigma source is wired (80% IV).
     uint256 internal constant DEFAULT_SIGMA = 0.8e18;
     uint256 internal constant WAD = 1e18;
-    uint256 internal constant ARGS_LENGTH = 150;
+    uint256 internal constant ARGS_LENGTH = 154;
     /// @dev Spread math scale: 1e4 bps = 100%.
     uint256 internal constant BPS_DENOM = 1e4;
-    /// @dev Hard cap on the half-spread — quotes never widen past 20%.
-    uint256 internal constant MAX_HALF_SPREAD_BPS = 2000;
 
     struct OptionTerms {
         address oracle;
@@ -122,6 +133,8 @@ contract OptionPremiumInstruction {
         uint256 stalenessSpreadBpsPerHour;
         uint256 impactPerUnit;
         uint256 sigmaMulBps;
+        uint256 deviationBps;
+        uint256 confMulBps;
     }
 
     /// @dev Everything the per-side pricing needs, bundled to keep the
@@ -132,6 +145,7 @@ contract OptionPremiumInstruction {
         uint256 strike;
         uint256 timeToExpiry;
         uint256 sigmaStrike;
+        uint256 confSpreadBps;
         bool forward;
     }
 
@@ -158,6 +172,8 @@ contract OptionPremiumInstruction {
 
         v.strike = _takerStrike(ctx, terms);
         (v.spot, v.ageSec) = _oracleSpotWad(terms.oracle, terms.maxStaleness);
+        // F2f: k x the oracle's confidence band (0 for a feed without one).
+        v.confSpreadBps = SmileMath.readConfSpreadBps(terms.oracle, terms.confMulBps);
         v.timeToExpiry = terms.expiry - block.timestamp;
         // Live vol surface: σ per tenor from the sigma source, skewed per strike.
         uint256 sigmaTenor = terms.sigmaSource != address(0)
@@ -196,16 +212,23 @@ contract OptionPremiumInstruction {
             } else {
                 // Holder wants fixed premium out; units in round UP at Bid.
                 require(ctx.swap.amountIn == 0, OptionPremiumRecomputeDetected());
+                // A worthless option (Bid 0: Black-Scholes floors to 0 far
+                // out of the money near expiry) cannot pay out any premium.
                 uint256 outWad = SmileMath.scaleToWad(ctx.swap.amountOut, terms.premiumDecimals);
-                uint256 units = Math.ceilDiv(outWad * WAD, _unitPremiumWad(terms, v, 0));
-                ctx.swap.amountIn = Math.ceilDiv(outWad * WAD, _unitPremiumWad(terms, v, units));
+                uint256 bid = _unitPremiumWad(terms, v, 0);
+                require(bid != 0, OptionPremiumZeroBid());
+                uint256 units = Math.ceilDiv(outWad * WAD, bid);
+                bid = _unitPremiumWad(terms, v, units);
+                require(bid != 0, OptionPremiumZeroBid());
+                ctx.swap.amountIn = Math.ceilDiv(outWad * WAD, bid);
             }
         }
     }
 
     /// @dev Per-unit premium (WAD) for a trade of `unitsWad`, with the
-    /// size-convex impact (R2) and the staleness-scaled spread (R3/R4)
-    /// applied on top of the raw surface premium.
+    /// size-convex impact (R2) and the half-spread (R3/R4 staleness-scaled
+    /// base, F2c delta-sized floor, F2f confidence band) applied on top of
+    /// the raw surface premium.
     function _unitPremiumWad(
         OptionTerms memory terms,
         QuoteVars memory v,
@@ -224,18 +247,16 @@ contract OptionPremiumInstruction {
             if (sigmaEff < floorSigma) sigmaEff = floorSigma;
         }
 
-        premiumWad = SmileMath.premium(v.spot, v.strike, v.timeToExpiry, sigmaEff, true, v.forward);
-
-        // R3/R4: half-spread = base floor + slope · oracle age, capped at 20%.
-        // A fresh round quotes tight; a stale-but-within-bounds round quotes
-        // wide, pricing the latency risk continuously instead of cliffing.
-        uint256 halfSpreadBps = terms.baseSpreadBps + (terms.stalenessSpreadBpsPerHour * v.ageSec) / 3600;
-        if (halfSpreadBps > MAX_HALF_SPREAD_BPS) halfSpreadBps = MAX_HALF_SPREAD_BPS;
-        if (halfSpreadBps > 0) {
-            premiumWad = v.forward
-                ? Math.ceilDiv(premiumWad * (BPS_DENOM + halfSpreadBps), BPS_DENOM)
-                : (premiumWad * (BPS_DENOM - halfSpreadBps)) / BPS_DENOM;
-        }
+        // R3/R4: half-spread = base floor + slope · oracle age. A fresh round
+        // quotes tight; a stale-but-within-bounds round quotes wide, pricing
+        // the latency risk continuously instead of cliffing. F2c raises it to
+        // the delta-sized floor, F2f adds the confidence band; capped at 20%.
+        premiumWad = SmileMath.quote(
+            v.spot, v.strike, v.timeToExpiry, sigmaEff, true, v.forward,
+            terms.baseSpreadBps + (terms.stalenessSpreadBpsPerHour * v.ageSec) / 3600,
+            terms.deviationBps,
+            v.confSpreadBps
+        );
     }
 
     function _parseArgs(bytes calldata args) private pure returns (OptionTerms memory terms) {
@@ -255,6 +276,8 @@ contract OptionPremiumInstruction {
         terms.stalenessSpreadBpsPerHour = uint16(bytes2(args.slice(138, 140, OptionPremiumMissingArgs.selector)));
         terms.impactPerUnit = uint64(bytes8(args.slice(140, 148, OptionPremiumMissingArgs.selector)));
         terms.sigmaMulBps = uint16(bytes2(args.slice(148, 150, OptionPremiumMissingArgs.selector)));
+        terms.deviationBps = uint16(bytes2(args.slice(150, 152, OptionPremiumMissingArgs.selector)));
+        terms.confMulBps = uint16(bytes2(args.slice(152, 154, OptionPremiumMissingArgs.selector)));
     }
 
     /// @dev Reads the taker-chosen strike (32 bytes) from taker instruction

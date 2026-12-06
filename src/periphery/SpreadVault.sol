@@ -20,6 +20,7 @@ import { SpreadToken } from "./SpreadToken.sol";
 
 interface IBetaSource {
     function beta() external view returns (int256);
+    function alpha() external view returns (uint256);
 }
 
 /// @notice Defined-risk netting sibling vault (S12, rung 2 of the capital-
@@ -32,7 +33,10 @@ interface IBetaSource {
 ///
 /// Pricing is not a new model: both legs are quoted off the identical
 /// surface the main vault uses (SmilePremiumLib is that math lifted into a
-/// library), so a spread is purely a collateral-accounting layer.
+/// library), so a spread is a collateral-accounting layer. Two things are
+/// structure-level (see {quote}): the F2c oracle-lag edge, sized from the
+/// structure's net delta instead of floored per leg, and a cap at the
+/// structure's maximum payoff.
 ///
 /// Scope: A1 scaffold, A2 quote, A3 buy, A4 settle/redeem/reclaim for call
 /// credit, put credit, and — on a cash-settled (USDC-native) vault — the iron
@@ -67,6 +71,9 @@ contract SpreadVault is AquaApp, Ownable {
         uint16 sigmaMulBps;
         uint16 spotStaleness;
         int256 beta;
+        uint16 deviationBps; // F2c: delta-sized floor for a lagging oracle (appended: getter prefix unchanged)
+        uint16 confMulBps;   // F2f: k on the oracle's confidence band (1e4 = 1.0)
+        uint64 alpha;        // smile curvature snapshot, like beta (appended)
     }
 
     /// @dev Escrow held here per (series token, writer) — what settlement
@@ -95,6 +102,9 @@ contract SpreadVault is AquaApp, Ownable {
     uint16 public defaultBaseSpreadBps;
     uint16 public defaultStalenessSpreadBpsPerHour;
     uint64 public defaultImpactPerUnit;
+    /// @notice F2c/F2f defaults snapshotted into new structures (see {setOracleSpreadDefaults}).
+    uint16 public defaultDeviationBps;
+    uint16 public defaultConfMulBps = 10_000;
     uint32 public protocolFeeBps;
     address public feeRecipient;
 
@@ -119,6 +129,7 @@ contract SpreadVault is AquaApp, Ownable {
     error SelfOnly();
     error NotLp();
     error AlreadySet();
+    error StalenessTooLong();
 
     event StructureOpened(
         uint256 indexed authId, address indexed lp, Kind kind, uint256[4] strikes, uint256 expiry, uint256 maxCollateral
@@ -152,6 +163,17 @@ contract SpreadVault is AquaApp, Ownable {
         settlement = settlement_;
     }
 
+    /// @notice Max age (seconds) of the oracle answer a quote accepts,
+    /// snapshotted into each structure at creation: it applies to structures
+    /// opened afterwards, existing ones keep theirs (same rule as
+    /// AquaCollateralVault.setMaxSpotStaleness; 0 disables the check). Behind
+    /// a Pyth pull oracle this is the pick-off bound, since the taker picks
+    /// which signed update to post. Must fit the uint16 snapshot.
+    function setMaxSpotStaleness(uint256 maxSpotStaleness_) external onlyOwner {
+        require(maxSpotStaleness_ <= type(uint16).max, StalenessTooLong());
+        maxSpotStaleness = maxSpotStaleness_;
+    }
+
     /// @notice R3/R4 + R2 defaults snapshotted into NEW structures.
     function setPricingDefaults(uint16 baseSpreadBps_, uint16 stalenessSpreadBpsPerHour_, uint64 impactPerUnit_)
         external
@@ -161,6 +183,20 @@ contract SpreadVault is AquaApp, Ownable {
         defaultBaseSpreadBps = baseSpreadBps_;
         defaultStalenessSpreadBpsPerHour = stalenessSpreadBpsPerHour_;
         defaultImpactPerUnit = impactPerUnit_;
+    }
+
+    /// @notice F2c/F2f defaults snapshotted into NEW structures, like the
+    /// spreads; existing structures keep theirs. F2c: {quote} adds
+    /// |net delta| x `deviationBps_` x spot to a structure's net premium,
+    /// once for the whole structure (the move a deviation-threshold oracle
+    /// can hide: 50 behind Chainlink ETH/USD, 0 behind fresh Pyth prices).
+    /// F2f: k x the oracle's confidence band on every leg's half-spread,
+    /// k = `confMulBps_` (1e4 = 1.0, the default; 0 = off; set from F2e's
+    /// markouts, see AquaCollateralVault.setOracleSpreadDefaults).
+    function setOracleSpreadDefaults(uint16 deviationBps_, uint16 confMulBps_) external onlyOwner {
+        require(deviationBps_ <= MAX_HALF_SPREAD_BPS, "spread too wide");
+        defaultDeviationBps = deviationBps_;
+        defaultConfMulBps = confMulBps_;
     }
 
     /// @notice Protocol fee on spread BUYS (1e9 = 100%), grossed up on the
@@ -207,6 +243,9 @@ contract SpreadVault is AquaApp, Ownable {
         p.impactPerUnit = defaultImpactPerUnit;
         p.spotStaleness = SafeCast.toUint16(maxSpotStaleness);
         p.beta = hook != address(0) ? IBetaSource(hook).beta() : int256(0);
+        p.alpha = uint64(hook != address(0) ? IBetaSource(hook).alpha() : SmilePremiumLib.ALPHA);
+        p.deviationBps = defaultDeviationBps;
+        p.confMulBps = defaultConfMulBps;
 
         Structure storage s = structures[authId];
         s.lp = msg.sender;
@@ -235,14 +274,27 @@ contract SpreadVault is AquaApp, Ownable {
     // ── Quote ────────────────────────────────────────────────────────────────
 
     /// @notice Taker-side quote for `units` of a structure.
-    /// @return premium Net premium the taker pays, in USDC units: the leg
-    ///         they go long at Ask minus the leg they go short at Bid — the
-    ///         spread's natural debit. Floored at one whole USDC so a
-    ///         degenerate spread never quotes zero.
+    /// @return premium Net premium the taker pays, in USDC units:
+    ///           the legs they go long at Ask minus the legs they go short
+    ///           at Bid (the spread's natural debit; both wings for a
+    ///           condor), each leg with its base, staleness and confidence
+    ///           half-spread but no F2c floor of its own,
+    ///         + the structure's F2c edge (see {_deviationEdge}),
+    ///         floored at one whole USDC so a degenerate spread never
+    ///         quotes zero, then capped at the structure's maximum payoff,
+    ///         width x units in USDC (the wider wing for a condor; rounded
+    ///         up, so it equals the USDC escrow): a taker never pays more
+    ///         than the structure can ever pay out. The fee is on top.
     /// @return fee Protocol-fee gross-up on the net premium (same shape as
     ///         the main vault's `_putQuote` / the SwapVM fee opcode).
     /// @return escrow The S12 true max loss for `units`, in the structure's
     ///         collateral token — exactly what {buy} pulls from the LP.
+    ///
+    /// F2c is sized once for the whole structure, not per leg. An oracle
+    /// that lags spot by deviationBps moves the structure by its NET delta
+    /// times that move; a per-leg floor charges |delta| on every leg, which
+    /// for a spread is several times the exposure and, deep in the money,
+    /// pushed the quote past the maximum payoff.
     function quote(uint256 authId, uint256 units)
         public
         view
@@ -253,43 +305,91 @@ contract SpreadVault is AquaApp, Ownable {
         require(s.active, StructureInactive());
         require(units > 0, ZeroAmount());
 
-        uint256 ask;
-        uint256 bid;
+        // Legs from the taker's side, in pairs: even index long (at Ask),
+        // odd index short (at Bid).
+        SmilePremiumLib.Terms[4] memory legs;
+        uint256 n = 2;
+        uint256 width;
         if (s.kind == Kind.CallCredit) {
             // Taker: long the K1 call at Ask, short the K2 call at Bid.
-            (ask,) = SmilePremiumLib.quote(_terms(authId, s.strikes[2], true), units, true, usdcDecimals, 0);
-            (bid,) = SmilePremiumLib.quote(_terms(authId, s.strikes[3], true), units, false, usdcDecimals, 0);
+            legs[0] = _terms(authId, s.strikes[2], true);
+            legs[1] = _terms(authId, s.strikes[3], true);
+            width = s.strikes[3] - s.strikes[2];
             // (K2-K1)/K2 WETH per unit — or K2-K1 USDC when cash-settled.
             escrow = cashSettledCalls
-                ? SmileMath.scaleFromWad(Math.ceilDiv(units * (s.strikes[3] - s.strikes[2]), 1e18), usdcDecimals, true)
-                : Math.mulDiv(units, s.strikes[3] - s.strikes[2], s.strikes[3], Math.Rounding.Ceil);
+                ? SmileMath.scaleFromWad(Math.ceilDiv(units * width, 1e18), usdcDecimals, true)
+                : Math.mulDiv(units, width, s.strikes[3], Math.Rounding.Ceil);
         } else if (s.kind == Kind.PutCredit) {
             // Taker: long the K2 put at Ask, short the K1 put at Bid.
-            (ask,) = SmilePremiumLib.quote(_terms(authId, s.strikes[1], false), units, true, usdcDecimals, 0);
-            (bid,) = SmilePremiumLib.quote(_terms(authId, s.strikes[0], false), units, false, usdcDecimals, 0);
+            legs[0] = _terms(authId, s.strikes[1], false);
+            legs[1] = _terms(authId, s.strikes[0], false);
+            width = s.strikes[1] - s.strikes[0];
             // K2-K1 USDC per unit.
-            escrow = SmileMath.scaleFromWad(Math.ceilDiv(units * (s.strikes[1] - s.strikes[0]), 1e18), usdcDecimals, true);
+            escrow = SmileMath.scaleFromWad(Math.ceilDiv(units * width, 1e18), usdcDecimals, true);
         } else {
             // Iron condor = put credit spread (K0,K1) + call credit spread (K2,K3),
             // both cash-settled. Premium is the sum of the two wings' net debits;
             // escrow is the WIDER wing, not their sum — price can't be below K1
             // and above K2 at once, so only one wing ever pays out (A4).
-            (uint256 putAsk,) = SmilePremiumLib.quote(_terms(authId, s.strikes[1], false), units, true, usdcDecimals, 0);
-            (uint256 putBid,) = SmilePremiumLib.quote(_terms(authId, s.strikes[0], false), units, false, usdcDecimals, 0);
-            (uint256 callAsk,) = SmilePremiumLib.quote(_terms(authId, s.strikes[2], true), units, true, usdcDecimals, 0);
-            (uint256 callBid,) = SmilePremiumLib.quote(_terms(authId, s.strikes[3], true), units, false, usdcDecimals, 0);
-            ask = putAsk + callAsk;
-            bid = putBid + callBid;
+            legs[0] = _terms(authId, s.strikes[1], false);
+            legs[1] = _terms(authId, s.strikes[0], false);
+            legs[2] = _terms(authId, s.strikes[2], true);
+            legs[3] = _terms(authId, s.strikes[3], true);
+            n = 4;
             uint256 putWidth = s.strikes[1] - s.strikes[0];
             uint256 callWidth = s.strikes[3] - s.strikes[2];
-            uint256 width = putWidth > callWidth ? putWidth : callWidth;
+            width = putWidth > callWidth ? putWidth : callWidth;
             escrow = SmileMath.scaleFromWad(Math.ceilDiv(units * width, 1e18), usdcDecimals, true);
         }
 
+        uint256 ask;
+        uint256 bid;
+        for (uint256 i; i < n; i += 2) {
+            (uint256 legAsk,) = SmilePremiumLib.quote(legs[i], units, true, usdcDecimals, 0);
+            (uint256 legBid,) = SmilePremiumLib.quote(legs[i + 1], units, false, usdcDecimals, 0);
+            ask += legAsk;
+            bid += legBid;
+        }
+
         premium = ask > bid ? ask - bid : 0;
+        uint16 deviationBps = pricingOf[authId].deviationBps;
+        if (deviationBps != 0) premium += _deviationEdge(legs, n, units, deviationBps);
         uint256 minPremium = 10 ** usdcDecimals;
         if (premium < minPremium) premium = minPremium;
+        // Maximum payoff: deep in the money the legs' spreads alone (and a
+        // smile steep enough to break the no-arbitrage bound) can push the
+        // debit past the width, and so can the 1-USDC floor on tiny sizes.
+        uint256 maxPayoff = SmileMath.scaleFromWad(Math.ceilDiv(units * width, 1e18), usdcDecimals, true);
+        if (premium > maxPayoff) premium = maxPayoff;
         fee = s.feeBps > 0 ? Math.ceilDiv(premium * s.feeBps, BPS - s.feeBps) : 0;
+    }
+
+    /// @dev F2c for a structure, in USDC, rounded up:
+    ///   |net delta| x deviationBps / 1e4 x spot x units
+    /// Net delta is the sum of the legs' signed deltas from the taker's side
+    /// (a long call or a short put +|delta|, a long put or a short call
+    /// -|delta|), each at the sigma its leg is quoted at
+    /// (SmilePremiumLib.unitDeltaWad). An oracle lagging spot by deviationBps
+    /// hides a move worth up to this much in the structure, so a taker who
+    /// sees spot first gains at most this; it is added to the net premium
+    /// once, on top of the legs' own half-spreads. No 20% cap: the
+    /// max-payoff cap in {quote} bounds the total.
+    function _deviationEdge(SmilePremiumLib.Terms[4] memory legs, uint256 n, uint256 units, uint256 deviationBps)
+        internal
+        view
+        returns (uint256)
+    {
+        uint256 up;
+        uint256 down;
+        for (uint256 i; i < n; ++i) {
+            bool isLong = i % 2 == 0;
+            uint256 delta = SmilePremiumLib.unitDeltaWad(legs[i], units, isLong);
+            if (legs[i].isCall == isLong) up += delta;
+            else down += delta;
+        }
+        uint256 perUnitWad =
+            Math.mulDiv((up > down ? up - down : down - up) * deviationBps, legs[0].spotWad, 1e4 * 1e18, Math.Rounding.Ceil);
+        return SmileMath.scaleFromWad(Math.ceilDiv(perUnitWad * units, 1e18), usdcDecimals, true);
     }
 
     // ── Buy ──────────────────────────────────────────────────────────────────
@@ -553,11 +653,15 @@ contract SpreadVault is AquaApp, Ownable {
         t.expiry = s.expiry;
         t.sigmaSource = hook;
         t.beta = p.beta;
+        t.alpha = p.alpha;
         t.sigmaMulBps = p.sigmaMulBps;
         t.baseSpreadBps = p.baseSpreadBps;
         t.stalenessSpreadBpsPerHour = p.stalenessSpreadBpsPerHour;
         t.impactPerUnit = p.impactPerUnit;
         t.isCall = isCall;
+        // No per-leg F2c floor (t.deviationBps stays 0): {quote} adds one
+        // edge sized from the structure's net delta and p.deviationBps.
+        t.confSpreadBps = SmileMath.readConfSpreadBps(address(oracle), p.confMulBps);
     }
 
     /// @dev Self-hosted AquaApp strategy (this vault is `app`), same pattern

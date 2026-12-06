@@ -12,6 +12,7 @@
 // account, fill. The last signed quote stays in the page; quotes can also be
 // pasted as JSON.
 
+import { useChainNow } from "@/hooks/useChainNow";
 import { useWriteContract, useWaitForTransactionReceipt, useAccount, useReadContract, useSignTypedData, useChainId } from "wagmi";
 import { useState, useEffect, useRef } from "react";
 import { takePrefill, type RfqPrefill } from "@/components/copilot/PrepareCard";
@@ -109,6 +110,7 @@ function parse(text: string): SignedQuote | null {
 }
 
 export function RfqDesk({ spot }: { spot: number }) {
+  const chainNow = useChainNow();
   const { address, isConnected } = useAccount();
   const chainId = useChainId();
   const [mounted, setMounted] = useState(false);
@@ -229,7 +231,7 @@ export function RfqDesk({ spot }: { spot: number }) {
   const { signTypedDataAsync, isPending: signing, error: signError } = useSignTypedData();
   const handleSign = async () => {
     if (!address || viewAuthId === null) return;
-    const quote: Quote = { authId: viewAuthId, strike: qStrikeWad, maxAmount: qAmountWad, premiumPerUnit, ttl: BigInt(Math.floor(Date.now() / 1000) + (Number(ttlMin) || 10) * 60), nonce: BigInt(Date.now()) };
+    const quote: Quote = { authId: viewAuthId, strike: qStrikeWad, maxAmount: qAmountWad, premiumPerUnit, ttl: BigInt(chainNow() + (Number(ttlMin) || 10) * 60), nonce: BigInt(Date.now()) };
     const signature = await signTypedDataAsync({
       domain: { name: "Smile RFQ", version: "1", chainId, verifyingContract: rfq },
       types: QUOTE_TYPES, primaryType: "Quote", message: quote,
@@ -268,7 +270,7 @@ export function RfqDesk({ spot }: { spot: number }) {
   const total = lpPremium + fee;
   const formulaTotal = formulaForFill ? formulaForFill[0] + formulaForFill[1] : ZERO_BI;
   const saving = formulaTotal > total ? formulaTotal - total : ZERO_BI;
-  const expiredQuote = taking ? Number(taking.quote.ttl) * 1000 < Date.now() : false;
+  const expiredQuote = taking ? Number(taking.quote.ttl) < chainNow() : false;
 
   const [fillStep, setFillStep] = useState<"idle" | "approving" | "filling" | "done">("idle");
   const { writeContract: approveUsdc, data: approveUsdcTx, isPending: approveUsdcPending, error: approveUsdcError } = useWriteContract();

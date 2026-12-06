@@ -105,7 +105,7 @@ how it's made.
 
 | Layer          | Component                                     | Functionality                                                                                                                                                                                                                    |
 | :------------- | :-------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Pricing**    | `SmileSwapVMRouter` + `OptionPricingEngine`   | Custom instruction (opcode 33) on the **official 1inch SwapVM** pricing off a **multiparameter vol surface**: σ per tenor bucket + skew, $\sigma_{strike} = \sigma_{tenor} \cdot (1 + \alpha \cdot \ln(K/S)^2 + \beta \cdot \ln(K/S))$, time-value $= S \cdot \sigma_{strike} \cdot \sqrt{T}$. The instruction is **two-sided**: forward direction prices the Ask, reverse the Bid. Oracle reads enforce Chainlink freshness. |
+| **Pricing**    | `SmileSwapVMRouter` + `OptionPricingEngine`   | Custom instruction (opcode 33) on the **official 1inch SwapVM** pricing off a **multiparameter vol surface**: σ per tenor bucket + skew, $\sigma_{strike} = \sigma_{tenor} \cdot (1 + \alpha \cdot \ln(K/S)^2 + \beta \cdot \ln(K/S))$, premium = Black-Scholes ($r = 0$) at $\sigma_{strike}$, computed by the linked `BlackScholes` library ([§2](#2-premium-calculation)). The instruction is **two-sided**: forward direction prices the Ask, reverse the Bid. Oracle reads enforce Chainlink freshness. |
 | **Liquidity**  | **official 1inch `Aqua`** + `AquaCollateralVault` | LP calls `authorizeRange(K_{min}, K_{max}, \text{DTE}, \text{maxCollateral})`, then ships the strategy with the official `Aqua.ship()`. On `buy()`, the SwapVM swap `Aqua.push()`es the premium into the LP wallet and `Aqua.pull()`s collateral JIT into escrow. OptionToken deployed lazily per strike. |
 | **Market**     | `OptionPricingHook` + **Uniswap Trading API** | The vol surface lives in a Uniswap v4 hook contract: every vault reads `sigmaFor()` to price and calls `bumpSigma()` after each fill (live on every chain). Its v4 entrance — `beforeSwap` vetoes mispriced secondary-market trades, `afterSwap` shifts the whole surface — awaits a live OptionToken pool ([L14](#limitations)). Trading API used for (1) live ETH/USD spot price and (2) — when `NEXT_PUBLIC_UNISWAP_API_KEY` is set — quoting the buyer's ETH→USDC premium swap (Universal Router, mainnet route) ahead of the vault call; without a key, or on Sepolia/Arc, the buyer pays premium from USDC directly. |
 | **Settlement** | `AquaOptionSettlement` + Chainlink CRE        | Every minted series is registered at buy time. At expiry, settlement is **permissionless**: anyone supplies the Chainlink roundId covering expiry and the contract verifies on-chain that it is the first post-expiry round (`settleWithChainlinkRound`) — no trusted writer. The scheduled CRE DON path (`settleSeries`) remains as a keeper. Holders `redeem()` the cash-settled intrinsic from the vault; LPs `reclaimCollateral()` for the exact remainder. |
@@ -161,7 +161,7 @@ Solvency is trivially guaranteed: if the option expires in-the-money, the locked
 | Capital-efficient short legs | A spread's short leg posts full collateral as if naked until S12 netting — spreads and (on a cash-settled vault) the single-structure iron condor now escrow only the true max loss |
 | Naked writing | No mark, no liquidations — that is the entire V2 ladder below |
 | Assets without a price feed | The mechanism needs external spot; long-tail listings are feed-constrained (S11) |
-| Exact Black-Scholes prices | The on-chain formula deliberately omits N(d₁)/N(d₂) — gas-cheap, roughest deep-ITM and near expiry |
+| Exact Black-Scholes prices | Prices are Black-Scholes with r = 0 and an Abramowitz-Stegun N(·), so they sit within 7.5e-8·(S + K) of exact and carry no interest-rate term; σ comes from the protocol's parametric smile, not a market |
 
 **Versus the Uniswap mechanism (Panoptic)** — really *oracle-quoted implied vol* vs *pool-realized fee flow*:
 
@@ -258,14 +258,18 @@ Two things this framing buys: **(1) takers** get a sanity check in familiar unit
 
 ### 2. Premium Calculation
 
-$$P = \underbrace{\max(\pm(S - K),\, 0)}_{\text{intrinsic (call/put)}} + \underbrace{S \cdot \sigma_{strike} \cdot \sqrt{T} \cdot \tfrac{\min(S,K)}{\max(S,K)}}_{\text{moneyness-damped time-value}}$$
+$$P_{call} = \max\big(S\,N(d_1) - K\,N(d_2),\; \max(S - K,\, 0)\big), \qquad P_{put} = P_{call} - S + K$$
 
-- **σ is a parametric level, not a Black-Scholes implied vol.** The time-value term has no 1/√(2π) factor and its wing damping is linear, so at σ = 80% this formula charges roughly 2.5× Black-Scholes at the money and more in the wings (S = 2,524, 30 days: $597 vs $242 at K = 2,500; $457 vs $50 at K = 3,200). The model is self-consistent — the hook's feedback and the α/β skew act on this σ — but a Black-Scholes IV back-solved from a fill (as the Trade tab's price chart does) is a different, larger number. Replacing the term with S·N(d₁) − K·N(d₂) costs about 5k more gas per evaluation (measured: 9.4k → 14.7k) and is the planned pricing change for the next router deployment.
-- **Ask** (forward swap direction, opening): rounds against the taker (up).
-- **Bid** (reverse direction, sellback): rounds down. One strategy quotes both sides; the rounding asymmetry is the spread engine.
+$$d_1 = \frac{\ln(S/K) + \tfrac{1}{2}\sigma_{strike}^2 T}{\sigma_{strike}\sqrt{T}}, \qquad d_2 = d_1 - \sigma_{strike}\sqrt{T}, \qquad T = \frac{\text{seconds to expiry}}{365\ \text{days}}$$
+
+- **Black-Scholes with r = 0, at the smile σ from §1.** σ is an implied volatility in the usual sense: inverting Black-Scholes on a fill (as the Trade tab's price chart does) gives back the surface σ plus the vault's spread and size impact, and it can be compared directly with Deribit's. The put comes from put-call parity, so parity holds to the wei. The price never falls below intrinsic value, and at expiry (or when σ·√T is below 1e-12) it is exactly intrinsic.
+- **Where it runs.** `SmileMath.premium` calls `BlackScholes.price` (`src/swapvm/BlackScholes.sol`), an external library deployed once and linked into every pricing contract: the main vault, the SwapVM router, SpreadVault, RfqVault, MarginVault and `OptionPricingEngine`. None of them carries the math in its own bytecode. `ln` and `exp` are range-reduced series accurate to about 1e-18, and the smile's ln(K/S) in §1 uses the same `ln` (`BlackScholes.lnWad`), so the σ the chain prices at equals the frontend's `Math.log` smile and `protocolPremium` matches the chain to under 1e-12 USD at every strike (`test_smilePrice_matchesFrontendMirror`). Under Black-Scholes a wing price is steep in σ, so an approximate log would not be enough: the truncated series used before put σ 2.7% low at K/S = 0.7 and moved 7-day wing prices by 10–20%. $N(\cdot)$ is Abramowitz & Stegun 26.2.17 (max absolute error 7.5e-8), so a price is within 7.5e-8·(S + K) of exact Black-Scholes. `test/BlackScholes.t.sol` checks 2e-7·(S + K) over a 240-point reference grid (worst case measured: 7.3e-8).
+- **Gas.** One evaluation costs about 14–16.5k gas: 11.5–13k for the price and 2–3.5k for the smile's ln(K/S), each including its library call. The formula it replaced spent about 9.4k, mostly in a slow square root, so a repeat main-vault buy costs about 199k gas (`test/GasProbe.t.sol`; ~198k before). A real transaction also pays one cold-account access (2,600 gas) for the library.
+- **Scale.** S = 3,000, σ = 80% with the default smile (α = 2, β = 0), before the vault spread and fee: a 30-day at-the-money call is $274, a 7-day 3,600 call $10.3, a 1-day 3,300 call $0.59, and a 30-day 3,000/3,200 call spread $77.5. The intrinsic-plus-damped-time-value formula used before charged $688, $295, $116 and $37.6.
+- **Ask** (forward swap direction, opening): rounds against the taker (up), and is never below **1 bp of spot per unit** ($0.30 at S = 3,000; `SmileMath.MIN_ASK_SPOT_DIVISOR`, the same minimum Deribit lists ETH options at). Black-Scholes values a short-dated far out-of-the-money option at about zero, and without the floor its Ask would be 1 wei: locking 100 units of LP collateral would cost $0.000001. The spread and fee apply on top of the floor.
+- **Bid** (reverse direction, sellback): rounds down, with no floor: a worthless option bids 0, and a sellback that asks for a fixed premium out of it reverts (`OptionPremiumZeroBid`). One strategy quotes both sides; the rounding asymmetry is the spread engine.
 - A protocol fee (default 1%) is grossed up **on top of** the Ask via the official SwapVM fee opcode — the LP always nets the full premium. Sellbacks are fee-free.
-
-Gas-efficient on-chain approximation — omits $N(d_1)$ and $N(d_2)$ to avoid square-root-heavy distributions.
+- **Recorded testnet deployments.** The Sepolia and Arc contracts listed in this README were deployed before this pricing change and still charge the old formula, intrinsic + S·σ·√T·min(S,K)/max(S,K). Until they are redeployed, the frontend prices those two chains with that formula (`pricingModelFor` in `frontend/config/wagmi.ts`), so the option chain, the builder and the copilot show what those contracts charge; Anvil and any new deployment use Black-Scholes.
 
 ### 3. σ Feedback Loop (tenor-aware)
 
@@ -358,9 +362,75 @@ with:
 To enable it at deploy time, set `PYTH` (the Pyth contract address on your
 target chain) and `PYTH_PRICE_ID` (the feed id, e.g. ETH/USD) in `.env` —
 `script/Deploy.s.sol` then deploys `PythSpotAdapter` and wires it in as the
-quoting oracle in place of the raw Chainlink feed. Leave both unset to use
-Chainlink Data Feeds for quoting (the default, and what the Sepolia
+quoting oracle of the main vault, SpreadVault and RfqVault in place of the
+raw Chainlink feed, and sets their allowed price age to `PYTH_MAX_PRICE_AGE`
+seconds, 10 by default (`setMaxSpotStaleness`): the taker chooses which
+signed update to post, so that bound is what stops them shopping for a stale
+price. MarginVault stays on Chainlink for both its mark and its quotes,
+because the worst-of-hour mark walks Chainlink rounds. Leave both unset to
+use Chainlink Data Feeds for quoting (the default, and what the Sepolia
 addresses above run).
+
+**Landing the update and the trade within 10 seconds.** The bound counts
+from Pyth's publish time to the block that runs the trade, so the update
+and the trade must reach the chain close together:
+
+- On fast-block chains (Base, about 2-second blocks; Anvil) a plain wallet
+  can send two transactions, `PythSpotAdapter.refresh` (or
+  `Pyth.updatePriceFeeds`) and then the trade, and both fit inside 10 seconds.
+- On 12-second-block chains (Ethereum mainnet, Sepolia) two transactions
+  always see at least 12 seconds, so the trade reverts with a stale price.
+  The taker must batch the update and the trade in ONE transaction: an
+  EIP-5792 `wallet_sendCalls` batch or a smart-account batch calling
+  `Pyth.updatePriceFeeds` (or `PythSpotAdapter.refresh`) and then the trade.
+  Nothing in this repo batches them for a plain EOA.
+- Otherwise a keeper pushes Pyth updates on a schedule, and the operator
+  deploys with a longer `PYTH_MAX_PRICE_AGE` and a nonzero
+  `PYTH_DEVIATION_BPS` sized for the move that age can hide: at 80% annual
+  volatility ETH moves about 0.1% in a typical minute, so a 60-second age
+  wants at least 10 bps, with room for fast markets. The agents planned for
+  the hackathon can act as that keeper.
+
+`PYTH_MAX_PRICE_AGE` must be 1 to 65,535 seconds and `PYTH_DEVIATION_BPS`
+at most 2,000; `Deploy.s.sol` rejects anything else before deploying. Both
+apply only to the three vaults that quote from Pyth.
+
+Every pricing path also sizes its half-spread for the oracle it quotes from
+(F2c and F2f of Fix 2 in `docs/plans/2026-12-04-agentic-markets.md`). Both
+are owner defaults set with `setOracleSpreadDefaults(deviationBps, confMulBps)`
+and copied into each new range, like the other spread settings:
+
+- **Behind Chainlink (F2c).** The ETH/USD feed posts a new round only after
+  a 0.5% move, so its answer can lag spot by that much with no on-chain
+  signal. With `deviationBps = 50` every half-spread is at least
+  delta × 0.5% × spot / price, about 3% on a 30-day at-the-money call
+  instead of the flat 0.5%. A taker who sees spot move before the feed does
+  then cannot buy below the true value. `Deploy.s.sol` sets 50 on every
+  vault that quotes from Chainlink, MarginVault included.
+- **SpreadVault structures** get the same protection once per structure,
+  not per leg: the legs are quoted with their base spreads only, and the
+  net premium gets one edge of |net delta| × 0.5% × spot, where net delta
+  sums the legs' signed deltas (an iron condor's four legs included). A
+  30-day 3,000/3,200 call spread pays about $1.66 for it, not the $14.71
+  two separately floored legs would charge. The debit is then capped at the
+  structure's maximum payoff (width × units), so a deep in-the-money spread
+  never costs more than it can pay out.
+- **Behind Pyth (F2f).** `deviationBps` is `PYTH_DEVIATION_BPS`, 0 by
+  default (the price age is the bound there). Instead, k × Pyth's
+  confidence band (`PythSpotAdapter.confidenceBps()`, conf / price in bps)
+  is added to the half-spread on the Ask and the Bid. k is `confMulBps`
+  (10,000 = 1.0, the default). Feeds without a band add nothing. k should
+  later be set from the F2e fill markouts (`keeper/markouts.mjs`, which
+  groups fills by band; see `keeper/README.md`).
+
+Both stay inside the 20% half-spread cap. The cap leaves one gap: on
+short-dated options slightly out of the money the delta-sized floor needs
+more than 20%, so it is cut short and the edge is below the move the
+feed can hide. At S = 3,000 a 1-day K = 3,300 call needs about 34% and a
+1-day K = 2,700 put about 33%; from 7 days out the floor fits under the cap
+across strikes 2,400 to 3,600 (`test/OracleSpread.t.sol`). A wider base
+spread does not help, since the cap applies to the whole half-spread;
+quoting from Pyth's fresh prices (`deviationBps` 0) avoids the gap.
 
 ---
 
@@ -573,11 +643,16 @@ flowchart TD
 
 ## 📍 Deployed Addresses (Sepolia)
 
+> **v3 (Agentic Markets) runs on Sepolia, Unichain Sepolia and Hedera testnet**: addresses in [docs/v3-updates.md](docs/v3-updates.md). The Sepolia stack below is v2 (September); the v3 stack on Sepolia is a separate deployment.
+
 Redeployed 2026-09-10 (EthOnline 2026) — the full current stack, on real
 Circle USDC, canonical WETH and the real Chainlink ETH/USD feed. Every
 address, deploy hash and demo transaction: the Sepolia deployment notes;
 `.env.sepolia.example` points the app at it. The Graph Studio subgraph
-`smile-sepolia` indexes this vault (see the subgraph notes).
+`smile-sepolia` indexes this vault (see the subgraph notes). These
+contracts predate the Black-Scholes pricing in
+[§2](#2-premium-calculation) and charge the old formula until redeployed;
+the frontend quotes Sepolia (and Arc) with it.
 
 | Contract                 | Address                                                                                                                         |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
@@ -834,6 +909,38 @@ so the browser can `fetch()` the JSON; the script handles that. Stop it with
 
 ---
 
+## 🤖 Agent Market Makers (Agentic Markets 2026)
+
+**Smile v3.** What changed, every v3 address as a link and the on-chain demo receipts: **[docs/v3-updates.md](docs/v3-updates.md)**. Outcome and limitations: [docs/submission-agentic-markets.md](docs/submission-agentic-markets.md).
+
+### Uniswap integration (where to verify it)
+
+Uniswap developer feedback: **[FEEDBACK.md](FEEDBACK.md)**.
+
+- **Agents hedge on the Uniswap V3 AMM** through the official SwapRouter02: the swap is [`agents/mm.mjs#L362`](agents/mm.mjs#L362) (`exactInputSingle`, ABI at [`agents/lib/chain.mjs#L78`](agents/lib/chain.mjs#L78)). On Unichain Sepolia it trades our WETH/USDC 0.05% pool [0x59Da…AD18](https://sepolia.uniscan.xyz/address/0x59Da6655a09c974395a326fefebB9a011633AD18) on the official factory via SwapRouter02 [0xd1AA…B166](https://sepolia.uniscan.xyz/address/0xd1AAE39293221B77B0C71fBD6dCb7Ea29Bb5B166); a live hedge: [0xc652…634e](https://sepolia.uniscan.xyz/tx/0xc65270e2ebdcb62d1b41ff5b6edb0fbd3b7969390055b867f3356ebda34c634e).
+- **The vol surface is a v4 hook:** [`src/hooks/OptionPricingHook.sol#L23`](src/hooks/OptionPricingHook.sol#L23) implements `IHooks`; every vault reads `sigmaFor()` and the calibrator calls `calibrate()`; `beforeSwap` (L167) vetoes mispriced trades and `afterSwap` (L200) moves the surface. On the testnets it is deployed standalone (no live v4 pool yet; see FEEDBACK.md).
+- **Pool upkeep between demo runs:** [`agents/scripts/recenter-pool.mjs`](agents/scripts/recenter-pool.mjs) re-centres the pool with full-range V3 math.
+
+| Chain | What runs there | Hedge venue |
+|---|---|---|
+| **Sepolia** (11155111) | This tree's full stack, calibrated; the two-agent demo; **the Leash**: an LP's range owned by a Bloxchain account ([0x6Cc41440…5078](https://sepolia.etherscan.io/address/0x6Cc41440566861E8B43142cf673f156348f55078), official factory), agent A signing through its role | **Uniswap V3**: our pool [0x0989e281…7b3a](https://sepolia.etherscan.io/address/0x0989e2815afD8fc1edAd7B2FEE53f1f9df747b3a) on the official factory, SwapRouter02 |
+| **Unichain Sepolia** (1301) | This tree's full stack, calibrated; the two-agent demo ran end to end | **Uniswap V3**: our WETH/USDC pool [0x59Da…AD18](https://sepolia.uniscan.xyz/address/0x59Da6655a09c974395a326fefebB9a011633AD18) on the official factory, swaps through SwapRouter02 ([A's hedge](https://sepolia.uniscan.xyz/tx/0xc65270e2ebdcb62d1b41ff5b6edb0fbd3b7969390055b867f3356ebda34c634e)) |
+| **Hedera testnet** (296) | This tree's full stack, calibrated; decision log on HCS topic [0.0.11746620](https://hashscan.io/testnet/topic/0.0.11746620) | **SaucerSwap V2**, quoted before every hedge; its testnet has no ETH pool and takes only HTS tokens, so the hedge falls back to the stand-in and the log says why |
+| Anvil (`./local.sh`) | Everything, with 100 seeded trades | Local stand-in |
+
+In the app, the network picker switches all of it (addresses, oracle, receipts, venue), with or without a wallet. The **Agents** tab shows agent A trading off its delta and agent B reading the calendar, headlines and The Graph's open interest, live from the agents' logs or from the Hedera topic.
+
+[`agents/`](agents/README.md) holds reference market-maker agents.
+
+- **What an agent does:** it prices calls from a fitted volatility surface and signs short-lived RfqVault quotes on a quote board. It watches its fills and hedges its delta within a band on Uniswap and Aave. Every decision goes in a JSONL log.
+- **Model vs code:** the model may only nudge σ, within a clamp. The Greeks, hedge sizing and every limit are deterministic code.
+- **On-chain limits:** the LP sets them in RfqVault (A5a): a floor against `formulaQuote`, a maximum quote lifetime, and a daily fill cap. They can be governed by a Bloxchain account whose agent wallet holds a signer role.
+- **Audit trail on Hedera (H1):** with `HCS_CREATE=1` every decision-log line is mirrored to a Hedera Consensus Service topic. Posting never blocks trading. See [Remote networks](agents/README.md#remote-networks-and-the-hedera-decision-log-h1).
+- **Collateral:** Fix 4's [`BookVault`](docs/book-account.md) locks only a book's worst case.
+- **Local demo:** `cd agents && sh link-viem.sh && npm run demo` runs the whole loop on Anvil. Agent A quotes, a taker fills, the agent hedges, and an off-market quote is rejected on-chain.
+
+See [How the agents decide](agents/README.md#how-the-agents-decide).
+
 ## End-to-End Demo Walkthrough
 
 | Step | Actor  | Action                                                                     | Contract call                                              |
@@ -878,7 +985,7 @@ so the browser can `fetch()` the JSON; the script handles that. Stop it with
 - **ITM (In-The-Money):** Intrinsic value at expiry; holder receives payout, LP gets remainder.
 - **IV (Implied Volatility / σ):** Market's forecast of price movement. Stored per tenor bucket (`sigmaFor`), demand-weighted, adjusting with every trade.
 - **Volatility Smile:** OTM/ITM options trade at higher IV than ATM; modeled by $\alpha \cdot \ln(K/S)^2$ curvature.
-- **Black-Scholes:** Mathematical option pricing model. This protocol uses a parametric approximation (gas-efficient, no $N(d_1)$ on-chain).
+- **Black-Scholes:** Mathematical option pricing model. This protocol prices every option on-chain with Black-Scholes (r = 0) at its smile σ (§2 of the Mathematical Specification).
 
 ### Protocol-Specific Terms
 

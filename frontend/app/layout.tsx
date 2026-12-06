@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Smile",
-  description: "Non-custodial parametric options powered by 1inch Aqua, Uniswap v4, and Chainlink CRE",
+  description: "Non-custodial ETH options: 1inch Aqua, Uniswap, Chainlink CRE, The Graph; agent market makers on a Bloxchain leash, logged to Hedera",
   icons: { icon: "/smile-icon.svg" },
 };
 

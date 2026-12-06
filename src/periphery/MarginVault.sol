@@ -21,6 +21,7 @@ import { SmilePremiumLib } from "./SmilePremiumLib.sol";
 
 interface IBetaSource {
     function beta() external view returns (int256);
+    function alpha() external view returns (uint256);
 }
 
 /// @notice Opt-in true-margin sibling vault (S13, rung 4 of the capital-
@@ -66,6 +67,7 @@ contract MarginVault is AquaApp, Ownable, ReentrancyGuard {
         uint32 feeBps;
         int256 beta;
         uint16 spotStaleness;
+        uint64 alpha; // smile curvature snapshot, like beta
     }
 
     /// @notice One pooled series per (strike, expiry) so takeovers are
@@ -108,6 +110,8 @@ contract MarginVault is AquaApp, Ownable, ReentrancyGuard {
         uint16 baseSpreadBps;
         uint16 stalenessSpreadBpsPerHour;
         uint64 impactPerUnit;
+        uint16 deviationBps; // F2c: delta-sized floor for a lagging oracle (appended: getter prefix unchanged)
+        uint16 confMulBps;   // F2f: k on the oracle's confidence band (1e4 = 1.0)
     }
 
     bytes32 private constant MARGIN_STRATEGY_TYPE = keccak256("SMILE-MARGIN-1");
@@ -144,6 +148,9 @@ contract MarginVault is AquaApp, Ownable, ReentrancyGuard {
     uint16 public defaultBaseSpreadBps;
     uint16 public defaultStalenessSpreadBpsPerHour;
     uint64 public defaultImpactPerUnit;
+    /// @notice F2c/F2f defaults snapshotted into new ranges (see {setOracleSpreadDefaults}).
+    uint16 public defaultDeviationBps;
+    uint16 public defaultConfMulBps = 10_000;
 
     /// @notice Fills must leave at least this long to expiry, so a margin
     /// call has a grace period and an auction before settlement.
@@ -242,6 +249,7 @@ contract MarginVault is AquaApp, Ownable, ReentrancyGuard {
     error NotFinalized();
     error AlreadyFinalized();
     error NotAllSettled();
+    error StalenessTooLong();
 
     event RangeOpened(
         uint256 indexed authId,
@@ -341,6 +349,19 @@ contract MarginVault is AquaApp, Ownable, ReentrancyGuard {
         protocolFeeBps = feeBps_;
     }
 
+    /// @notice Max age (seconds) of the oracle answer a premium quote accepts,
+    /// snapshotted into each range at creation: it applies to ranges created
+    /// afterwards, existing ones keep theirs (same rule as
+    /// AquaCollateralVault.setMaxSpotStaleness; 0 disables the check). Behind
+    /// a Pyth pull oracle this is the pick-off bound, since the taker picks
+    /// which signed update to post; this vault stays on Chainlink because
+    /// {markSpot} needs round history. The mark has its own rule
+    /// ({MARK_STALE_AFTER}). Must fit the uint16 snapshot.
+    function setMaxSpotStaleness(uint256 maxSpotStaleness_) external onlyOwner {
+        require(maxSpotStaleness_ <= type(uint16).max, StalenessTooLong());
+        maxSpotStaleness = maxSpotStaleness_;
+    }
+
     /// @notice R3/R4 + R2 premium defaults snapshotted into NEW ranges.
     function setPricingDefaults(uint16 baseSpreadBps_, uint16 stalenessSpreadBpsPerHour_, uint64 impactPerUnit_)
         external
@@ -350,6 +371,19 @@ contract MarginVault is AquaApp, Ownable, ReentrancyGuard {
         defaultBaseSpreadBps = baseSpreadBps_;
         defaultStalenessSpreadBpsPerHour = stalenessSpreadBpsPerHour_;
         defaultImpactPerUnit = impactPerUnit_;
+    }
+
+    /// @notice F2c/F2f defaults snapshotted into NEW ranges, like the
+    /// spreads; existing ranges keep theirs. Every half-spread is at least
+    /// delta x `deviationBps_` x spot / price (the move a deviation-threshold
+    /// oracle can hide: 50 behind Chainlink ETH/USD, 0 behind fresh Pyth
+    /// prices), plus k x the oracle's confidence band, k = `confMulBps_`
+    /// (1e4 = 1.0, the default; 0 = off; set from F2e's markouts, see
+    /// AquaCollateralVault.setOracleSpreadDefaults).
+    function setOracleSpreadDefaults(uint16 deviationBps_, uint16 confMulBps_) external onlyOwner {
+        require(deviationBps_ <= 2000, "spread too wide");
+        defaultDeviationBps = deviationBps_;
+        defaultConfMulBps = confMulBps_;
     }
 
     function setNotionalCeiling(uint256 ceiling) external onlyOwner {
@@ -405,6 +439,8 @@ contract MarginVault is AquaApp, Ownable, ReentrancyGuard {
         p.baseSpreadBps = defaultBaseSpreadBps;
         p.stalenessSpreadBpsPerHour = defaultStalenessSpreadBpsPerHour;
         p.impactPerUnit = defaultImpactPerUnit;
+        p.deviationBps = defaultDeviationBps;
+        p.confMulBps = defaultConfMulBps;
         Range storage r = ranges[authId];
         r.lp = msg.sender;
         r.strikeMin = strikeMin;
@@ -417,6 +453,7 @@ contract MarginVault is AquaApp, Ownable, ReentrancyGuard {
         r.sigmaMulBps = sigmaMulBps;
         r.feeBps = protocolFeeBps;
         r.beta = hook != address(0) ? IBetaSource(hook).beta() : int256(0);
+        r.alpha = uint64(hook != address(0) ? IBetaSource(hook).alpha() : SmilePremiumLib.ALPHA);
         r.spotStaleness = SafeCast.toUint16(maxSpotStaleness);
         r.strategyHash = keccak256(_strategy(authId));
 
@@ -517,11 +554,14 @@ contract MarginVault is AquaApp, Ownable, ReentrancyGuard {
         t.expiry = r.expiry;
         t.sigmaSource = hook;
         t.beta = r.beta;
+        t.alpha = r.alpha;
         t.sigmaMulBps = r.sigmaMulBps;
         t.baseSpreadBps = p.baseSpreadBps;
         t.stalenessSpreadBpsPerHour = p.stalenessSpreadBpsPerHour;
         t.impactPerUnit = p.impactPerUnit;
         t.isCall = false;
+        t.deviationBps = p.deviationBps;
+        t.confSpreadBps = SmileMath.readConfSpreadBps(address(oracle), p.confMulBps);
         return SmilePremiumLib.quote(t, units, true, usdcDecimals, r.feeBps);
     }
 
