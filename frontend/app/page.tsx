@@ -285,8 +285,15 @@ export default function Home() {
         <div className="flex flex-col items-start gap-0.5 min-w-0">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/smile-icon.svg`} alt="Smile" height={28} className="block" style={{ height: 28 }} />
-          <p className="text-gray-500 text-xs">
-            Non-custodial · 1inch Aqua JIT · Uniswap v4 Hooks · Chainlink CRE
+          {/* What each version is built on, in its version colour (v1 formula, v2 vaults, v3 agents). */}
+          <p className="text-xs">
+            {([
+              [1, "Non-custodial · 1inch Aqua JIT · Uniswap v4 hook · Chainlink CRE"],
+              [2, "The Graph · Circle Arc"],
+              [3, "Bloxchain leash · Hedera HCS · Uniswap V3 hedges on Unichain"],
+            ] as [Version, string][]).map(([v, t], i) => (
+              <span key={v} className={VERSIONS[v].text}>{i > 0 && <span className="text-gray-600"> · </span>}{t}</span>
+            ))}
           </p>
         </div>
 
