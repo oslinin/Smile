@@ -4,7 +4,7 @@
 // Shared by the client (starters) and the server (prompt).
 
 export type TabId =
-  | "story" | "chain" | "income" | "lp-auth" | "spreads" | "margin" | "risk" | "rfq" | "book" | "agents" | "lp-position" | "surface" | "proof";
+  | "story" | "best" | "chain" | "income" | "lp-auth" | "spreads" | "margin" | "risk" | "rfq" | "book" | "agents" | "lp-position" | "surface" | "proof";
 
 export interface TabBriefing {
   label: string;
@@ -80,6 +80,13 @@ export const TABS: Record<TabId, TabBriefing> = {
     docs: ["guide/rfq-rfqvault"],
     suggest: "Explain why a covered call locks nothing extra (the WETH covers every price) and why a partial hedge needs Fix 5's stress tier, using the panel's numbers.",
     starters: ["Why does my book lock less than full collateral?", "What does the stress test check?", "When would a stress book get a margin call?"],
+  },
+  best: {
+    label: "Buy · best price",
+    shows: "One buy screen across every source: the main vault's formula price (SmileQuoteLens scans every LP range on-chain), agents' signed RFQ quotes and agents' Book quotes (read from their quote boards). Each expiry is ranked on its own; prices include fees; the cheapest is marked and one click fills it.",
+    docs: ["guide/rfq-rfqvault"],
+    suggest: "Explain why a taker need not pick a vault (every option token pays the same), why agent quotes can beat the formula (they hedge and know their inventory), and what each source's collateral model is.",
+    starters: ["Why is the agent cheaper than the formula?", "Which vault backs the option I'd buy?", "Is a Book option as safe as a main-vault option?"],
   },
   agents: {
     label: "Agents",

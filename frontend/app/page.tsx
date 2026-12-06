@@ -38,6 +38,7 @@ import { PriceChart } from "@/components/PriceChart";
 import { CopilotPanel } from "@/components/copilot/CopilotPanel";
 import { VolSurface, type SurfaceTrade } from "@/components/VolSurface";
 import { useUniswapSpot } from "@/hooks/useUniswapSpot";
+import { BestPrice } from "@/components/BestPrice";
 import { useState, useEffect, useRef } from "react";
 
 type Eth = { request: (a: unknown) => Promise<unknown> };
@@ -160,7 +161,8 @@ export default function Home() {
   const [proposal, setProposal] = useState<{ legs: Omit<Leg, "id">[]; key: number } | null>(null);
   const [builderLegs, setBuilderLegs] = useState<Leg[]>([]);
   const [surfaceTrade, setSurfaceTrade] = useState<SurfaceTrade | null>(null);
-  const [activeTab, setActiveTab] = useState<"story" | "income" | "lp-auth" | "spreads" | "margin" | "risk" | "rfq" | "book" | "agents" | "chain" | "surface" | "lp-position" | "proof">("story");
+  const [showV2, setShowV2] = useState(false); // the v2 vaults tab group starts collapsed
+  const [activeTab, setActiveTab] = useState<"story" | "best" | "income" | "lp-auth" | "spreads" | "margin" | "risk" | "rfq" | "book" | "agents" | "chain" | "surface" | "lp-position" | "proof">("story");
   // The builder's "Sell spread" button prefills the Spreads form and jumps to it.
   const [spreadPrefill, setSpreadPrefill] = useState<{ isCall: boolean; k1: number; k2: number; units: number; key: number } | null>(null);
   // The copilot's prepare_* cards switch to the form they prefill.
@@ -254,20 +256,27 @@ export default function Home() {
     return () => window.removeEventListener("click", close);
   }, [walletOpen]);
 
+  // Tabs grouped by the job a visitor came to do. A taker buys (Buy · best price compares
+  // every vault; Option Chain is the main vault alone); an LP provides liquidity in one of
+  // three ways (formula range, an agent quoting for their range, or a margined book); and
+  // everyone can watch. Spreads and Margin are the v2 vaults: the Book vault's worst-case
+  // rule (Fix 4) and portfolio margin (Fix 5) cover what they do, so they sit in a
+  // collapsed group, still reachable for the v2 receipts.
   const TABS = [
-    { id: "story",        label: "Overview", v: 2 },
-    { id: "chain",        label: "Trade", v: 1 },
-    { id: "income",       label: "Earn · One-Click", v: 1 },
-    { id: "lp-auth",      label: "Earn · Write a Range", v: 1 },
-    { id: "spreads",      label: "Spreads", v: 2 },
-    { id: "margin",       label: "Margin", v: 2 },
-    { id: "risk",         label: "Risk Monitor", v: 2 },
-    { id: "rfq",          label: "RFQ", v: 2 },
-    { id: "book",         label: "Book", v: 3 },
-    { id: "agents",       label: "Agents", v: 3 },
-    { id: "lp-position",  label: "My Positions", v: 1 },
-    { id: "surface",      label: "Vol Surface", v: 1 },
-    { id: "proof",        label: "Receipts", v: 1 },
+    { id: "story",        label: "Overview", v: 2, group: "" },
+    { id: "best",         label: "Buy · best price", v: 3, group: "Buy" },
+    { id: "chain",        label: "Option Chain (main vault)", v: 1, group: "Buy" },
+    { id: "income",       label: "Earn · One-Click", v: 1, group: "Provide liquidity" },
+    { id: "lp-auth",      label: "Earn · Write a Range", v: 1, group: "Provide liquidity" },
+    { id: "rfq",          label: "RFQ (agent quotes your range)", v: 2, group: "Provide liquidity" },
+    { id: "book",         label: "Book (portfolio margin)", v: 3, group: "Provide liquidity" },
+    { id: "agents",       label: "Agents", v: 3, group: "Watch" },
+    { id: "risk",         label: "Risk Monitor", v: 2, group: "Watch" },
+    { id: "lp-position",  label: "My Positions", v: 1, group: "Watch" },
+    { id: "surface",      label: "Vol Surface", v: 1, group: "Watch" },
+    { id: "proof",        label: "Receipts", v: 1, group: "Watch" },
+    { id: "spreads",      label: "Spreads", v: 2, group: "v2 vaults" },
+    { id: "margin",       label: "Margin (puts)", v: 2, group: "v2 vaults" },
   ] as const;
 
   return (
@@ -453,10 +462,13 @@ export default function Home() {
         </div>
 
         {/* Tab bar — wraps on narrow screens instead of overflowing */}
-        <div className="flex flex-wrap gap-1 border-b border-gray-800">
-          {TABS.map((tab) => (
+        <div className="flex flex-wrap gap-1 border-b border-gray-800 items-end">
+          {TABS.filter((tab) => tab.group !== "v2 vaults" || showV2 || activeTab === tab.id).map((tab, i, shown) => (
+            <span key={tab.id} className="flex items-end">
+            {tab.group && tab.group !== shown[i - 1]?.group && (
+              <span className="ml-3 mr-1 mb-2.5 text-[10px] uppercase tracking-widest text-gray-600">{tab.group}</span>
+            )}
             <button
-              key={tab.id}
               onClick={() => setActiveTab(tab.id)}
               className={`px-4 py-2 text-xs font-semibold tracking-wide transition-colors whitespace-nowrap border-b-2 -mb-px ${
                 activeTab === tab.id
@@ -467,7 +479,11 @@ export default function Home() {
               <span className={`inline-block w-1.5 h-1.5 rounded-full mr-1.5 align-middle ${VERSIONS[tab.v as Version].dot}`} />
               {tab.label}
             </button>
+            </span>
           ))}
+          <button onClick={() => setShowV2((v) => !v)} className="ml-2 mb-2 text-[10px] text-gray-500 hover:text-gray-300 underline">
+            {showV2 ? "hide v2 vaults" : "v2 vaults (Spreads, Margin)"}
+          </button>
           <div className="ml-auto self-center flex gap-3 text-[10px] text-gray-500 pr-1">
             {([1, 2, 3] as Version[]).map((v) => (
               <span key={v}><span className={`inline-block w-1.5 h-1.5 rounded-full mr-1 align-middle ${VERSIONS[v].dot}`} />{VERSIONS[v].label}</span>
@@ -476,8 +492,11 @@ export default function Home() {
         </div>
 
         {/* Tab panels */}
+        {activeTab === "best" && <BestPrice spot={spotPrice ?? 3420} />}
+
         {activeTab === "story" && (
-          <section>
+          <section className="space-y-4">
+            <WhichVault onGo={setActiveTab} />
             <Story spot={spotPrice ?? 3420} onGo={setActiveTab} />
           </section>
         )}
@@ -589,5 +608,39 @@ export default function Home() {
         }}
       />
     </main>
+  );
+}
+
+// Overview's first card: which vault is for whom. The vaults are rungs of one ladder,
+// set by how much collateral backs a short and who sets the price; a taker never has to
+// choose (Buy · best price compares them all).
+function WhichVault({ onGo }: { onGo: (t: "best" | "income" | "rfq" | "book") => void }) {
+  const rows: { who: string; vault: string; how: string; tab: "income" | "rfq" | "book" }[] = [
+    { who: "Passive LP", vault: "Main vault", how: "Set a strike range; takers pay the formula price. Collateral stays in your wallet until a fill pulls it (Aqua).", tab: "income" },
+    { who: "LP who lets an agent price", vault: "RFQ", how: "An agent signs quotes for your range under limits you set (Bloxchain leash: floor, quote life, daily cap). Collateral still stays in your wallet.", tab: "rfq" },
+    { who: "Writer or agent running a hedged book", vault: "Book", how: "Options and ETH held in the vault together; only the book's worst case is locked (Fix 4), or a stress test with hedges counted (Fix 5, portfolio margin).", tab: "book" },
+  ];
+  return (
+    <div className="rounded-xl border border-gray-800 bg-gray-900/40 p-4 space-y-3">
+      <div>
+        <h2 className="text-white font-semibold">Which vault?</h2>
+        <p className="text-xs text-gray-400 mt-1">
+          <b>Buying?</b> You don&apos;t choose: every Smile option pays the same at expiry, and{" "}
+          <button className="text-blue-400 hover:underline" onClick={() => onGo("best")}>Buy · best price</button> compares every vault and fills the cheapest.
+          <b> Writing?</b> Pick by how much you want to manage and how much collateral you want locked:
+        </p>
+      </div>
+      <table className="w-full text-xs">
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.vault} className="border-t border-gray-800">
+              <td className="py-2 pr-3 text-gray-300 w-56">{r.who}</td>
+              <td className="py-2 pr-3"><button className="text-blue-400 hover:underline font-semibold" onClick={() => onGo(r.tab)}>{r.vault}</button></td>
+              <td className="py-2 text-gray-400">{r.how}</td>
+            </tr>))}
+        </tbody>
+      </table>
+      <p className="text-[10px] text-gray-500">Spreads and Margin (puts) are the v2 vaults; the Book vault&apos;s rules now cover both. They are under &quot;v2 vaults&quot; in the tab bar.</p>
+    </div>
   );
 }
