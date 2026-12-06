@@ -38,13 +38,14 @@ export const DEPLOYMENTS: Record<number, Deployment> = {
       { label: "Uniswap V3 SwapRouter02 (official)", address: "0xd1AAE39293221B77B0C71fBD6dCb7Ea29Bb5B166" },
     ],
     demo: [
-      { label: "agent A opens and ships its RfqVault range", hash: "0xed753bd286958861456624b6b8138ea568fd85fbf2c21d69cf6d9f1df9fa2548" },
-      { label: "taker fills A's signed quote · 1 × 3000 call", hash: "0x81bf4af6ba7ebc0b4fcd9465e2ed3fd87fa0f3dba5f114e2edae161a51cb5a93", note: "$271.28 incl. the 1% fee" },
-      { label: "A hedges on Uniswap V3 · buys 0.5445 WETH", hash: "0x37be3e4024fcf488718e14ef11ef8f947df829b58fbbbdfd8b7ccbcf855333ef", note: "official SwapRouter02, our 0.05% pool" },
-      { label: "taker sells into B's signed bid (A6a)", hash: "0x765e55480f99174a4269f598408d51fcde0a60c55e9abea35ba8e1e9fb28bc0f", note: "$278.91, fee-free: $7.64 between two models" },
-      { label: "B shorts 0.5468 ETH (Aave stand-in, Uniswap sell)", hash: "0x367e4eb1114d2bc880a13a20f3bba126c781c3a9e56fc64d8fd27f7e2520a6c8" },
-      { label: "agent C sells from a stress-margin book (Fix 5)", hash: "0xfc6a61807444b8caa38ece79b40c21b995a300be0dfdcb0de7090ec43a9b7b11" },
-      { label: "C hedges inside the book on Uniswap V3", hash: "0xc51450bbcba7f9a89103420bdec03b2738c2d4d8b715d5d9e18479125efd7e44" },
+      { label: "taker fills A's signed quote \u00b7 1 \u00d7 3000 call", hash: "0x310a35bd415513809e8406795952c5cd0c324c26ad51306f4a466d5dffd17016", note: "$271.28" },
+      { label: "A hedges: buys 0.5445 ETH", hash: "0xc65270e2ebdcb62d1b41ff5b6edb0fbd3b7969390055b867f3356ebda34c634e", note: "Uniswap V3" },
+      { label: "taker sells into B's signed bid (A6a)", hash: "0x9213f125089c1ab7913faed39b92dc5e1bb4233cc3b5665876f77d760addd221", note: "$278.91, fee-free" },
+      { label: "B hedges: sells 0.5468 ETH", hash: "0x937c6077628a698d238830daba10c2789aecf8d71e6f367d44e0ff779850117d", note: "borrowed on the Aave stand-in, sold on Uniswap V3" },
+      { label: "agent C sells from a stress-margin book \u00b7 1 \u00d7 3000 call", hash: "0x2f7261dd57e55370c810db49c8b7c270e368d15cd1993a126aecd698567cc75e", note: "$268.56" },
+      { label: "C hedges inside the book: buys 0.5445 ETH", hash: "0xe47b06d3158b383316b650bb82f0398db7188486759ad80702783d3f9274b1f6", note: "Uniswap V3" },
+      { label: "taker fills B's signed quote \u00b7 1 \u00d7 3200 call", hash: "0x934a9f9d54b4f503bbd40c7ddbec3835ff4b8d79be0c822a4a0fdd1778c7bd1a", note: "$203.11" },
+      { label: "B hedges: buys 0.4380 ETH", hash: "0x89027403d4613c17937309da7254e3b1dc64a5004f5f0f5f92eeb701cfdf7b95", note: "Uniswap V3" },
     ],
   },
   296: {
@@ -68,7 +69,16 @@ export const DEPLOYMENTS: Record<number, Deployment> = {
       { label: "SaucerSwap V2 SwapRouter (0.0.1414040)", address: "0x0000000000000000000000000000000000159398" },
       { label: "SaucerSwap V2 QuoterV2 (0.0.1390002)", address: "0x00000000000000000000000000000000001535b2" },
     ],
-    demo: [], // HEDERA_DEMO
+    demo: [
+      { label: "taker fills A's signed quote \u00b7 1 \u00d7 3000 call", hash: "0xf0e6edbfb9ac5f7a1dc5bbde2a513e6d50e24572b7e2cc7ad7cba3ff1f9fe24a", note: "$271.27" },
+      { label: "A hedges: buys 0.5445 ETH", hash: "0x267c4f58ecc714e85298dcbe44b46f907ed1d08ea51e9159769dcde56066c52f", note: "stand-in router, after SaucerSwap quoted no ETH pool" },
+      { label: "taker sells into B's signed bid (A6a)", hash: "0x01f9dce9695a204955bf357fddde47d5b9ff27ae65577bf5da8907e287041067", note: "$278.91, fee-free" },
+      { label: "B hedges: sells 0.5468 ETH", hash: "0x0b430c0d547acc7cd57612e04f9bf87ec343befd50abc9cf246c29dbd80528bd", note: "borrowed on the Aave stand-in, sold on stand-in router, after SaucerSwap quoted no ETH pool" },
+      { label: "agent C sells from a stress-margin book \u00b7 1 \u00d7 3000 call", hash: "0x3579d65e9383023c529f795ae0b0d2debeb07c8733afb05fb3cf23c596ae7c7f", note: "$268.55" },
+      { label: "C hedges inside the book: buys 0.5445 ETH", hash: "0x4670331a9e360c9a51e1e430274ae1f569bd56c7da7439ca79edfbd3d8b94461", note: "BookVault.swap on the stand-in router" },
+      { label: "taker fills B's signed quote \u00b7 1 \u00d7 3200 call", hash: "0x5de40f771b1e6c2d1a269d4de943605d621f21933f2795b0625db613229d867e", note: "$203.10" },
+      { label: "B hedges: buys 0.4380 ETH", hash: "0x0506c81d716957d6d5edd2d262ad9a555afae7c032e31220142666e8bd5c63c5", note: "stand-in router, after SaucerSwap quoted no ETH pool" },
+    ], // HEDERA_DEMO
   },
   11155111: {
     chainId: 11155111,

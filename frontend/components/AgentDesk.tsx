@@ -33,8 +33,15 @@ async function fromLocal(): Promise<Rec[]> {
 }
 
 async function fromHedera(): Promise<Rec[]> {
-  const r = await fetch(`${MIRROR}/api/v1/topics/${TOPIC}/messages?order=desc&limit=100`);
-  const { messages = [] } = (await r.json()) as { messages?: { message: string; chunk_info?: { total?: number } }[] };
+  // The topic carries every chain's runs: read the newest 400 records (4 pages), then filter by chain.
+  type Page = { messages?: { message: string; chunk_info?: { total?: number } }[]; links?: { next?: string | null } };
+  const messages: NonNullable<Page["messages"]> = [];
+  let next: string | null | undefined = `/api/v1/topics/${TOPIC}/messages?order=desc&limit=100`;
+  for (let i = 0; i < 4 && next; i++) {
+    const page = (await (await fetch(`${MIRROR}${next}`)).json()) as Page;
+    messages.push(...(page.messages ?? []));
+    next = page.links?.next;
+  }
   // ponytail: chunked (>1 KB) messages are skipped; reassemble by initial_transaction_id if long records matter
   return messages.flatMap((m) => {
     if ((m.chunk_info?.total ?? 1) > 1) return [];

@@ -55,16 +55,20 @@ Explorer: [sepolia.uniscan.xyz](https://sepolia.uniscan.xyz). Env file: [deploym
 
 The two-agent demo on this deployment (`DEMO_ADDRESSES=../deployments/unichain-sepolia-1301.env UNISWAP_ROUTER=0xd1AA…B166`), decision log on HCS:
 
+<!-- UNI_RUN -->
 | Step | Transaction |
 |---|---|
-| Taker fills A's signed quote, 1 × 3,000 call, $271.28 with the fee | [0x81bf4af6…5a93](https://sepolia.uniscan.xyz/tx/0x81bf4af6ba7ebc0b4fcd9465e2ed3fd87fa0f3dba5f114e2edae161a51cb5a93) |
-| **A hedges on Uniswap V3**: buys 0.5445 WETH through SwapRouter02 | [0x37be3e40…333ef](https://sepolia.uniscan.xyz/tx/0x37be3e4024fcf488718e14ef11ef8f947df829b58fbbbdfd8b7ccbcf855333ef) |
-| Taker sells into B's signed bid, $278.91, fee-free | [0x765e5548…bc0f](https://sepolia.uniscan.xyz/tx/0x765e55480f99174a4269f598408d51fcde0a60c55e9abea35ba8e1e9fb28bc0f) |
-| B shorts 0.5468 ETH (Aave stand-in borrow, Uniswap sell) | [0x367e4eb1…a6c8](https://sepolia.uniscan.xyz/tx/0x367e4eb1114d2bc880a13a20f3bba126c781c3a9e56fc64d8fd27f7e2520a6c8) |
-| Off-market quote at 68% σ | reverted on-chain: `QuoteBelowFloor` |
-| Agent C sells from a stress book | [0xfc6a6180…7b11](https://sepolia.uniscan.xyz/tx/0xfc6a61807444b8caa38ece79b40c21b995a300be0dfdcb0de7090ec43a9b7b11) |
-| **C hedges inside the book on Uniswap V3** | [0xc51450bb…7e44](https://sepolia.uniscan.xyz/tx/0xc51450bbcba7f9a89103420bdec03b2738c2d4d8b715d5d9e18479125efd7e44) |
-| Markouts five minutes on, spot +2% | A −$32.90 (spread 0.60% → 0.70%), B +$37.98 |
+| taker fills A's signed quote · 1 × 3000 call: $271.28 | [0x310a35bd…7016](https://sepolia.uniscan.xyz/tx/0x310a35bd415513809e8406795952c5cd0c324c26ad51306f4a466d5dffd17016) |
+| A hedges: buys 0.5445 ETH: Uniswap V3 | [0xc65270e2…634e](https://sepolia.uniscan.xyz/tx/0xc65270e2ebdcb62d1b41ff5b6edb0fbd3b7969390055b867f3356ebda34c634e) |
+| taker sells into B's signed bid (A6a): $278.91, fee-free | [0x9213f125…d221](https://sepolia.uniscan.xyz/tx/0x9213f125089c1ab7913faed39b92dc5e1bb4233cc3b5665876f77d760addd221) |
+| B hedges: sells 0.5468 ETH: borrowed on the Aave stand-in, sold on Uniswap V3 | [0x937c6077…117d](https://sepolia.uniscan.xyz/tx/0x937c6077628a698d238830daba10c2789aecf8d71e6f367d44e0ff779850117d) |
+| agent C sells from a stress-margin book · 1 × 3000 call: $268.56 | [0x2f7261dd…c75e](https://sepolia.uniscan.xyz/tx/0x2f7261dd57e55370c810db49c8b7c270e368d15cd1993a126aecd698567cc75e) |
+| C hedges inside the book: buys 0.5445 ETH: Uniswap V3 | [0xe47b06d3…b1f6](https://sepolia.uniscan.xyz/tx/0xe47b06d3158b383316b650bb82f0398db7188486759ad80702783d3f9274b1f6) |
+| taker fills B's signed quote · 1 × 3200 call: $203.11 | [0x934a9f9d…bd1a](https://sepolia.uniscan.xyz/tx/0x934a9f9d54b4f503bbd40c7ddbec3835ff4b8d79be0c822a4a0fdd1778c7bd1a) |
+| B hedges: buys 0.4380 ETH: Uniswap V3 | [0x89027403…7b95](https://sepolia.uniscan.xyz/tx/0x89027403d4613c17937309da7254e3b1dc64a5004f5f0f5f92eeb701cfdf7b95) |
+<!-- /UNI_RUN -->
+
+Also in the run: an off-market quote at 68% σ reverted on-chain with `QuoteBelowFloor`; five minutes on, with spot up 2%, A marked its sale −$32.90 and widened its spread 0.60% → 0.70%, B marked its bid fill +$37.98. The agents' logs: [deployments/runs/](../deployments/runs/).
 
 Why not Sepolia: Sepolia now charges about 1,600 gas per byte of deployed code (200 before) and caps a transaction at 16.7M gas, so RfqVault (27.6M) and the main vault (~39M) cannot deploy there. They take 3.9M on Unichain Sepolia. Sepolia keeps running the v2 contracts.
 
@@ -88,7 +92,22 @@ Explorer: [hashscan.io/testnet](https://hashscan.io/testnet). Env file: [deploym
 
 **SaucerSwap, honestly.** The agents quote SaucerSwap V2 before every hedge (`agents/lib/venues.mjs`) and route there when the quote clears the oracle-based minimum. On testnet that never happens: SaucerSwap has no ETH pool, and its factory accepts only native Hedera (HTS) tokens, so a pool of our mock WETH/USDC is refused (`INVALID_TOKEN_ID`). Each check is logged, to HCS too ("SaucerSwap has no pool for this pair"), and the hedge runs on the stand-in router. The live quote path works: 10 USDC → 6.94 HBAR on SaucerSwap's USDC/HBAR pool.
 
-HEDERA_DEMO_TABLE
+The two-agent demo on this deployment (`DEMO_ADDRESSES=../deployments/hedera-testnet-296.env`), every record on HCS:
+
+<!-- HEDERA_RUN -->
+| Step | Transaction |
+|---|---|
+| taker fills A's signed quote · 1 × 3000 call: $271.27 | [0xf0e6edbf…e24a](https://hashscan.io/testnet/transaction/0xf0e6edbfb9ac5f7a1dc5bbde2a513e6d50e24572b7e2cc7ad7cba3ff1f9fe24a) |
+| A hedges: buys 0.5445 ETH: stand-in router, after SaucerSwap quoted no ETH pool | [0x267c4f58…c52f](https://hashscan.io/testnet/transaction/0x267c4f58ecc714e85298dcbe44b46f907ed1d08ea51e9159769dcde56066c52f) |
+| taker sells into B's signed bid (A6a): $278.91, fee-free | [0x01f9dce9…1067](https://hashscan.io/testnet/transaction/0x01f9dce9695a204955bf357fddde47d5b9ff27ae65577bf5da8907e287041067) |
+| B hedges: sells 0.5468 ETH: borrowed on the Aave stand-in, sold on stand-in router, after SaucerSwap quoted no ETH pool | [0x0b430c0d…28bd](https://hashscan.io/testnet/transaction/0x0b430c0d547acc7cd57612e04f9bf87ec343befd50abc9cf246c29dbd80528bd) |
+| agent C sells from a stress-margin book · 1 × 3000 call: $268.55 | [0x3579d65e…7c7f](https://hashscan.io/testnet/transaction/0x3579d65e9383023c529f795ae0b0d2debeb07c8733afb05fb3cf23c596ae7c7f) |
+| C hedges inside the book: buys 0.5445 ETH: BookVault.swap on the stand-in router | [0x4670331a…4461](https://hashscan.io/testnet/transaction/0x4670331a9e360c9a51e1e430274ae1f569bd56c7da7439ca79edfbd3d8b94461) |
+| taker fills B's signed quote · 1 × 3200 call: $203.10 | [0x5de40f77…867e](https://hashscan.io/testnet/transaction/0x5de40f771b1e6c2d1a269d4de943605d621f21933f2795b0625db613229d867e) |
+| B hedges: buys 0.4380 ETH: stand-in router, after SaucerSwap quoted no ETH pool | [0x0506c81d…63c5](https://hashscan.io/testnet/transaction/0x0506c81d716957d6d5edd2d262ad9a555afae7c032e31220142666e8bd5c63c5) |
+<!-- /HEDERA_RUN -->
+
+Also in the run: SaucerSwap was quoted before each hedge and logged "no pool for this pair" each time; the off-market quote reverted with `QuoteBelowFloor`; markouts A −$32.89, B +$37.98; agent C sold from a stress book and hedged inside it, cutting its stress loss from $696.93 to $241.67. (In an earlier run C missed its fill because Hashio's reads trail consensus: limitation AM13.)
 
 ## Run it yourself
 

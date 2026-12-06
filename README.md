@@ -915,7 +915,7 @@ so the browser can `fetch()` the JSON; the script handles that. Stop it with
 
 | Chain | What runs there | Hedge venue |
 |---|---|---|
-| **Unichain Sepolia** (1301) | This tree's full stack, calibrated; the two-agent demo ran end to end | **Uniswap V3**: our WETH/USDC pool [0x59Da…AD18](https://sepolia.uniscan.xyz/address/0x59Da6655a09c974395a326fefebB9a011633AD18) on the official factory, swaps through SwapRouter02 ([A's hedge](https://sepolia.uniscan.xyz/tx/0x37be3e4024fcf488718e14ef11ef8f947df829b58fbbbdfd8b7ccbcf855333ef)) |
+| **Unichain Sepolia** (1301) | This tree's full stack, calibrated; the two-agent demo ran end to end | **Uniswap V3**: our WETH/USDC pool [0x59Da…AD18](https://sepolia.uniscan.xyz/address/0x59Da6655a09c974395a326fefebB9a011633AD18) on the official factory, swaps through SwapRouter02 ([A's hedge](https://sepolia.uniscan.xyz/tx/0xc65270e2ebdcb62d1b41ff5b6edb0fbd3b7969390055b867f3356ebda34c634e)) |
 | **Hedera testnet** (296) | This tree's full stack, calibrated; decision log on HCS topic [0.0.11746620](https://hashscan.io/testnet/topic/0.0.11746620) | **SaucerSwap V2**, quoted before every hedge; its testnet has no ETH pool and takes only HTS tokens, so the hedge falls back to the stand-in and the log says why |
 | Anvil (`./local.sh`) | Everything, with 100 seeded trades | Local stand-in |
 

@@ -13,6 +13,7 @@ At Agentic Markets we built **agent market makers** that price and hedge like a 
 
 - **Repo:** https://github.com/oslinin/Smile, branch `AgenticMarkets2026`.
 - **Event work:** everything after `45418f4`, the commit the branch was cut from: 53 commits and about 16,800 lines across 124 files (lockfiles excluded).
+- **v3 on testnets:** [v3-updates.md](v3-updates.md): Unichain Sepolia (agents hedge on real Uniswap V3) and Hedera testnet (SaucerSwap venue, HCS log), every address and demo transaction as a link.
 - **Video script:** [video-script-agentic-markets.md](video-script-agentic-markets.md) (5:00: vision, the agents, the sponsors).
 - **Plan:** [version 1](plans/2026-12-04-agentic-markets.md) (the goals, Fixes 1 to 6 and agent items A1 to A6) and [version 2](plans/2026-12-05-agentic-markets-v2.md) (the working log). This document is the outcome.
 
@@ -96,11 +97,7 @@ Bloxchain's guard checks only the target and the selector, never prices. So the 
 
 **Pitch.** An agent trading with other people's money should leave an audit trail nobody can edit. Every decision-log line of both agents is mirrored byte for byte to a Hedera Consensus Service topic: quotes, fills, hedges, model views and rejections. Posting is queued and serial, so topic order is log order. It never blocks or throws into the agent.
 
-**Hedera testnet run** (December 5, before A6a). The two-agent demo ran on Hedera testnet with `DeployAgents.s.sol`, 15 transactions:
-
-- RfqVault: `0x94327A2d3bb1C0a645db48838c825b5B5c76dd7b`
-- BookVault: `0x7cf95e7cb3aff6439e21ad5a82cd860672f08f2e`
-- Decision log: **topic [0.0.11746620](https://hashscan.io/testnet/topic/0.0.11746620)**, 34 records posted, 0 failed.
+**Hedera testnet, December 6.** The full current stack is deployed on Hedera testnet (56 HBAR) and the two-agent demo ran end to end on it: fills, bids, hedges, the on-chain `QuoteBelowFloor` rejection and the markouts. Before every hedge the agents quote **SaucerSwap V2** (Hedera's Uniswap V3 fork); its testnet has no ETH pool, so each check logs "no pool" and the hedge uses the stand-in. Every record of this run, and of the Unichain Sepolia run, is on **topic [0.0.11746620](https://hashscan.io/testnet/topic/0.0.11746620)**, tagged with its chain id. Addresses and transactions: [v3-updates.md](v3-updates.md). (An earlier run on December 5, before A6a, used `DeployAgents.s.sol`: RfqVault `0x94327A2d…dd7b`, 34 records.)
 
 **Code.** `agents/lib/hcs.mjs` · `agents/test/hcs.test.mjs` · `script/DeployAgents.s.sol`.
 
@@ -109,7 +106,7 @@ Bloxchain's guard checks only the target and the selector, never prices. So the 
 | Piece | In the demos |
 |---|---|
 | Bloxchain | Real: the official mainnet deployment on a fork. The forge tests use a test double |
-| Uniswap | Stand-in (`DemoSwapRouter`). The real SwapRouter02 hedge legs pass on a fork (`demo/fork-hedge.mjs`) |
+| Uniswap | **Real on Unichain Sepolia**: our WETH/USDC pool on the official V3 factory; A, B and C hedge through the official SwapRouter02. Stand-in (`DemoSwapRouter`) on Anvil and Hedera |
 | SaucerSwap (Hedera) | Real testnet contracts, quoted before every hedge on chain 296 (`agents/lib/venues.mjs`). Its testnet has no ETH pool and takes only HTS tokens, so the agent logs "no pool" (to HCS too) and hedges on the stand-in. USDC/HBAR quotes live (10 USDC → 6.93 HBAR) |
 | Aave | Stand-in (`DemoAavePool`). The real Aave V3 short leg fails: USDC's LTV is 0 on mainnet |
 | Oracle | A settable mock feed, so the demo can move spot |
@@ -123,9 +120,9 @@ Bloxchain's guard checks only the target and the selector, never prices. So the 
 
 Numbered AM1 onwards, in the style of [limitations.md](limitations.md) (L1 to L15, which cover versions 1 and 2).
 
-### AM1. The testnets run the old code
+### AM1. Version 3 runs on Unichain Sepolia and Hedera, on mock tokens
 
-Sepolia and Arc run the version 2 contracts: the old premium formula, no calibrated α, no BookVault. Black-Scholes, calibration, Fixes 2 to 5, A5a and A6a run on Anvil, on a mainnet fork, and (before A6a) on Hedera testnet. The frontend reads whichever version a chain has. The Book tab has no address on Sepolia or Arc, so it is Anvil-only for now.
+Version 3 is deployed on Unichain Sepolia and Hedera testnet ([v3-updates.md](v3-updates.md)) with mock WETH/USDC and a settable oracle, so the demo can move spot; neither has a subgraph (the app reads event logs from the deployment block). Sepolia and Arc still run version 2: Sepolia now charges about 1,600 gas per byte of deployed code and caps a transaction at 16.7M gas, which the v3 vaults (RfqVault 27.6M, main vault ~39M) exceed.
 
 ### AM2. Stand-ins for Uniswap, Aave, the oracle and the tokens
 
@@ -172,6 +169,10 @@ The A5a flow runs against the official contracts on a mainnet fork; Sepolia (whe
 ### AM12. Not built
 
 Gamma and vega hedging with options; Hyperliquid perps; x402 data purchases; ERC-8004 identity; agent pay at settlement; hosting the agents (they run as local Node processes).
+
+### AM13. Hedera's relay trails consensus
+
+Hashio answers reads from a mirror node a few seconds behind consensus. `send()` re-simulates and deployments wait for code, but in the first December 6 Hedera run agent C scanned for its book fill before the fill was visible, so it never hedged that sale (the rerun caught it). A longer poll, or reading fills from the transaction receipt, fixes it.
 
 ## Verify
 
