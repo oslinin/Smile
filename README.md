@@ -913,6 +913,14 @@ so the browser can `fetch()` the JSON; the script handles that. Stop it with
 
 **Smile v3.** What changed, every v3 address as a link and the on-chain demo receipts: **[docs/v3-updates.md](docs/v3-updates.md)**. Outcome and limitations: [docs/submission-agentic-markets.md](docs/submission-agentic-markets.md).
 
+### Uniswap integration (where to verify it)
+
+Uniswap developer feedback: **[FEEDBACK.md](FEEDBACK.md)**.
+
+- **Agents hedge on the Uniswap V3 AMM** through the official SwapRouter02: the swap is [`agents/mm.mjs#L362`](agents/mm.mjs#L362) (`exactInputSingle`, ABI at [`agents/lib/chain.mjs#L78`](agents/lib/chain.mjs#L78)). On Unichain Sepolia it trades our WETH/USDC 0.05% pool [0x59Da…AD18](https://sepolia.uniscan.xyz/address/0x59Da6655a09c974395a326fefebB9a011633AD18) on the official factory via SwapRouter02 [0xd1AA…B166](https://sepolia.uniscan.xyz/address/0xd1AAE39293221B77B0C71fBD6dCb7Ea29Bb5B166); a live hedge: [0xc652…634e](https://sepolia.uniscan.xyz/tx/0xc65270e2ebdcb62d1b41ff5b6edb0fbd3b7969390055b867f3356ebda34c634e).
+- **The vol surface is a v4 hook:** [`src/hooks/OptionPricingHook.sol#L23`](src/hooks/OptionPricingHook.sol#L23) implements `IHooks`; every vault reads `sigmaFor()` and the calibrator calls `calibrate()`; `beforeSwap` (L167) vetoes mispriced trades and `afterSwap` (L200) moves the surface. On the testnets it is deployed standalone (no live v4 pool yet; see FEEDBACK.md).
+- **Pool upkeep between demo runs:** [`agents/scripts/recenter-pool.mjs`](agents/scripts/recenter-pool.mjs) re-centres the pool with full-range V3 math.
+
 | Chain | What runs there | Hedge venue |
 |---|---|---|
 | **Sepolia** (11155111) | This tree's full stack, calibrated; the two-agent demo; **the Leash**: an LP's range owned by a Bloxchain account ([0x6Cc41440…5078](https://sepolia.etherscan.io/address/0x6Cc41440566861E8B43142cf673f156348f55078), official factory), agent A signing through its role | **Uniswap V3**: our pool [0x0989e281…7b3a](https://sepolia.etherscan.io/address/0x0989e2815afD8fc1edAd7B2FEE53f1f9df747b3a) on the official factory, SwapRouter02 |
