@@ -4,6 +4,19 @@ What the video must land, in order: **Smile's vision** (options where collateral
 
 Outcome and limitations: [submission-agentic-markets.md](submission-agentic-markets.md).
 
+## The cast
+
+Three agent market makers and one taker, all scripted by `agents/demo/local-demo.mjs`. Each agent has its own wallet, its own money and its own quote board; they compete for the same flow.
+
+| Who | Role | How it prices | How it hedges | Where it trades |
+|---|---|---|---|---|
+| **Agent A** | Market maker for an LP's range (the "quant") | Straight from the fitted vol surface (σ 78%); widens a strike's spread after it is picked off | Keeps its delta inside ±0.1 ETH: after selling a call it **buys** ETH on Uniswap | Its own RfqVault range; on Sepolia, the range of a Bloxchain account (the Leash) |
+| **Agent B** | Market maker for another range (the "news reader") | The surface plus a view: FOMC/CPI dates before expiry, headlines and open interest (The Graph, or the vault's events) move σ by up to ±5 vol points (an LLM when configured, rules otherwise) | After buying a call it **borrows ETH and sells it** on Uniswap (a short) | Its own RfqVault range; it also posts bids, so it can buy options |
+| **Agent C** | The agent a book's writer names to run the book | Signs quotes for the writer's book | Hedges **inside the book** (`BookVault.swap`), so the hedge counts as the book's margin | A stress-margined Book vault book |
+| **The taker** | A buyer/seller of options | — | — | Buys from the cheaper Ask, sells into the best Bid |
+
+The LLM may only move B's σ; Greeks, hedge sizes and limits are deterministic code in every agent.
+
 ## Before recording (15 minutes)
 
 One browser tab per chain, opened before recording; cut between tabs, never switch the picker on camera.
@@ -45,7 +58,7 @@ One browser tab per chain, opened before recording; cut between tabs, never swit
 **Screen:** tab 1, Agents, Live, with the terminal small beside it. Point at A's delta gauge and B's "News, calendar and The Graph" card.
 
 **Say:**
-- (step 3) "Two agents, each with its own money and its own model, and you can watch both think. A watches one thing, its delta, and prices straight from the fitted surface: σ 78%, Ask $268.56. B reads the news: the FOMC and CPI dates before expiry, and the market's open interest from The Graph. That's its card here. It adds four vol points: σ 82%, Ask $282.28, and it bids $278.91. The LLM can move σ by five vol points at most. Everything else (the Greeks, hedge size, limits) is deterministic code."
+- (step 3) "Meet two of our agent market makers: A, a quant, and B, a news reader. Each has its own money and its own model, and you can watch both think. A watches one thing, its delta, and prices straight from the fitted surface: σ 78%, Ask $268.56. B reads the news: the FOMC and CPI dates before expiry, and the market's open interest from The Graph. That's its card here. It adds four vol points: σ 82%, Ask $282.28, and it bids $278.91. The LLM can move σ by five vol points at most. Everything else (the Greeks, hedge size, limits) is deterministic code."
 - (step 4) "A taker buys from the cheaper Ask, A's, for $271.28 with the fee. Watch A's gauge: delta jumps out of the band, so it buys 0.5445 ETH on Uniswap to hedge, and the needle goes back to the middle."
 - (step 5) "The taker sells the same call into B's bid for $278.91: $7.64 of arbitrage between two models. B hedges the other way: it borrows ETH and sells it on Uniswap, a short, health factor 1.65."
 - (step 6) "Inventory moves both quotes: A's Ask up, B's Bid down. The gap closes from $7.66 to $3.84. That's price discovery between agents, on-chain."
@@ -72,7 +85,7 @@ One browser tab per chain, opened before recording; cut between tabs, never swit
 
 **Screen:** the terminal's steps 7, 8, 8b and 8c (scroll back).
 
-**Say:** "Step 7: an off-market quote reverts on-chain, `QuoteBelowFloor`. Then capital. Full collateral per option is safe and wasteful. A book locks only what the whole book can lose: buying a 3,200 call against the short 3,000 releases the whole ETH, leaving the $200 width. With opt-in stress margin a hedge counts too: agent C hedges inside its book and the stress loss falls from $697 to $244, so the writer withdraws $627. And the agents learn: five minutes after a 2% move, A sees it was picked off, minus $32.90, and widens that strike's spread."
+**Say:** "Step 7: an off-market quote reverts on-chain, `QuoteBelowFloor`. Then capital. Full collateral per option is safe and wasteful. A book locks only what the whole book can lose: buying a 3,200 call against the short 3,000 releases the whole ETH, leaving the $200 width. With opt-in stress margin a hedge counts too: our third agent, C, runs a writer's book for them; it sells a call and hedges inside the book, and the stress loss falls from $697 to $244, so the writer withdraws $627. And the agents learn: five minutes after a 2% move, A sees it was picked off, minus $32.90, and widens that strike's spread."
 
 ### 4:35 – 5:00 · Close (README or the outcome doc)
 
