@@ -385,6 +385,9 @@ async function main() {
     const free = Math.floor(Math.min(s1.usdc, s1.minEq - s1.buf) * 1e6) - 1;
     await send(writer, { address: sbook, abi: SBOOK_ABI, functionName: "withdraw", args: [BigInt(expiry), BigInt(free), 0n] });
     const s2 = await stressView();
+    // Logged so the app's agent-C card can show the margin story (and it is mirrored to HCS).
+    C.log.write("margin", { stressBefore: +s0.loss.toFixed(2), stressAfter: +s1.loss.toFixed(2), withdrew: +(free / 1e6).toFixed(2), room: +(s1.minEq - s1.buf).toFixed(2), backedWeth: +s2.weth.toFixed(4), backedUsdc: +s2.usdc.toFixed(2), fullCover: 3000, status: s2.status,
+      reason: `hedge inside the book cut the stress loss ${usd(s0.loss)} -> ${usd(s1.loss)}; the writer withdrew ${usd(free / 1e6)}` });
     console.log(`  the writer withdraws ${usd(free / 1e6)}: one short call now backed by ${s2.weth.toFixed(4)} WETH + ${usd(s2.usdc)} USDC (${usd(s2.weth * 3000 + s2.usdc)}), ${s2.status}; Fix 4's full cover would lock 1 WETH (${usd(3000)})`);
 
     await step("8c", "Learning: five minutes on, spot is up 2%; each agent marks its fills to market");

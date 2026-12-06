@@ -113,6 +113,24 @@ function HedgePosition({ held, debt, recs }: { held?: number; debt?: number; rec
   );
 }
 
+// Agent C's book, margined by the stress test: the hedge sits inside the book, so it lowers the
+// stress loss the vault asks the writer to cover, and the writer can withdraw the difference.
+function BookMargin({ m }: { m: Rec }) {
+  const before = Number(m.stressBefore), after = Number(m.stressAfter), full = Number(m.fullCover);
+  const bar = (v: number, c: string) => <div className={`h-2 rounded ${c}`} style={{ width: `${Math.max(2, (v / full) * 100)}%` }} />;
+  return (
+    <div className="rounded border border-fuchsia-900/60 p-2 text-xs space-y-1">
+      <div className="flex justify-between"><span className="text-gray-400">Book margin (stress test: spot ±30%, σ ±10 pts)</span><span className="text-emerald-400">{String(m.status)}</span></div>
+      <div className="grid grid-cols-[130px_1fr_70px] gap-2 items-center">
+        <span className="text-gray-500">full cover, 1 WETH</span>{bar(full, "bg-gray-600")}<span className="font-mono text-right">${full.toLocaleString()}</span>
+        <span className="text-gray-500">stress loss, unhedged</span>{bar(before, "bg-amber-600")}<span className="font-mono text-right">${before.toFixed(0)}</span>
+        <span className="text-gray-500">after the in-book hedge</span>{bar(after, "bg-fuchsia-500")}<span className="font-mono text-right">${after.toFixed(0)}</span>
+      </div>
+      <div className="text-gray-400">The hedge is held inside the book, so the vault counts it. The writer withdrew all <span className="text-white">${Number(m.withdrew).toFixed(0)}</span> of the book&apos;s free cash{m.room !== undefined && <> (the margin rule allowed ~${Number(m.room).toFixed(0)}; the rest of the book is the WETH hedge, which stays)</>}; the short call is now backed by {Number(m.backedWeth).toFixed(4)} WETH + ${Number(m.backedUsdc).toFixed(0)} USDC.</div>
+    </div>
+  );
+}
+
 function AgentCard({ name, recs }: { name: string; recs: Rec[] }) {
   const surface = last(recs, "surface"), model = last(recs, "model"), oi = last(recs, "oi");
   const risk = last(recs, "risk"), held = last(recs, "hedge_state"), hedge = last(recs, "hedge"), venue = last(recs, "venue");
@@ -125,6 +143,7 @@ function AgentCard({ name, recs }: { name: string; recs: Rec[] }) {
   const reader = views.length > 0 || !!model || !!oi;
   const inBook = recs.some((r) => String(r.reason ?? "").startsWith("book "));
   const hedges = recs.filter((r) => r.type === "hedge");
+  const margin = last(recs, "margin"); // agent C: the book's stress loss before / after its in-book hedge
 
   const greeks = (
     <div className="space-y-2">
@@ -139,6 +158,7 @@ function AgentCard({ name, recs }: { name: string; recs: Rec[] }) {
         <Stat label="held / borrowed" value={`${n(held?.held, 4)} / ${n(held?.debt, 4)}`} hint="WETH held by the hedge account / borrowed on Aave" />
       </div>
       <HedgePosition held={held?.held as number | undefined} debt={held?.debt as number | undefined} recs={recs} />
+      {margin && <BookMargin m={margin} />}
       {risk && <p className="text-xs text-gray-300">Decision: <span className="text-amber-200">{risk.reason}</span></p>}
       {!reader && hedges.map((h, i) => <p key={i} className="text-xs text-gray-400">Hedge: {h.reason}{Array.isArray(h.txs) && h.txs.length ? ` · ${h.txs.length} tx` : ""}</p>)}
       {reader && hedge && <p className="text-xs text-gray-400">Last hedge: {hedge.reason}</p>}

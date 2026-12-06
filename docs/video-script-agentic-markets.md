@@ -81,9 +81,9 @@ Everything runs on the VPS; you watch and record from your laptop.
 
 ### 3:55 – 4:35 · Capital that works (the terminal: demo steps 7 to 8c)
 
-**Screen:** the terminal's steps 7, 8, 8b and 8c (scroll back).
+**Screen:** tab 1, Agents: agent C's card (below A and B), its **Book margin** box: full cover $3,000 vs the stress loss unhedged ($697) vs after the in-book hedge ($244), and "the writer withdrew all $627 of the book's free cash". For steps 7 and 8, A's feed shows the `QuoteBelowFloor` rejection; the terminal has step 8's capital-relief lines.
 
-**Say:** "Step 7: an off-market quote reverts on-chain, `QuoteBelowFloor`. Then capital. Full collateral per option is safe and wasteful. A book locks only what the whole book can lose: buying a 3,200 call against the short 3,000 releases the whole ETH, leaving the $200 width. With opt-in stress margin a hedge counts too: our third agent, C, runs a writer's book for them; it sells a call and hedges inside the book, and the stress loss falls from $697 to $244, so the writer withdraws $627. And the agents learn: five minutes after a 2% move, A sees it was picked off, minus $32.90, and widens that strike's spread."
+**Say:** "Step 7: an off-market quote reverts on-chain, `QuoteBelowFloor`. Then capital. Full collateral per option is safe and wasteful. A book locks only what the whole book can lose: buying a 3,200 call against the short 3,000 releases the whole ETH, leaving the $200 width. With opt-in stress margin a hedge counts too: our third agent, C, runs a writer's book for them; it sells a call and hedges inside the book, and the stress loss falls from $697 to $244, so the writer takes out all $627 of the book's cash; the WETH hedge stays. And the agents learn: five minutes after a 2% move, A sees it was picked off, minus $32.90, and widens that strike's spread."
 
 ### 4:35 – 5:00 · Close (README or the outcome doc)
 
