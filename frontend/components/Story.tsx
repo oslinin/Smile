@@ -10,8 +10,10 @@ import { useEffect, useState } from "react";
 import { CONTRACTS } from "@/config/wagmi";
 import { DEPLOYMENTS } from "@/lib/deployments";
 import { explorerTxUrl, explorerAddressUrl } from "@/lib/explorer";
+import { normCdf } from "@/lib/options";
+import { VersionBadge, type Version } from "@/lib/versions";
 
-type TabId = "income" | "lp-auth" | "spreads" | "margin" | "rfq" | "chain" | "surface" | "lp-position" | "proof";
+type TabId = "income" | "lp-auth" | "spreads" | "margin" | "rfq" | "book" | "chain" | "surface" | "lp-position" | "proof";
 
 const ZERO = "0x0000000000000000000000000000000000000000" as `0x${string}`;
 const ZERO_BI = BigInt(0);
@@ -31,8 +33,8 @@ const BACKSTOP_ABI = [{ name: "totalAssets", type: "function", stateMutability: 
 const usd0 = (n: number) => `$${n.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
 const usdc = (v: bigint | undefined, d = 0) => v === undefined ? "…" : `${(Number(v) / 1e6).toLocaleString(undefined, { maximumFractionDigits: d })} USDC`;
 
-function Rung({ title, sub, value, max, color, note, cta, onCta, tone }: {
-  title: string; sub: string; value: number; max: number; color: string; note: string; cta: string; onCta: () => void; tone?: "old" | "new";
+function Rung({ title, sub, value, max, color, note, cta, onCta, v }: {
+  title: string; sub: string; value: number; max: number; color: string; note: string; cta: string; onCta: () => void; v: Version;
 }) {
   const [w, setW] = useState(0);
   useEffect(() => { const t = setTimeout(() => setW(max > 0 ? Math.max(2, (value / max) * 100) : 0), 50); return () => clearTimeout(t); }, [value, max]);
@@ -41,7 +43,7 @@ function Rung({ title, sub, value, max, color, note, cta, onCta, tone }: {
       <div>
         <div className="text-white text-sm font-semibold flex items-center gap-2">
           {title}
-          {tone === "new" && <span className="text-[10px] px-1.5 py-0.5 rounded bg-green-900/60 text-green-300 border border-green-800">new</span>}
+          <VersionBadge v={v} />
         </div>
         <div className="text-gray-500 text-xs">{sub}</div>
       </div>
@@ -66,6 +68,24 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
       {hint && <div className="text-gray-500 text-[11px]">{hint}</div>}
     </div>
   );
+}
+
+// Black-Scholes put (r = 0), the same model the vaults price with.
+function bsPut(s: number, k: number, t: number, sigma: number): number {
+  if (t <= 0) return Math.max(k - s, 0);
+  const d1 = (Math.log(s / k) + (sigma * sigma / 2) * t) / (sigma * Math.sqrt(t));
+  return k * normCdf(-(d1 - sigma * Math.sqrt(t))) - s * normCdf(-d1);
+}
+
+// What StressBookVault (Fix 5) asks a book holding one short put to keep: it marks the book
+// at seven spots (spot × 0.7 … 1.3) and two vols (σ ∓ 10 pts) and needs the worst equity to
+// stay above a 2%-of-notional buffer. The defaults mirror the contract (stressSigma 80%,
+// volShift 10 pts, bufferBps 200); a book snapshots them when it opts in.
+function stressLockForPut(spot: number, k: number, tYears: number, sigma = 0.8, shift = 0.1, bufferBps = 200): number {
+  let worst = 0;
+  for (let i = 0; i < 7; i++) for (const sg of [Math.max(sigma - shift, 0.05), sigma + shift])
+    worst = Math.max(worst, bsPut(spot * (0.7 + 0.1 * i), k, tYears, sg));
+  return worst + (spot * bufferBps) / 1e4;
 }
 
 export function Story({ spot, onGo }: { spot: number; onGo: (tab: TabId) => void }) {
@@ -105,11 +125,17 @@ export function Story({ spot, onGo }: { spot: number; onGo: (tab: TabId) => void
   const ranges = [n(0), n(1), n(2), n(3)];
   const totalRanges = ranges.some((x) => x !== undefined) ? ranges.reduce<bigint>((a, b) => a + (b ?? ZERO_BI), ZERO_BI) : undefined;
 
+  // One rung per way Smile lets a writer back the same put, top (most collateral) to bottom.
+  // v1 = the formula vault, v2 = EthOnline's sibling vaults, v3 = Agentic Markets. Book rungs
+  // are what the vault's rule asks for that position; the stress figure assumes 30 days.
+  const stressLock = stressLockForPut(spot, k, 30 / 365);
   const ladder = [
-    { title: "Naked put", sub: "the main vault · cash-secured", value: k, note: `${usd0(k)} USDC locked per unit`, color: "bg-blue-700", cta: "Trade", tab: "chain" as TabId, tone: "old" as const },
-    { title: "Credit spread", sub: `SpreadVault · ${usd0(k)}/${usd0(k2)}${chainId === 5042002 ? " · calls cash-settled in USDC too" : ""}`, value: k2 - k, note: `${usd0(k2 - k)} USDC — the true max loss, ${(k / (k2 - k)).toFixed(0)}× less`, color: "bg-green-600", cta: "Spreads", tab: "spreads" as TabId, tone: "new" as const },
-    { title: "Margined put", sub: "MarginVault · opt-in, IM off the worst-of-hour mark", value: imUsd, note: `${usd0(imUsd)} USDC initial margin — ${(k / Math.max(imUsd, 1)).toFixed(1)}× less, liquidation-backed`, color: "bg-emerald-600", cta: "Margin", tab: "margin" as TabId, tone: "new" as const },
-    { title: "Signed quote", sub: "RfqVault · LP-signed price, same collateral rules", value: k, note: "any price the LP signs — the custody model never changes", color: "bg-teal-700", cta: "RFQ", tab: "rfq" as TabId, tone: "new" as const },
+    { title: "Naked put", sub: "main vault · cash-secured, pulled just in time from your wallet", value: k, note: `${usd0(k)} USDC per unit`, color: "bg-sky-700", cta: "Trade", tab: "chain" as TabId, v: 1 as Version },
+    { title: "Credit spread", sub: `SpreadVault · ${usd0(k)}/${usd0(k2)}${chainId === 5042002 ? " · calls cash-settled in USDC too" : ""}`, value: k2 - k, note: `${usd0(k2 - k)} USDC — the true max loss, ${(k / (k2 - k)).toFixed(0)}× less`, color: "bg-amber-600", cta: "Spreads", tab: "spreads" as TabId, v: 2 as Version },
+    { title: "Margined put", sub: "MarginVault · opt-in, IM off the worst-of-hour mark", value: imUsd, note: `${usd0(imUsd)} USDC initial margin — ${(k / Math.max(imUsd, 1)).toFixed(1)}× less, liquidation-backed`, color: "bg-amber-600", cta: "Margin", tab: "margin" as TabId, v: 2 as Version },
+    { title: "Agent-quoted put", sub: "RfqVault · an agent signs the price under your Bloxchain leash (floor, quote life, daily cap)", value: k, note: `${usd0(k)} USDC — the agent sets the price, never the collateral; it can't move funds`, color: "bg-fuchsia-800", cta: "RFQ", tab: "rfq" as TabId, v: 3 as Version },
+    { title: "Put in a book", sub: `BookVault (Fix 4) · locks the whole book's worst case: here with a long ${usd0(k - (k2 - k))} put beside it`, value: k2 - k, note: `${usd0(k2 - k)} USDC — any mix of legs and ETH, one worst case; a written option always pays`, color: "bg-fuchsia-700", cta: "Book", tab: "book" as TabId, v: 3 as Version },
+    { title: "Stress-margined put", sub: "StressBookVault (Fix 5) · opt-in; marked at spot ±30% and σ ±10 pts; hedges count", value: stressLock, note: `${usd0(stressLock)} USDC for the naked put — ${(k / Math.max(stressLock, 1)).toFixed(1)}× less; a takeover backs a failing book`, color: "bg-fuchsia-600", cta: "Book", tab: "book" as TabId, v: 3 as Version },
   ];
 
   return (
@@ -121,9 +147,9 @@ export function Story({ spot, onGo }: { spot: number; onGo: (tab: TabId) => void
             <h1 className="text-2xl md:text-3xl font-bold text-white leading-tight">Options where the collateral never leaves your wallet until it has to.</h1>
             <p className="text-gray-400 mt-3 text-sm md:text-base">
               Smile prices ETH options on-chain and pulls a writer&apos;s collateral <em>just in time</em> through 1inch Aqua — at the fill, not at deposit.
-              EthOnline 2026 added three sibling vaults on the same registry: spreads that escrow only their true max loss, opt-in margin with a
-              liquidation waterfall, and LP-signed RFQ quotes — plus a Graph subgraph and deployments on Sepolia and Circle&apos;s Arc.
-              On Arc the whole venue runs in USDC — premiums, collateral, spreads, margin, gas — and ETH is only the price being traded.
+              v2 added spread, margin and RFQ vaults. v3 made the price fair (Black-Scholes on a
+              calibrated surface), added books that lock only their worst case or a stress test, and agent market makers that quote, hedge on
+              Uniswap and stay on a Bloxchain leash, with every decision on Hedera. Live on Unichain Sepolia, Sepolia and Hedera testnet.
             </p>
           </div>
           <div className="rounded-xl border border-gray-700 bg-gray-950/60 p-4 min-w-[220px]">
@@ -142,8 +168,12 @@ export function Story({ spot, onGo }: { spot: number; onGo: (tab: TabId) => void
           <h2 className="text-white font-semibold">What a writer locks for one {usd0(k)} put</h2>
           <span className="text-gray-500 text-xs">live from the connected chain · spot {usd0(spot)}{mark && mark[0] > ZERO_BI ? ` · margin mark ${usd0(Number(mark[0]) / 1e18)}` : ""}</span>
         </div>
-        {ladder.map((r) => <Rung key={r.title} title={r.title} sub={r.sub} value={r.value} max={k} color={r.color} note={r.note} cta={r.cta} onCta={() => onGo(r.tab)} tone={r.tone} />)}
-        <p className="text-gray-500 text-xs mt-3">Same premium surface on every rung (the SwapVM opcode and its Uniswap v4 hook); only the collateral rule changes. Blue was there on Sept 5; green is the continuation track.</p>
+        {ladder.map((r) => <Rung key={r.title} title={r.title} sub={r.sub} value={r.value} max={k} color={r.color} note={r.note} cta={r.cta} onCta={() => onGo(r.tab)} v={r.v} />)}
+        <p className="text-gray-500 text-xs mt-3">
+          Same fair price on every rung (Black-Scholes on the calibrated surface the pricing hook holds); only the collateral rule changes, and the buyer&apos;s
+          option pays the same whichever rung wrote it. The Book rungs are v3: the stress figure is what StressBookVault&apos;s own test asks of a 30-day naked
+          put (σ 80%, 2% buffer); hedges held in the book lower it further.
+        </p>
       </div>
 
       {/* Live counters */}

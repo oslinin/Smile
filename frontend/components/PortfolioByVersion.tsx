@@ -1,7 +1,7 @@
 "use client";
 
 // My Positions, v2 and v3 sections: what the connected wallet has written in
-// the EthOnline vaults (Spread, Margin, RFQ ranges) and in Fix 4/5 books.
+// the v2 spread, margin and RFQ vaults and in Fix 4/5 books.
 // The v1 section (main vault) is LPDashboard. Colours: lib/versions.tsx.
 
 import { useEffect, useState, type ReactNode } from "react";
@@ -77,7 +77,7 @@ export function PortfolioByVersion() {
   const none = <p className="text-xs text-gray-500">Nothing written from this wallet.</p>;
   return (
     <>
-      <Section v={2} title="Spreads, margin and RFQ ranges (EthOnline vaults)">
+      <Section v={2} title="Spread, margin and RFQ ranges">
         {spreads.length + margin.length + rfq.length === 0 && none}
         {spreads.map(({ id, r }) => <Row key={`s${id}`} left={`Spread #${id} · ${KIND[r[1]] ?? "structure"}`} right={`exp ${date(r[2])} · ${r[4] ? "active" : "closed"}`} />)}
         {margin.map(({ id, r }) => <Row key={`m${id}`} left={`Margin range #${id} · ${usd(r[1])}–${usd(r[2])}`} right={`exp ${date(r[3])}`} />)}
