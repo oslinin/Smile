@@ -10,10 +10,12 @@ Three agent market makers and one taker, all scripted by `agents/demo/local-demo
 
 | Who | Role | How it prices | How it hedges | Where it trades |
 |---|---|---|---|---|
-| **Agent A** | Market maker for an LP's range (the "quant") | Straight from the fitted vol surface (σ 78%); widens a strike's spread after it is picked off | Keeps its delta inside ±0.1 ETH: after selling a call it **buys** ETH on Uniswap | Its own RfqVault range; on Sepolia, the range of a Bloxchain account (the Leash) |
-| **Agent B** | Market maker for another range (the "news reader") | The surface plus a view: FOMC/CPI dates before expiry, headlines and open interest (The Graph, or the vault's events) move σ by up to ±5 vol points (an LLM when configured, rules otherwise) | After buying a call it **borrows ETH and sells it** on Uniswap (a short) | Its own RfqVault range; it also posts bids, so it can buy options |
-| **Agent C** | The agent a book's writer names to run the book | Signs quotes for the writer's book | Hedges **inside the book** (`BookVault.swap`), so the hedge counts as the book's margin | A stress-margined Book vault book |
+| **Agent A** | Market maker for an LP's range (the "quant") | Straight from the fitted vol surface (σ 78%); widens a strike's spread after it is picked off | Keeps its delta inside ±0.1 ETH: after selling / buying a call it **buys / sells** ETH on Uniswap | Its own RfqVault range; on Sepolia, the range of a Bloxchain account (the Leash) |
+| **Agent B** | Market maker for another range (the "news reader") | The surface plus a view: FOMC/CPI dates before expiry, headlines and open interest (The Graph, or the vault's events) move σ by up to ±5 vol points (an LLM when configured, rules otherwise) | Same ±0.1 ETH band: after buying / selling a call it **sells / buys** ETH on Uniswap (selling beyond what it holds means borrowing ETH first: a short) | Its own RfqVault range |
+| **Agent C** | The agent a book's writer names to run the book | Signs quotes for the writer's book | Same band, but the swaps (buy / sell ETH) happen **inside the book** (`BookVault.swap`), so the hedge counts as the book's margin | A stress-margined Book vault book |
 | **The taker** | A buyer/seller of options | — | — | Buys from the cheaper Ask, sells into the best Bid |
+
+Every agent can both sell calls (it posts Asks) and buy them (it posts Bids, paid from its LP's USDC; `bids: true`). In this run A only posts Asks and B posts both, so the taker buys from A and sells to B, and the two hedge in opposite directions. B also hedges both ways within the run: it sells ETH after buying the call, then buys some back when spot rises 2% (step 8c).
 
 The LLM may only move B's σ; Greeks, hedge sizes and limits are deterministic code in every agent.
 
