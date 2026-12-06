@@ -21,25 +21,21 @@ The LLM may only move B's σ; Greeks, hedge sizes and limits are deterministic c
 
 ## Before recording (15 minutes)
 
-One browser tab per chain, opened before recording; cut between tabs, never switch the picker on camera.
+Everything runs on the VPS; you watch and record from your laptop.
 
-1. **App on Unichain (tab 1):** `cd frontend && npm run dev`, open http://localhost:3000, network picker on **Unichain Sepolia** (the header says "agents hedge on Uniswap V3"), **Agents** tab, source **Live** (reads this machine's agent logs every 2 s; "Hedera topic" also works, about 10 s behind).
-2. **Re-centre the pool, then the live run (terminal):** every run leaves the agents net long about 1 ETH from our pool (+0.3%), and after a couple of takes A's first hedge fails "Too little received". Before **every** take:
-   ```sh
-   cd agents && sh link-viem.sh && set -a && . ../.env.sepolia && set +a
-   RPC_URL=https://unichain-sepolia-rpc.publicnode.com CHAIN_ID=1301 KEY=$PRIVATE_KEY \
-     ADDRESSES=../deployments/unichain-sepolia-1301.env \
-     POOL=0x59Da6655a09c974395a326fefebB9a011633AD18 ROUTER=0xd1AAE39293221B77B0C71fBD6dCb7Ea29Bb5B166 \
-     node scripts/recenter-pool.mjs
-   HEDERA_KEY=… HCS_TOPIC=0.0.11746620 DEMO_RPC=https://unichain-sepolia-rpc.publicnode.com DEMO_CHAIN_ID=1301 \
-     DEMO_KEY=$PRIVATE_KEY DEMO_GAS_EACH=0.003 DEMO_ADDRESSES=../deployments/unichain-sepolia-1301.env \
-     UNISWAP_ROUTER=0xd1AAE39293221B77B0C71fBD6dCb7Ea29Bb5B166 DEMO_PAUSE=5 npm run demo
-   ```
-   (`HEDERA_KEY` is `DEMO_KEY` from `~/.config/smile/hedera-testnet.env`.) A take costs about 0.00002 Unichain ETH; the deployer has 0.033.
-3. **The Leash on Sepolia (tab 2):** a second app tab, picker on **Sepolia**, **Agents** tab: the Leash panel is at the top. Its buttons send real Sepolia transactions (each takes 15–40 s; cut the waits). Budget: the floor only ratchets up within a day and the daily cap is 5 fills (UTC day), so rehearse with "Revoke / Re-grant" and the stale quote (neither uses the cap), and press "Tighten" at most once on camera. Fallback: `npm run demo:blox` (mainnet fork).
-4. **Hedera (tab 3):** https://hashscan.io/testnet/topic/0.0.11746620. The live run's records arrive here tagged chain 1301; the Hedera run's records (SaucerSwap checks) are further down, tagged 296. Open one `venue` message from the Hedera run in advance.
-5. **Uniswap (tab 4):** after the take, click the sell / hedge transaction in an agent's hedge-position box to open uniscan (or the earlier hedge: https://sepolia.uniscan.xyz/tx/0xc65270e2ebdcb62d1b41ff5b6edb0fbd3b7969390055b867f3356ebda34c634e).
-6. Terminal font large (16 pt+), browser zoom 110%, close everything else.
+**Terminals (on the VPS, over SSH):**
+
+- **Terminal A: the app.** `cd ~/projects/Smile/frontend && npm run dev` (skip it if it is already running: `curl -s localhost:3000 >/dev/null && echo up`).
+- **Terminal B: the live run, one command per take.** `~/projects/Smile/agents/demo/take.sh`. It re-centres our Uniswap pool (every run drifts it about 0.3%, and after a couple of takes A's first hedge would fail "Too little received"), then runs the two-agent demo on Unichain Sepolia with a 5 s pause per step, mirrored to the Hedera topic. It reads the keys itself. For a quick rehearsal without pauses: `DEMO_PAUSE=0 ~/projects/Smile/agents/demo/take.sh` (about 100 s). A take costs about 0.00002 Unichain ETH; the deployer has 0.033.
+
+**On your laptop:** `ssh -N -L 3000:localhost:3000 ubuntu@<vps>` and leave it running; the app is then on http://localhost:3000. Don't connect MetaMask (nothing in the demo needs a wallet, and a connected wallet makes the tabs share one chain). Open these tabs before recording and cut between them; set each tab's network picker once and don't reload it:
+
+1. **Tab 1, the app on Unichain:** network picker on **Unichain Sepolia** (the header says "agents hedge on Uniswap V3"), **Agents** tab, source **Live** (reads the VPS's agent logs every 2 s).
+2. **Terminal B** beside tab 1, font 16 pt+.
+3. **Tab 2, the Leash on Sepolia:** http://localhost:3000 again, picker on **Sepolia**, **Agents** tab: the Leash panel is at the top. Its buttons send real Sepolia transactions (each takes 15–40 s; cut the waits). Budget: the floor only ratchets up within a day and the daily cap is 5 fills (UTC day), so rehearse with "Revoke / Re-grant" and the stale quote (neither uses the cap), and press "Tighten" at most once on camera. Fallback: `cd ~/projects/Smile/agents && npm run demo:blox` (mainnet fork).
+4. **Tab 3, Hedera:** https://hashscan.io/testnet/topic/0.0.11746620. The live run's records arrive here tagged chain 1301; the Hedera run's records (SaucerSwap checks) are further down, tagged 296. Open one `venue` message from the Hedera run in advance.
+5. **Tab 4, Uniswap:** after the take, click the sell / hedge transaction in an agent's hedge-position box to open uniscan (or the earlier hedge: https://sepolia.uniscan.xyz/tx/0xc65270e2ebdcb62d1b41ff5b6edb0fbd3b7969390055b867f3356ebda34c634e).
+6. Browser zoom 110%; close everything else.
 
 ## The run
 
@@ -111,8 +107,8 @@ One browser tab per chain, opened before recording; cut between tabs, never swit
 
 ## If something goes wrong
 
-- **A's first hedge fails "Too little received":** the pool drifted from earlier takes; run `scripts/recenter-pool.mjs` (Before recording, step 2) and retake.
-- **A step stalls on Unichain's public RPC:** the run retries reads and resends; if it stops, re-centre and retake (98 s per take).
+- **A's first hedge fails "Too little received":** the pool drifted from earlier takes; just run `take.sh` again (it re-centres first).
+- **A step stalls on Unichain's public RPC:** the run retries reads and resends; stale-nonce collisions are resubmitted automatically; if a take still stops, run `take.sh` again.
 
 - **A quote fails `QuoteExpired` in the app:** the stack predates commit `ab1194e`; restart `./local.sh`.
 - **`demo:blox` can't reach the fork RPC:** set `FORK_URL` to another mainnet RPC, or cut in the recorded output.

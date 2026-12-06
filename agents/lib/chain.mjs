@@ -125,13 +125,28 @@ export function makeClients(rpcUrl, chainId, privateKey) {
 /** Send a contract write and wait for it; throws on revert. */
 // SEND_RETRIES: on relays whose eth_call trails consensus (Hedera's Hashio
 // reads a mirror node), re-simulate a few times so a just-mined approve is seen.
+/**
+ * A load-balanced public RPC can hand out a stale pending nonce (a node behind the last tx), so a
+ * send collides with the previous one: "replacement transaction underpriced" / "nonce too low".
+ * Wait for the node to catch up and resubmit (the tx was never accepted, so nothing is doubled).
+ */
+export async function retryNonce(fn, tries = 6) {
+  for (let i = 0; ; i++) {
+    try { return await fn(); }
+    catch (e) {
+      if (i >= tries || !/underpriced|nonce too low|already known/i.test(String(e?.details ?? e?.message))) throw e;
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+  }
+}
+
 export async function send(clients, args, retries = Number(process.env.SEND_RETRIES ?? 0)) {
   let request;
   for (let i = 0; ; i++) {
     try { const { _resent, ...call } = args; ({ request } = await clients.publicClient.simulateContract({ account: clients.account, ...call })); break; }
     catch (e) { if (i >= retries) throw e; await new Promise((r) => setTimeout(r, 2000)); }
   }
-  const hash = await clients.walletClient.writeContract(request);
+  const hash = await retryNonce(() => clients.walletClient.writeContract(request));
   const receipt = await clients.publicClient.waitForTransactionReceipt({ hash });
   if (receipt.status !== "success") {
     // A lagging node can estimate gas against state the tx needs but it has not seen (an empty

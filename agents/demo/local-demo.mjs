@@ -27,7 +27,7 @@ import { createAgent } from "../mm.mjs";
 import { createModelAdjuster, modelConfigFromEnv } from "../lib/model.mjs";
 import { openInterestSource } from "../lib/oi.mjs";
 import { bestAsk, bestBid, fetchBoard, fillQuote, sellIntoBid } from "../taker.mjs";
-import { AAVE_ABI, AQUA_ABI, ERC20_ABI, ORACLE_ABI, RFQ_ABI, makeClients, send } from "../lib/chain.mjs";
+import { AAVE_ABI, AQUA_ABI, ERC20_ABI, ORACLE_ABI, RFQ_ABI, makeClients, retryNonce, send } from "../lib/chain.mjs";
 import { SAUCERSWAP_TESTNET, saucerQuote } from "../lib/venues.mjs";
 import { createTopic, hashscanTopic, hcsSink, hederaClient, topicSubmitter } from "../lib/hcs.mjs";
 import { bsPrice } from "../lib/pricing.mjs";
@@ -109,7 +109,7 @@ async function deployArtifact(clients, file, name, args, libs = {}) {
       for (const { start, length } of spots) code = code.slice(0, 2 + start * 2) + libs[lib].slice(2).toLowerCase() + code.slice(2 + (start + length) * 2);
     }
   }
-  const hash = await clients.walletClient.deployContract({ abi: art.abi, bytecode: code, args });
+  const hash = await retryNonce(() => clients.walletClient.deployContract({ abi: art.abi, bytecode: code, args }));
   const rc = await clients.publicClient.waitForTransactionReceipt({ hash });
   // Load-balanced RPCs can serve a node that has not seen the block yet; a call simulated there
   // against an empty address "succeeds" with too little gas. Wait until the code is visible.
@@ -155,7 +155,7 @@ async function main() {
       for (let i = 1; i < KEYS.length; i++) {
         const to = makeClients(RPC, CHAIN_ID, KEYS[i]).account.address;
         if ((await deployer.publicClient.getBalance({ address: to })) >= each / 2n) continue;
-        const hash = await deployer.walletClient.sendTransaction({ to, value: each });
+        const hash = await retryNonce(() => deployer.walletClient.sendTransaction({ to, value: each }));
         await deployer.publicClient.waitForTransactionReceipt({ hash });
       }
     }
