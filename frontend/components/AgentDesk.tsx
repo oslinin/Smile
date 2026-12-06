@@ -12,7 +12,7 @@ import { useChainId } from "wagmi";
 import { VersionBadge } from "@/lib/versions";
 import { HEDGE_VENUE } from "@/lib/venues";
 import { CONTRACTS } from "@/config/wagmi";
-import { explorerAddressUrl } from "@/lib/explorer";
+import { explorerAddressUrl, explorerTxUrl } from "@/lib/explorer";
 import { LeashPanel } from "./LeashPanel";
 
 type Rec = { ts: string; agent: string; type: string; reason?: string; [k: string]: unknown };
@@ -77,6 +77,40 @@ function DeltaBand({ delta, band = 0.1 }: { delta?: number; band?: number }) {
   );
 }
 
+// The hedge as a position: long WETH held, or short ETH (WETH borrowed on the Aave stand-in, then sold).
+function HedgePosition({ held, debt, recs }: { held?: number; debt?: number; recs: Rec[] }) {
+  const chainId = useChainId();
+  if (held === undefined && debt === undefined) return null;
+  const h = held ?? 0, d = debt ?? 0, net = h - d;
+  const sellVenue = chainId === 1301 || chainId === 11155111 ? "Uniswap V3" : "the stand-in router";
+  const lastSell = [...recs].reverse().find((r) => r.type === "hedge" && r.action === "sell" && Array.isArray(r.txs));
+  const sellTx = lastSell ? (lastSell.txs as string[]).at(-1) : undefined;
+  const url = sellTx ? explorerTxUrl(chainId, sellTx) : null;
+  const peak = Math.max(0, ...recs.filter((r) => r.type === "hedge" && typeof r.debt === "number").map((r) => (r.debt as number) - ((r.held as number) ?? 0)));
+  const scale = Math.max(h, d, 0.6);
+  return (
+    <div className="rounded border border-gray-800 p-2 text-xs space-y-1">
+      <div className="flex justify-between">
+        <span className="text-gray-500">Hedge position</span>
+        <span className={`font-mono font-semibold ${net < 0 ? "text-rose-300" : net > 0 ? "text-emerald-300" : "text-gray-400"}`}>
+          {net < 0 ? `short ${(-net).toFixed(4)} ETH` : net > 0 ? `long ${net.toFixed(4)} ETH` : "flat"}
+        </span>
+      </div>
+      <div className="flex h-2 rounded bg-gray-800 overflow-hidden">
+        <div className="w-1/2 flex justify-end"><div className="bg-rose-500/70" style={{ width: `${(d / scale) * 100}%` }} /></div>
+        <div className="w-1/2"><div className="h-full bg-emerald-500/70" style={{ width: `${(h / scale) * 100}%` }} /></div>
+      </div>
+      <div className="flex justify-between text-gray-500"><span>borrowed {d.toFixed(4)}</span><span>held {h.toFixed(4)} WETH</span></div>
+      {d > 0 && (
+        <p className="text-gray-300">
+          Short leg: WETH borrowed on Aave (stand-in), sold on {sellVenue}
+          {peak > d + 1e-6 && <> · largest short this run {peak.toFixed(4)} ETH</>}
+          {url && <a className="ml-1.5 text-blue-400 hover:underline" href={url} target="_blank" rel="noopener noreferrer">sell tx ↗</a>}
+        </p>)}
+    </div>
+  );
+}
+
 function AgentCard({ name, recs }: { name: string; recs: Rec[] }) {
   const surface = last(recs, "surface"), model = last(recs, "model"), oi = last(recs, "oi");
   const risk = last(recs, "risk"), held = last(recs, "hedge_state"), hedge = last(recs, "hedge"), venue = last(recs, "venue");
@@ -102,6 +136,7 @@ function AgentCard({ name, recs }: { name: string; recs: Rec[] }) {
         <Stat label="vega ($/vol pt)" value={n(risk?.vega)} />
         <Stat label="held / borrowed" value={`${n(held?.held, 4)} / ${n(held?.debt, 4)}`} hint="WETH held by the hedge account / borrowed on Aave" />
       </div>
+      <HedgePosition held={held?.held as number | undefined} debt={held?.debt as number | undefined} recs={recs} />
       {risk && <p className="text-xs text-gray-300">Decision: <span className="text-amber-200">{risk.reason}</span></p>}
       {!reader && hedges.map((h, i) => <p key={i} className="text-xs text-gray-400">Hedge: {h.reason}{Array.isArray(h.txs) && h.txs.length ? ` · ${h.txs.length} tx` : ""}</p>)}
       {reader && hedge && <p className="text-xs text-gray-400">Last hedge: {hedge.reason}</p>}
