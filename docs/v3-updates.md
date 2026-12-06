@@ -11,7 +11,7 @@ Full outcome, numbers and limitations (AM1 onwards): [submission-agentic-markets
 | Change | What it does |
 |---|---|
 | Fix 1: Black-Scholes | Every pricing path uses one `BlackScholes` library (r = 0), mirrored in the frontend. The old formula charged about 2.5× at the money. |
-| Calibrated surface | `OptionPricingHook.calibrate(σ per expiry, β, α)`, fitted to Deribit; every vault copies β and α into each new range. All eleven fixture strikes within 0.27 vol points. |
+| Calibrated surface | `OptionPricingHook.calibrate(σ per expiry, β, α)`, bootstrapped from Deribit; every vault copies β and α into each new range. All eleven fixture strikes within 0.27 vol points. |
 | Fix 2: oracle defences | Max price age in every vault, a Pyth path, a spread floor sized to what a lagging feed can hide, widening by Pyth's confidence. A markout job and a spread keeper widen the formula's spread after pick-offs. |
 | Fix 3: netting | Identical RfqVault options net against each other. |
 | Fix 4 and 5: books | `BookVault` locks a book's worst case over all prices; `StressBookVault` (opt-in) stress-tests it so a partial hedge counts. Two 3,400 calls lock $1,435.62 instead of $6,840. |

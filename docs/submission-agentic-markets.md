@@ -22,7 +22,7 @@ At Agentic Markets we built **agent market makers** that price and hedge like a 
 Each agent is a Node process (`agents/mm.mjs`) that makes markets with its own money, or with an LP's money under the LP's limits. It:
 
 1. ships its own RfqVault range, or quotes for a Bloxchain account's range as a delegate, or sells from a writer's book;
-2. fits a volatility surface to Deribit ETH option marks;
+2. bootstraps a volatility surface from Deribit ETH option marks;
 3. prices each strike with Black-Scholes, using the same math as the on-chain library, so the two agree to the cent;
 4. signs EIP-712 quotes and bids that live 30 to 60 seconds, and serves them on a quote board;
 5. watches its fills on-chain, tracks its Greeks and the market's open interest;
@@ -39,7 +39,7 @@ See [How the agents decide](../agents/README.md#how-the-agents-decide).
 | Before (`45418f4`) | Built at Agentic Markets |
 |---|---|
 | On-chain premium formula: one standard deviation of the move with linear moneyness damping. About 2.5× Black-Scholes at the money, up to ~200× for short-dated out-of-the-money strikes. | **Fix 1** (`fb62d8e`): Black-Scholes (r = 0) in a `BlackScholes` library shared by every pricing path, mirrored in the frontend. |
-| A fixed smile shape (curvature α = 2); σ per expiry moved only by trades | **Calibrated surface** (`784202e`, `fa08ebb`): `OptionPricingHook.calibrate(σ per expiry, β, α)`. Every vault, the main vault included, copies β and α into each new range. `agents/scripts/calibrate.mjs` fits all three to Deribit and runs on an interval. On the fixture, every strike lands within 0.27 vol points (5.65 with α fixed at 2). |
+| A fixed smile shape (curvature α = 2); σ per expiry moved only by trades | **Calibrated surface** (`784202e`, `fa08ebb`): `OptionPricingHook.calibrate(σ per expiry, β, α)`. Every vault, the main vault included, copies β and α into each new range. `agents/scripts/calibrate.mjs` bootstraps all three from Deribit and runs on an interval. On the fixture, every strike lands within 0.27 vol points (5.65 with α fixed at 2). |
 | Max oracle age only on the main vault | **Fix 2** (`af5cd2f`, `5e55711`): staleness bounds in every vault, a Pyth path, a delta-sized spread floor for a lagging Chainlink feed, widening by Pyth's confidence band, and a markout job. **Spread keeper** (`62bda7f`): widens the formula's spread while its markouts are negative. |
 | RfqVault: only the LP signs, no limits | **A5a** (`56f1a8c`, `cdb00ba`): a Bloxchain-account LP delegates signing to an agent wallet. The LP sets a price floor against the formula, a maximum quote lifetime and a daily fill cap. Loosening a limit goes through the account's 1-day time lock; tightening is instant. |
 | Every short fully collateralized on its own | **Fix 4** (`83b57c6`): `BookVault` locks only a book's worst case over all prices. **Fix 3** (`4251745`): identical RfqVault options net. **Fix 5** (`bf0781c`, opt-in): stress-tested margin, so a partial delta hedge counts. |

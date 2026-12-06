@@ -49,7 +49,7 @@ Everything runs on the VPS; you watch and record from your laptop.
 
 **Screen:** Vol Surface: point at α, β and σ "read from the on-chain hook".
 
-**Say:** "The old formula overcharged at-the-money options about two and a half times. Now every vault prices with Black-Scholes, on a vol surface calibrated to Deribit: all eleven strikes within a third of a vol point. Fair prices remove the old cushion, so each range now carries oracle defences: a maximum price age and a spread sized to what a lagging oracle can hide."
+**Say:** "The old formula overcharged at-the-money options about two and a half times. Now every vault prices with Black-Scholes, on a vol surface bootstrapped from Deribit: all eleven strikes within a third of a vol point. Fair prices remove the old cushion, so each range now carries oracle defences: a maximum price age and a spread sized to what a lagging oracle can hide."
 
 ### 0:50 – 2:05 · Two agents compete, live on Unichain (Agents tab beside the terminal, steps 3 to 6)
 
