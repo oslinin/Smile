@@ -70,6 +70,7 @@ See [How the agents decide](../agents/README.md#how-the-agents-decide).
 
 `./local.sh` deploys everything on Anvil, calibrates the hook, then seeds a 100-trade tape (so the seeded ranges carry the calibrated α, 1.17). Checked with a headless browser and a stand-in wallet:
 
+- **Agents tab (v3):** watch the market makers think, read from their decision logs (live from `agents/logs`, refreshed every 2 s, or from the Hedera topic). Agent A trades off delta: net Δ on a gauge against the ±0.1 ETH band, Γ, vega, its hedge and venue. Agent B reads the FOMC/CPI calendar, headlines and open interest (The Graph's subgraph, or RfqVault events) to shift σ, by the rules or an LLM; each change is a `view` record. Both show their signed quotes (B's bid too), fills, markouts and a decision feed. `DEMO_PAUSE=5 npm run demo` paces the demo for narration.
 - **Book tab (v3):** deposit, opt into stress margin, sell a call by signed quote, fill from another account, withdraw. Two 3,400 calls sold from a stress book lock **$1,435.62 instead of $6,840** of full collateral; withdrawing the free $1,600.30 leaves the stressed equity ($119.91) at the buffer ($119.90). (An earlier stack at a different spot: one call, $733.05 instead of $3,420.)
 - **RFQ tab:** Net a short (Fix 3) and the range's terms: α and β (Fix 1), max oracle age next to the price's current age, spread, lagging-oracle floor and Pyth confidence term (Fix 2).
 - **Vol Surface:** σ per expiry, β and α read from the hook (α 1.170, β −0.127 after calibration).
@@ -109,6 +110,7 @@ Bloxchain's guard checks only the target and the selector, never prices. So the 
 |---|---|
 | Bloxchain | Real: the official mainnet deployment on a fork. The forge tests use a test double |
 | Uniswap | Stand-in (`DemoSwapRouter`). The real SwapRouter02 hedge legs pass on a fork (`demo/fork-hedge.mjs`) |
+| SaucerSwap (Hedera) | Real testnet contracts, quoted before every hedge on chain 296 (`agents/lib/venues.mjs`). Its testnet has no ETH pool and takes only HTS tokens, so the agent logs "no pool" (to HCS too) and hedges on the stand-in. USDC/HBAR quotes live (10 USDC → 6.93 HBAR) |
 | Aave | Stand-in (`DemoAavePool`). The real Aave V3 short leg fails: USDC's LTV is 0 on mainnet |
 | Oracle | A settable mock feed, so the demo can move spot |
 | WETH and USDC | Mocks |

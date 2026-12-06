@@ -282,6 +282,20 @@ Per chain. `RfqVault` is deployed on Arc (recorded fill: 0.688860 USDC versus a 
 
 On Anvil one 3,400 call sold from a stress book locks $733.05 instead of $3,420. Deployed by `./local.sh` only.
 
+<a id="tab-agents"></a>
+## Agents
+
+The agent market makers, read from their decision logs: **Live** (this machine's `agents/logs`, via `/api/agents`, every 2 s) or the **Hedera topic** (mirror node, every 10 s). One card per agent; the layout follows what the agent looks at.
+
+| Element | What it shows | Where it comes from |
+|---|---|---|
+| **Delta gauge**, **net Δ / options Δ / hedge ETH / Γ / vega / held, borrowed** | A's (and C's) book Greeks against the ±0.1 ETH no-trade band, and the hedge account. | `risk`, `hedge_state` records. |
+| **Decision**, **Hedge**, **Venue** | Why it hedged or not; each hedge; the venue check (SaucerSwap on Hedera). | `risk`, `hedge`, `venue` records. |
+| **News, calendar and The Graph** (B) | Per strike: FOMC/CPI dates before expiry, headlines (`AGENT_NEWS`), market and own open interest and its source, the σ shift and whether rules or the LLM set it. | `view`, `model`, `oi` records. |
+| **Quotes** | Latest signed quote per strike: σ, fair, bid (B), ask, Δ. | `quote` records. |
+| **Trades and what they taught it** | Fills, bid fills, markouts and the spread change they caused. | `fill`, `bought`, `markout` records. |
+| **Decision feed** | The last 30 records, newest first. | The log. |
+
 <a id="tab-lp-position"></a>
 ## My Positions
 

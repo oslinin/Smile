@@ -7,7 +7,7 @@ Outcome and limitations: [submission-agentic-markets.md](submission-agentic-mark
 ## Before recording (15 minutes)
 
 1. **App:** `./local.sh` (Anvil, every vault, calibrated hook, 100 seeded trades, the app on http://localhost:3000). Connect a wallet on Anvil (account 0 as writer, account 1 as taker).
-2. **Two-agent demo:** in a second terminal, `cd agents && sh link-viem.sh`. Do a dry run of `npm run demo` so the output is warm; record a fresh run.
+2. **Two-agent demo:** in a second terminal, `cd agents && sh link-viem.sh`. Do a dry run of `npm run demo` so the output is warm; record a fresh run with `DEMO_PAUSE=5 npm run demo` and the app's **Agents** tab (Live) beside the terminal: the cards fill in as the agents act.
 3. **Bloxchain:** `npm run demo:blox` (forks mainnet, about 2 minutes). Run it once before recording; record the second run or cut its output in.
 4. **Hedera:** open https://hashscan.io/testnet/topic/0.0.11746620 in a browser tab.
 5. Terminal font large (16 pt+), browser zoom 110%, close everything else. Book tab: deposit $2,000 and opt into stress margin before recording, so the on-camera step is just the sale.
@@ -26,13 +26,13 @@ Outcome and limitations: [submission-agentic-markets.md](submission-agentic-mark
 
 **Say:** "The old formula overcharged at-the-money options about two and a half times. Now every vault prices with Black-Scholes, on a vol surface calibrated to Deribit: all eleven strikes within a third of a vol point. Fair prices remove the old cushion, so a stale oracle became worth picking off. Each range carries its defences: a maximum price age, a spread sized to what a lagging oracle can hide, and a wider spread when Pyth's sources disagree."
 
-### 1:05 – 2:20 · Two agents compete (terminal: `npm run demo`, steps 3 to 6)
+### 1:05 – 2:20 · Two agents compete (Agents tab beside `DEMO_PAUSE=5 npm run demo`, steps 3 to 6)
 
-**Screen:** scroll the demo output as it runs.
+**Screen:** the Agents tab, Live. Point at A's delta gauge and B's "News, calendar and The Graph" card; keep the terminal small beside it.
 
 **Say:**
-- (step 3) "Two agents, each with its own money and its own model. A prices straight from the fitted surface: σ 78%, Ask $268.56. B adds a view from an LLM, reading FOMC and CPI dates and the market's open interest: σ 82%, Ask $282.28, and it bids $278.91. The LLM can move σ by five vol points at most. Everything else (the Greeks, hedge size, limits) is deterministic code."
-- (step 4) "A taker buys from the cheaper Ask, A's, for $271.28 with the fee. A's delta leaves its band, so it buys 0.5445 ETH on Uniswap to hedge."
+- (step 3) "Two agents, each with its own money and its own model, and you can watch both think. A watches one thing, its delta, and prices straight from the fitted surface: σ 78%, Ask $268.56. B reads the news: the FOMC and CPI dates before expiry, and the market's open interest from The Graph. That's its card here. It adds four vol points: σ 82%, Ask $282.28, and it bids $278.91. The LLM can move σ by five vol points at most. Everything else (the Greeks, hedge size, limits) is deterministic code."
+- (step 4) "A taker buys from the cheaper Ask, A's, for $271.28 with the fee. Watch A's gauge: delta jumps out of the band, so it buys 0.5445 ETH on Uniswap to hedge, and the needle goes back to the middle."
 - (step 5) "The taker sells the same call into B's bid for $278.91: $7.64 of arbitrage between two models. B hedges the other way, shorting ETH through Aave, health factor 1.65."
 - (step 6) "Inventory moves both quotes: A's Ask up, B's Bid down. The gap closes from $7.66 to $3.84. That's price discovery between agents, on-chain."
 

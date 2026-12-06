@@ -2780,6 +2780,48 @@ ETH candles.</p>
 </tr>
 </tbody></table>
 <p>On Anvil one 3,400 call sold from a stress book locks $733.05 instead of $3,420. Deployed by <code>./local.sh</code> only.</p>
+<p><a id="tab-agents"></a></p>
+<h2 id="agents" style="border-left:4px solid #e879f9;padding-left:0.5em">Agents <span style="font-size:0.6em;vertical-align:middle;border:1px solid #e879f9;color:#e879f9;border-radius:4px;padding:1px 6px">v3</span></h2>
+<p>The agent market makers, read from their decision logs: <strong>Live</strong> (this machine&#39;s <code>agents/logs</code>, via <code>/api/agents</code>, every 2 s) or the <strong>Hedera topic</strong> (mirror node, every 10 s). One card per agent; the layout follows what the agent looks at.</p>
+<table>
+<thead>
+<tr>
+<th>Element</th>
+<th>What it shows</th>
+<th>Where it comes from</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Delta gauge</strong>, <strong>net Δ / options Δ / hedge ETH / Γ / vega / held, borrowed</strong></td>
+<td>A&#39;s (and C&#39;s) book Greeks against the ±0.1 ETH no-trade band, and the hedge account.</td>
+<td><code>risk</code>, <code>hedge_state</code> records.</td>
+</tr>
+<tr>
+<td><strong>Decision</strong>, <strong>Hedge</strong>, <strong>Venue</strong></td>
+<td>Why it hedged or not; each hedge; the venue check (SaucerSwap on Hedera).</td>
+<td><code>risk</code>, <code>hedge</code>, <code>venue</code> records.</td>
+</tr>
+<tr>
+<td><strong>News, calendar and The Graph</strong> (B)</td>
+<td>Per strike: FOMC/CPI dates before expiry, headlines (<code>AGENT_NEWS</code>), market and own open interest and its source, the σ shift and whether rules or the LLM set it.</td>
+<td><code>view</code>, <code>model</code>, <code>oi</code> records.</td>
+</tr>
+<tr>
+<td><strong>Quotes</strong></td>
+<td>Latest signed quote per strike: σ, fair, bid (B), ask, Δ.</td>
+<td><code>quote</code> records.</td>
+</tr>
+<tr>
+<td><strong>Trades and what they taught it</strong></td>
+<td>Fills, bid fills, markouts and the spread change they caused.</td>
+<td><code>fill</code>, <code>bought</code>, <code>markout</code> records.</td>
+</tr>
+<tr>
+<td><strong>Decision feed</strong></td>
+<td>The last 30 records, newest first.</td>
+<td>The log.</td>
+</tr>
+</tbody></table>
 <p><a id="tab-lp-position"></a></p>
 <h2 id="my-positions" style="border-left:4px solid #38bdf8;padding-left:0.5em">My Positions <span style="font-size:0.6em;vertical-align:middle;border:1px solid #38bdf8;color:#38bdf8;border-radius:4px;padding:1px 6px">v1</span></h2>
 <p>The LP dashboard: the connected wallet&#39;s own most recent active range on the main vault and the collateral state behind it.</p>
