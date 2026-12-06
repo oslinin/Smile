@@ -102,6 +102,20 @@ export function makeClients(rpcUrl, chainId, privateKey) {
   const chain = makeChain(rpcUrl, chainId);
   const transport = http(rpcUrl);
   const publicClient = createPublicClient({ chain, transport, pollingInterval: 250 });
+  // READ_RETRIES: a load-balanced public RPC can answer from a node a block or two behind, so a
+  // read of state the last tx created reverts. Retry reverted reads a few times (remote runs only).
+  const readRetries = Number(process.env.READ_RETRIES ?? 0);
+  if (readRetries > 0) {
+    // getLogs too: a toBlock past the answering node's head is "invalid parameters".
+    for (const fn of ["readContract", "getLogs"]) {
+      const orig = publicClient[fn].bind(publicClient);
+      publicClient[fn] = async (args) => {
+        for (let i = 0; ; i++) {
+          try { return await orig(args); } catch (e) { if (i >= readRetries) throw e; await new Promise((r) => setTimeout(r, 2000)); }
+        }
+      };
+    }
+  }
   // nonceManager: count nonces locally (shared per address), so a lagging RPC node cannot hand back a stale one.
   const account = privateKey ? privateKeyToAccount(privateKey, { nonceManager }) : undefined;
   const walletClient = account ? createWalletClient({ chain, transport, account }) : undefined;
@@ -114,12 +128,17 @@ export function makeClients(rpcUrl, chainId, privateKey) {
 export async function send(clients, args, retries = Number(process.env.SEND_RETRIES ?? 0)) {
   let request;
   for (let i = 0; ; i++) {
-    try { ({ request } = await clients.publicClient.simulateContract({ account: clients.account, ...args })); break; }
+    try { const { _resent, ...call } = args; ({ request } = await clients.publicClient.simulateContract({ account: clients.account, ...call })); break; }
     catch (e) { if (i >= retries) throw e; await new Promise((r) => setTimeout(r, 2000)); }
   }
   const hash = await clients.walletClient.writeContract(request);
   const receipt = await clients.publicClient.waitForTransactionReceipt({ hash });
-  if (receipt.status !== "success") throw new Error(`tx reverted: ${hash}`);
+  if (receipt.status !== "success") {
+    // A lagging node can estimate gas against state the tx needs but it has not seen (an empty
+    // contract): the tx runs out of gas. On remote runs, re-simulate and resend once.
+    if (retries > 0 && !args._resent) { await new Promise((r) => setTimeout(r, 4000)); return send(clients, { ...args, _resent: true }, retries); }
+    throw new Error(`tx reverted: ${hash}`);
+  }
   return { hash, receipt };
 }
 

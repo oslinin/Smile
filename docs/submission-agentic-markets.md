@@ -172,9 +172,9 @@ The A5a flow runs against the official contracts on a mainnet fork and, as the L
 
 Gamma and vega hedging with options; Hyperliquid perps; x402 data purchases; ERC-8004 identity; agent pay at settlement; hosting the agents (they run as local Node processes).
 
-### AM13. Hedera's relay trails consensus
+### AM13. Relays that trail the chain (Hedera, Sepolia's public RPC)
 
-Hashio answers reads from a mirror node a few seconds behind consensus. `send()` re-simulates and deployments wait for code, but in the first December 6 Hedera run agent C scanned for its book fill before the fill was visible, so it never hedged that sale (the rerun caught it). A longer poll, or reading fills from the transaction receipt, fixes it.
+Hashio answers reads from a mirror node a few seconds behind consensus. `send()` re-simulates and deployments wait for code, but in the first December 6 Hedera run agent C scanned for its book fill before the fill was visible, so it never hedged that sale (the rerun caught it). A longer poll, or reading fills from the transaction receipt, fixes it. Sepolia's load-balanced public RPC does the same: on Sepolia agent A read its WETH balance from a node that had not seen its hedge and hedged twice, and the two-agent run stopped at step 8. Agents should read their own fills and balances from receipts, or from one pinned node.
 
 ## Verify
 

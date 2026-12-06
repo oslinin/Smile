@@ -58,7 +58,16 @@ Explorer: [sepolia.etherscan.io](https://sepolia.etherscan.io). Env file: [deplo
 The two-agent demo on this deployment (`DEMO_ADDRESSES=../deployments/sepolia-11155111-v3.env UNISWAP_ROUTER=0x3bFA…e48E`), decision log on HCS:
 
 <!-- SEP_RUN -->
+| Step | Transaction |
+|---|---|
+| taker fills A's signed quote · 1 × 3000 call: $271.27 | [0x7229a8ea…32c0](https://sepolia.etherscan.io/tx/0x7229a8ea18e6990b5b5c3bd63bb6199d5f1dc6ca97995f979de33f1187da32c0) |
+| A hedges: buys 0.5445 ETH: Uniswap V3 | [0xcb9b4bae…4b6d](https://sepolia.etherscan.io/tx/0xcb9b4bae6d0c3e224660e07f14e74d6fee01c32deec73b157d9f91cea26d4b6d) |
+| taker sells into B's signed bid (A6a): $278.91, fee-free | [0x57c563d7…1307](https://sepolia.etherscan.io/tx/0x57c563d7413c8b6d86e2b45f6b3cb0b9b8289166550f933be9f07fb7a4ab1307) |
+| B hedges: sells 0.5468 ETH: borrowed on the Aave stand-in, sold on Uniswap V3 | [0x6f83b88d…7aac](https://sepolia.etherscan.io/tx/0x6f83b88d0459008f196465dff5f350b8d5ba2a4ea577cd29c659aaf66f467aac) |
+| A hedges again (the lag: it had not seen its first hedge): buys 0.5445 ETH: Uniswap V3 | [0x2f87d1c1…e23a](https://sepolia.etherscan.io/tx/0x2f87d1c11ad78872fa8a31f8ee2ec4de3982a28acb61b7c024c7d49989e9e23a) |
 <!-- /SEP_RUN -->
+
+Also in the run: the off-market quote reverted with `QuoteBelowFloor`. The run stopped at step 8 (the long-call capital-relief leg, `buyLong`), after six attempts that each hit the public RPC answering from a node behind the chain (reads, logs and gas estimates against state a tx had just created; `READ_RETRIES` / `SEND_RETRIES` cover most of it). The same lag made A hedge twice: its second read of its WETH balance still showed zero, so A bought another 0.5445 ETH and was over-hedged until the next tick (limitation AM13). The full run, markouts and agent C included, is on Unichain Sepolia and Hedera below.
 
 #### The Leash: agent A trades for a Bloxchain account
 

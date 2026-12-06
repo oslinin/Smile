@@ -1844,7 +1844,36 @@ PRIVATE_KEY=0x… ./script/arc-smoke.sh                       # real-USDC fills 
 </tbody></table>
 <p>The two-agent demo on this deployment (<code>DEMO_ADDRESSES=../deployments/sepolia-11155111-v3.env UNISWAP_ROUTER=0x3bFA…e48E</code>), decision log on HCS:</p>
 <!-- SEP_RUN -->
-<!-- /SEP_RUN --><h4>The Leash: agent A trades for a Bloxchain account</h4>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Transaction</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>taker fills A&#39;s signed quote · 1 × 3000 call: $271.27</td>
+<td><a href="https://sepolia.etherscan.io/tx/0x7229a8ea18e6990b5b5c3bd63bb6199d5f1dc6ca97995f979de33f1187da32c0">0x7229a8ea…32c0</a></td>
+</tr>
+<tr>
+<td>A hedges: buys 0.5445 ETH: Uniswap V3</td>
+<td><a href="https://sepolia.etherscan.io/tx/0xcb9b4bae6d0c3e224660e07f14e74d6fee01c32deec73b157d9f91cea26d4b6d">0xcb9b4bae…4b6d</a></td>
+</tr>
+<tr>
+<td>taker sells into B&#39;s signed bid (A6a): $278.91, fee-free</td>
+<td><a href="https://sepolia.etherscan.io/tx/0x57c563d7413c8b6d86e2b45f6b3cb0b9b8289166550f933be9f07fb7a4ab1307">0x57c563d7…1307</a></td>
+</tr>
+<tr>
+<td>B hedges: sells 0.5468 ETH: borrowed on the Aave stand-in, sold on Uniswap V3</td>
+<td><a href="https://sepolia.etherscan.io/tx/0x6f83b88d0459008f196465dff5f350b8d5ba2a4ea577cd29c659aaf66f467aac">0x6f83b88d…7aac</a></td>
+</tr>
+<tr>
+<td>A hedges again (the lag: it had not seen its first hedge): buys 0.5445 ETH: Uniswap V3</td>
+<td><a href="https://sepolia.etherscan.io/tx/0x2f87d1c11ad78872fa8a31f8ee2ec4de3982a28acb61b7c024c7d49989e9e23a">0x2f87d1c1…e23a</a></td>
+</tr>
+</tbody></table>
+<!-- /SEP_RUN --><p>Also in the run: the off-market quote reverted with <code>QuoteBelowFloor</code>. The run stopped at step 8 (the long-call capital-relief leg, <code>buyLong</code>), after six attempts that each hit the public RPC answering from a node behind the chain (reads, logs and gas estimates against state a tx had just created; <code>READ_RETRIES</code> / <code>SEND_RETRIES</code> cover most of it). The same lag made A hedge twice: its second read of its WETH balance still showed zero, so A bought another 0.5445 ETH and was over-hedged until the next tick (limitation AM13). The full run, markouts and agent C included, is on Unichain Sepolia and Hedera below.</p>
+<h4>The Leash: agent A trades for a Bloxchain account</h4>
 <p>The LP&#39;s RfqVault range #0 belongs to a BasicAccount minted from Bloxchain&#39;s official factory on Sepolia. Agent A&#39;s wallet <a href="https://sepolia.etherscan.io/address/0xC42bD09e7ecc3B5611835402Bd629eb4635735dB">0xC42bD09e…35dB</a> holds the account&#39;s <code>SMILE_QUOTE_SIGNER</code> role and never the LP&#39;s keys; RfqVault checks the role, a price floor against the formula, a maximum quote life and a daily cap on every fill. Tightening a limit is instant; loosening one is refused on the instant path and waits out the account&#39;s 1-day time lock, in public, where the owner can cancel it. The Agents tab on Sepolia shows the account, the role, the limits and any pending change, with buttons (local app only: they sign with the demo&#39;s keys) that run <code>agents/demo/leash.mjs</code>. Tested on Sepolia:</p>
 <table>
 <thead>

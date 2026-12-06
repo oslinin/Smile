@@ -112,6 +112,11 @@ export const DEPLOYMENTS: Record<number, Deployment> = {
       { label: "v2 \u00b7 AquaOptionSettlement", address: "0x17aAAf612cB5b7b3749Cf22b0b2e0CB1AdA77ca1" },
     ],
     demo: [
+      { label: "taker fills A's signed quote \u00b7 1 \u00d7 3000 call", hash: "0x7229a8ea18e6990b5b5c3bd63bb6199d5f1dc6ca97995f979de33f1187da32c0", note: "$271.27" },
+      { label: "A hedges: buys 0.5445 ETH", hash: "0xcb9b4bae6d0c3e224660e07f14e74d6fee01c32deec73b157d9f91cea26d4b6d", note: "Uniswap V3" },
+      { label: "taker sells into B's signed bid (A6a)", hash: "0x57c563d7413c8b6d86e2b45f6b3cb0b9b8289166550f933be9f07fb7a4ab1307", note: "$278.91, fee-free" },
+      { label: "B hedges: sells 0.5468 ETH", hash: "0x6f83b88d0459008f196465dff5f350b8d5ba2a4ea577cd29c659aaf66f467aac", note: "borrowed on the Aave stand-in, sold on Uniswap V3" },
+      { label: "A hedges again (relay lag: it had not seen its first hedge): buys 0.5445 ETH", hash: "0x2f87d1c11ad78872fa8a31f8ee2ec4de3982a28acb61b7c024c7d49989e9e23a", note: "Uniswap V3" },
       // v2 (September)
       { label: "v2 · authorizeRange · calls $2,300–$2,800", hash: "0x98e4e922e57d7fad0902089767c7b108e6485c03527c4c00f90f8e68a59d03e7" },
       { label: "v2 · Aqua.ship", hash: "0x878d8bb535045acb4c20da3ae491e681c1e7c8993ac4479476168eec2a2227c1", note: "collateral stays in the LP wallet" },
